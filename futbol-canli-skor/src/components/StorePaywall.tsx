@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { usePremium } from '@/hooks/usePremium';
-import { planCta, planTerms, type StorePlan } from '@/lib/billing';
+import { planCta, planTerms, trialText, type StorePlan } from '@/lib/billing';
 import { loadStorePlans, openManageSubscriptions, purchasePlan, restorePurchases } from '@/lib/purchases';
 import { colors, radius, space } from '@/theme';
 
@@ -44,10 +44,10 @@ export function StorePaywall() {
 
   const plan = plans?.find((p) => p.packageId === selected) ?? null;
 
-  const finish = async (okText: string) => {
+  const finish = async (okText: string, pendingText: string) => {
     setMsg('Pro etkinleştiriliyor…');
     const ok = await syncAfterPurchase();
-    setMsg(ok ? okText : 'Satın alma alındı. Pro birkaç dakika içinde açılır; açılmazsa "Satın alımları geri yükle"ye dokun.');
+    setMsg(ok ? okText : pendingText);
     if (ok && router.canGoBack()) router.back();
   };
 
@@ -56,7 +56,9 @@ export function StorePaywall() {
     setBusy('buy');
     setMsg(null);
     const out = await purchasePlan(plan.packageId);
-    if (out === 'active') await finish('Pro aktif. Teşekkürler!');
+    if (out === 'active') {
+      await finish('Pro aktif. Teşekkürler!', 'Satın alma alındı. Pro birkaç dakika içinde açılır; açılmazsa "Satın alımları geri yükle"ye dokun.');
+    }
     else if (out === 'pending') setMsg('Ödeme onay bekliyor. Onaylanınca Pro kendiliğinden açılır.');
     else if (out === 'error') setMsg('Satın alma tamamlanamadı. Tekrar dene.');
     setBusy(null);
@@ -67,7 +69,14 @@ export function StorePaywall() {
     setBusy('restore');
     setMsg(null);
     try {
-      if (await restorePurchases()) await finish('Aboneliğin geri yüklendi.');
+      // Geri yüklemede sunucu TRANSFER olayını işler (webhook REST anahtarı ister; hata olursa RevenueCat yeniden dener).
+      // Hâlâ Pro değilse kullanıcı ikinci kez denemek yerine destek yolunu görsün (Döngü 10 #1).
+      if (await restorePurchases()) {
+        await finish(
+          'Aboneliğin geri yüklendi.',
+          "Aboneliğin bulundu; Pro birkaç dakika içinde açılır. Açılmazsa Ayarlar > Gizlilik Politikası'ndaki iletişim adresinden bize yaz.",
+        );
+      }
       else setMsg('Bu Google hesabında etkin Skor+ Pro aboneliği bulunamadı.');
     } catch {
       setMsg('Geri yükleme yapılamadı. Tekrar dene.');
@@ -117,7 +126,12 @@ export function StorePaywall() {
                   <View style={[styles.radio, active && styles.radioActive]} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.planTitle}>{p.title}</Text>
-                    {p.trialDays ? <Text style={styles.planNote}>{p.trialDays} gün ücretsiz deneme</Text> : null}
+                    {trialText(p) ? <Text style={styles.planNote}>{trialText(p)} ücretsiz deneme</Text> : null}
+                    {p.intro ? (
+                      <Text style={styles.planNote}>
+                        İlk {p.intro.duration} {p.intro.priceString} / {p.intro.per}
+                      </Text>
+                    ) : null}
                   </View>
                   <Text style={styles.price}>
                     {p.priceString}

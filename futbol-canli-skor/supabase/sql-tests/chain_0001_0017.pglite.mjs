@@ -10,6 +10,8 @@
 // Döngü 10: zincir 0001 → 0020 (0020_ai_reports, F7 "Hata bildir"); tekrar 0015–0020; bölüm 6i: 0020 (RPC, sınır, yetki).
 // Döngü 11: zincir 0001 → 0021 (0021_billing, RevenueCat webhook); tekrar 0015–0021; bölüm 6j: 0021 (idempotency,
 // sıra dışı olay, yetki, hesap silme).
+// Döngü 12 (GELISTIRMELER 3.40): zincir 0001 → 0023; tekrar 0015–0023; 6j SANDBOX yerine PRODUCTION (SANDBOX grant
+// artık yalnız test hesabına) + tek imza; bölüm 6k: 0023 (report_ai_output genel 24 saat sınırı).
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -84,8 +86,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!files.some((x) => /^0019_/.test(x)) || !files.some((x) => /^0020_/.test(x)) || !files.some((x) => /^0021_/.test(x))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[01])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-3])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -289,7 +291,7 @@ expect('0020: report_ai_output security definer + search_path', await run(null, 
 // 6j) 0021 (Döngü 11, P2): apply_billing_event — yalnız service_role, idempotent, sıra dışı olay, is_premium_user
 await run(null, null, `insert into auth.users (id) values ('${U(30)}'), ('${U(31)}') on conflict do nothing`);
 const BILL = (id, type, at, actions, ignored = null) =>
-  `select public.apply_billing_event('${id}', '${type}', '${at}'::timestamptz, 'SANDBOX', 'skor_pro_monthly', '${JSON.stringify(actions)}'::jsonb, ${ignored ? `'${ignored}'` : 'null'}) r`;
+  `select public.apply_billing_event('${id}', '${type}', '${at}'::timestamptz, 'PRODUCTION', 'skor_pro_monthly', '${JSON.stringify(actions)}'::jsonb, ${ignored ? `'${ignored}'` : 'null'}) r`;
 const b1 = async (sql) => {
   const g = await run('service_role', null, sql);
   return Array.isArray(g) ? g[0]?.r : g;
@@ -336,6 +338,37 @@ expect('0021: profiles UPDATE istemciye kapalı (0001)', await run('authenticate
 expect('0021: temizlik cron 400 gün', await job('skor-billing-events-cleanup'), (g) => g?.schedule === '55 4 * * *' && /400 days/.test(g?.command ?? ''));
 expect('0021: apply_billing_event security definer + search_path', await run(null, null,
   `select prosecdef d, proconfig::text c from pg_proc where proname = 'apply_billing_event'`), (g) => g[0]?.d === true && /search_path=/.test(g[0]?.c ?? ''));
+
+expect('0021: apply_billing_event tek imza (eski 7 parametreli kaldırıldı)', await run(null, null,
+  `select count(*)::int n from pg_proc where proname = 'apply_billing_event'`), (g) => g[0]?.n === 1);
+expect('0021: SANDBOX grant test hesabı olmayana uygulanmaz', await b1(`select public.apply_billing_event('sbx1', 'INITIAL_PURCHASE', now(), 'SANDBOX', 'skor_pro_monthly',
+  '${JSON.stringify([{ kind: 'grant', user_id: U(30), expires_at: FUT }])}'::jsonb, null) r`), (g) => g === 'ok');
+expect('0021: sbx1 applied 0 / sandbox_not_tester', await run(null, null, `select applied, ignored from public.billing_events where event_id = 'sbx1'`),
+  (g) => Array.isArray(g) && g[0]?.applied === 0 && g[0]?.ignored === 'sandbox_not_tester');
+
+// 6k) 0023 (Döngü 12): report_ai_output genel kayan 24 saat sınırı (app_config.ai_reports_daily_cap, varsayılan 2000)
+expect('0023: varsayılan sınır 2000', await run(null, null, `select value::text v from public.app_config where key = 'ai_reports_daily_cap'`),
+  (g) => Array.isArray(g) && g[0]?.v === '2000');
+const total = (await run(null, null, `select count(*)::int n from public.ai_reports where created_at > now() - interval '24 hours'`))[0].n;
+await run(null, null, `update public.app_config set value = '${total + 2}'::jsonb where key = 'ai_reports_daily_cap'`);
+await run(null, null, `insert into auth.users (id) values ('${U(40)}'), ('${U(41)}'), ('${U(42)}') on conflict do nothing`);
+expect('0023: sınır altı (1) → ok', await r1(U(40), REP(501, 'analysis', null, 'wrong_info', null)), (g) => g === 'ok');
+expect('0023: sınır altı (2) → ok', await r1(U(41), REP(502, 'analysis', null, 'wrong_info', null)), (g) => g === 'ok');
+expect('0023: genel sınır doldu, yeni kullanıcı → rate_limited', await r1(U(42), REP(503, 'analysis', null, 'wrong_info', null)), (g) => g === 'rate_limited');
+expect('0023: sınırda aynı öğe tekrarı → ok (satır açmaz)', await r1(U(40), REP(501, 'analysis', null, 'other', null)), (g) => g === 'ok');
+expect('0023: U42 satırı yok', await repCount(U(42)), (g) => g === 0);
+expect('0023: admin_ai_report_cap doluluk', await run(null, null, 'select last_24h, cap from public.admin_ai_report_cap'),
+  (g) => Array.isArray(g) && g[0]?.last_24h === total + 2 && g[0]?.cap === total + 2);
+expect('0023: admin_ai_report_cap istemciye kapalı', await run('authenticated', U(40), 'select * from public.admin_ai_report_cap'), denied);
+await run(null, null, `update public.app_config set value = '"bozuk"'::jsonb where key = 'ai_reports_daily_cap'`);
+expect('0023: bozuk ayar → varsayılan 2000 → ok', await r1(U(42), REP(503, 'analysis', null, 'wrong_info', null)), (g) => g === 'ok');
+await run(null, null, `update public.app_config set value = '0'::jsonb where key = 'ai_reports_daily_cap'`);
+expect('0023: sınır 0 (acil durdurma) → rate_limited', await r1(U(42), REP(504, 'analysis', null, 'wrong_info', null)), (g) => g === 'rate_limited');
+await run(null, null, `delete from public.app_config where key = 'ai_reports_daily_cap'`);
+expect('0023: ayar silinmiş → varsayılan 2000 → ok', await r1(U(42), REP(505, 'analysis', null, 'wrong_info', null)), (g) => g === 'ok');
+expect('0023: report_ai_output security definer + search_path', await run(null, null,
+  `select prosecdef d, proconfig::text c from pg_proc where proname = 'report_ai_output'`), (g) => g.length === 1 && g[0]?.d === true && /search_path=/.test(g[0]?.c ?? ''));
+expect('0023: anon hâlâ çağıramaz', await run('anon', null, REP(1, 'analysis', null, 'wrong_info', null)), denied);
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);

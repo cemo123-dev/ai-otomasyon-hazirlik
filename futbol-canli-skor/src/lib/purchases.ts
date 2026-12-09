@@ -1,6 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import Purchases, { type PurchasesPackage } from 'react-native-purchases';
 import { entitlementActive, manageSubscriptionUrl, plansFromPackages, type StorePlan } from './billing';
+import { dataSource } from './data';
 import { STORE_PACKAGE } from './store';
 import { PREVIEW_MODE } from './supabase';
 
@@ -39,9 +40,19 @@ export async function identifyPurchases(userId: string | null): Promise<void> {
 
 const ready = () => PURCHASES_ENABLED && configuredFor !== null;
 
-/** Geçerli teklifin aylık / yıllık planları (fiyat mağazadan). Yapılandırılmadıysa boş. */
+/**
+ * Kimlik açılışta kurulamadıysa (çevrimdışı açılış: `getAccountId` null döndü) satın alma ekranında tembel olarak
+ * kurulur; böylece paywall'daki "Tekrar dene" bağlantı gelince işe yarar (Döngü 10 #5).
+ */
+async function ensureIdentity(): Promise<boolean> {
+  if (!PURCHASES_ENABLED) return false;
+  if (configuredFor === null) await identifyPurchases(await dataSource.getAccountId().catch(() => null));
+  return ready();
+}
+
+/** Geçerli teklifin aylık / yıllık planları (fiyat mağazadan). Yapılandırılamadıysa boş. */
 export async function loadStorePlans(): Promise<StorePlan[]> {
-  if (!ready()) return [];
+  if (!(await ensureIdentity())) return [];
   const offerings = await Purchases.getOfferings();
   const list = offerings.current?.availablePackages ?? [];
   packages = new Map(list.map((p) => [p.identifier, p]));
@@ -52,7 +63,7 @@ export type PurchaseOutcome = 'active' | 'pending' | 'cancelled' | 'error';
 
 export async function purchasePlan(packageId: string): Promise<PurchaseOutcome> {
   const pkg = packages.get(packageId);
-  if (!ready() || !pkg) return 'error';
+  if (!(await ensureIdentity()) || !pkg) return 'error';
   try {
     const { customerInfo } = await Purchases.purchasePackage(pkg);
     return entitlementActive(customerInfo, ENTITLEMENT_ID) ? 'active' : 'pending';
@@ -67,7 +78,7 @@ export async function purchasePlan(packageId: string): Promise<PurchaseOutcome> 
 
 /** "Satın alımları geri yükle": yetki aktifse true */
 export async function restorePurchases(): Promise<boolean> {
-  if (!ready()) return false;
+  if (!(await ensureIdentity())) return false;
   const info = await Purchases.restorePurchases();
   return entitlementActive(info, ENTITLEMENT_ID);
 }

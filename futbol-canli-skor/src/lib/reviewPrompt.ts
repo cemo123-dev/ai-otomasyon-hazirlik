@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as StoreReview from 'expo-store-review';
 import { Platform } from 'react-native';
 import { getLastAppErrorAt, isOnLiveScreen } from './appSignals';
-import { parseReviewState, shouldAskForReview, withActiveDay, withAiView, withPrompted, type ReviewState } from './reviewPolicy';
+import { parseReviewState, shouldAskForReview, withActiveDay, withContentView, withPrompted, type ReviewState } from './reviewPolicy';
 import { PREVIEW_MODE } from './supabase';
 
 /**
@@ -21,11 +21,11 @@ async function save(s: ReviewState): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify(s));
 }
 
-/** Tamamlanmış AI raporu (maç sonu / maç önü) ekranda gösterildi */
-export async function noteAiReportViewed(): Promise<void> {
+/** Anlamlı içerik görüntülendi (maç ayrıntısı sekmesi ya da tamamlanmış AI raporu; `isMeaningfulContentView`) */
+export async function noteContentViewed(): Promise<void> {
   if (!ENABLED) return;
   try {
-    await save(withAiView(await load(), Date.now()));
+    await save(withContentView(await load(), Date.now()));
   } catch {
     /* yok say */
   }

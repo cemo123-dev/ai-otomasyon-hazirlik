@@ -1171,6 +1171,122 @@ google-services.json           Firebase (Android FCM) yapılandırması
        hesabı / ürünler / yetki, EAS ortam değişkenleri, webhook secret, 0020 + 0021 SQL, deploy,
        production AAB build).
 
+3.39 Ücretli plan sona erme emniyeti (API-Football pano aboneliği otomatik yenilenmez)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı · Wed Dec 09 2026, bitiş 18:47 TSS.
+     - Sorun (docs/rakip-arastirmasi.md §13): dashboard.api-football.com aboneliği dönem sonunda biter.
+       API_FOOTBALL_PAID=1 + app_config.api_paid=true kalırsa dakikalık canlı cron ücretsiz 100/gün
+       kotayı ~1 saatte bitirir.
+     - _shared/quota.ts (SAF, Deno testli): parsePlanStatus(/status gövdesi) → { plan, end, endMs,
+       active, limitDay, current } (response nesne/dizi; Number(null)=0 tuzağı yok; okunamazsa null).
+       paidPlanVerdict → 'paid' | 'degraded' | 'unknown': plan "Free", active=false, end ≤ şimdi ya da
+       limit_day ≤ 100 → degraded; /status okunamazsa unknown (mod KORUNUR: ağ hatası planı
+       değiştirmez). expiringSoon: plan geçerli ve end'e ≤ 3 gün. shouldWarnExpiry (UTC günde bir),
+       planStateRecord (app_config özeti; hesap adı/anahtar yok).
+     - _shared/apiFootball.ts: PAID artık yalnız secret; etkin mod paidActive() = secret açık VE plan
+       degraded değil. checkPaidPlan(key): secret açıkken en çok 10 dk'da bir /status (günlük kotaya
+       sayılmaz, 8 sn zaman aşımı), kalan kotayı da tazeler. Degraded → console.error
+       "[quota] ÜCRETLİ PLAN AKTİF DEĞİL — ücretsiz moda düşüldü (sebepler)" (her kontrolde), 6,5 sn
+       istek aralığı, ücretsiz rezerv (FOOTBALL_QUOTA_RESERVE, en fazla 50), ids= kapalı, takım geçmişi
+       çekimi yok. Plan yeniden ücretli görünürse kendiliğinden döner. primeQuota secret açıkken
+       checkPaidPlan'ı çağırır (generate-preview de ücretsiz moda düşer; PAID → paidActive()).
+     - sync-matches: istek başında checkPaidPlan → recordPlanState → paid = paidActive(); shouldRunSync,
+       fixtureDayOffsets, isMinutelyCadence, canlı detay, durum düzeltmesi ve alarmlar bu değeri
+       kullanır. Sonuç: degraded iken dakikalık çağrılar :00/:30 (12–22 UTC) dışında API'ye gitmeden
+       döner; fikstür −1…+1 gün (0018 "DB ücretli + secret kapalı" yolunun aynısı). Bitişe ≤ 3 gün:
+       instance başına günde bir "[quota] ÜCRETLİ PLAN <N> GÜN İÇİNDE BİTİYOR" uyarısı.
+     - api_paid OTOMATİK DEĞİŞTİRİLMEZ (karar): Edge emniyeti kotayı tek başına korur; api_paid'i false
+       yapmak istemci arayüzünü ve 0019 tetikleyicisiyle cron takvimini değiştirir, tek hatalı /status
+       yanıtı bunu yapmamalı; yenilemede de elle geri açmak gerekirdi. Ücretsize dönüş bölüm C'de elle.
+     - supabase/migrations/0022_football_plan_state.sql (YAZILDI, prod'da UYGULANMADI):
+       record_football_plan(p_state jsonb, p_end text) — security definer, search_path '', yalnız
+       service_role; app_config.football_plan_state (her geçerli kontrolde) ve football_plan_end
+       (yalnız değişince; end her bilindiğinde yazılır, yalnız son 3 günde değil — bitiş baştan
+       görünsün). api_paid tetikleyicisi bu anahtarlara tepki vermez. RPC yoksa Edge yalnız uyarı loglar.
+       inovasyon-onerileri.md öneri migration numaraları +1 kaydırıldı (0022–0025 → 0023–0026).
+     - docs/ucretli-gecis.md: bölüm 0'a bölüm D bağlantısı; yeni "D. Bakım (abonelik bitişi)" bölümü ve
+       tek satırlık kontrol sorgusu (api_paid, plan_durumu, sebepler, plan_bitis, kalan_gun,
+       son_kontrol). Mevcut SQL blokları değişmedi.
+     - NBA etkilenmez: nbaApi.ts / sync-nba bu emniyeti okumaz (kaynak taraması testte).
+     - Testler: Deno yeni tests/planGuard.test.ts (10); syncUtils.test.ts kaynak taraması paid/paidActive'e
+       güncellendi + yeni sıra/NBA taraması (1). PGlite yeni 0022_football_plan.pglite.mjs (23: yetki,
+       idempotent, end yalnız değişince, geçersiz girdi, takvim/çağrı etkilenmez, bölüm D sorgusu, geri
+       dönüş); 0019_runbook 13 blok + D sorgusu (0022'siz null).
+     - Kapılar: tsc 0 hata; eslint src 0 sorun; test:functions 208 geçti / 0 başarısız; deno check
+       */index.ts temiz; PGlite chain 144/144 (0001 → 0022), 0017 78/78, 0018 47/47, 0019_runbook 45/45,
+       0022 23/23. İstemci değişmedi (e2e gerekmedi).
+     - Elle adımlar: 0022 SQL (SQL Editor) → sync-matches + generate-preview + generate-halftime deploy
+       (üçü de _shared/apiFootball.ts'i paketler; generate-halftime'da davranış değişmez).
+       Secret değişikliği yok.
+
+3.40 Ödeme akışı düzeltmeleri (Döngü 10)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 12) · Wed Dec 09 2026, başlangıç 19:19 TSS,
+       bitiş 19:46 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 10" bulguları 1–10 (karar HAYIR → bu düzeltmelerle EVET hedefi).
+     - #1 YÜKSEK (TRANSFER alıcısı kayboluyordu): REVENUECAT_REST_KEY artık ZORUNLU. _shared/revenuecat.ts
+       resolveRefresh(a, {key, entitlement, nowMs, fetchFn}) anahtar yok / boşsa, REST 2xx değilse, ağ
+       hatasında ya da gövde JSON değilse fırlatır → revenuecat-webhook 500 döner ve RPC ÇAĞRILMAZ (olay
+       kaydedilmez, RevenueCat yeniden dener; anahtar sonradan eklenince aynı olay 'duplicate' olmaz).
+       Tüm eylem çözümü RPC'den önce yapılır; kayıt yalnız apply_billing_event başarıyla dönünce oluşur
+       (TRANSFER dışı olaylarda da hata yolu kayıt bırakmaz). 0021 (yerinde, prod'a uygulanmadı) savunma
+       katmanı: eylemsiz ve sebepsiz TRANSFER → 'invalid' (kaydedilmez). Başlık yorumları güncellendi.
+       StorePaywall: geri yükleme sonrası sunucu hâlâ Pro değilse metin destek yolunu gösterir.
+     - #2 ORTA (yetki listesi boş grant): mapRevenueCatEvent grant türlerinde (CANCELLATION dönem sonu ve
+       BILLING_ISSUE dahil) entitlement_ids boş / yoksa yalnız product_id REVENUECAT_PRO_PRODUCTS
+       listesindeyse Pro verir (varsayılan "skor_pro_monthly,skor_pro_yearly"; Play "abonelik:temel-plan"
+       biçimi abonelik kimliğiyle eşlenir); değilse ignored='no_entitlement'. Revoke etkilenmez.
+     - #3 (SANDBOX): apply_billing_event'e p_allow_sandbox (varsayılan false) eklendi; SANDBOX grant yalnız
+       app_config.test_user_ids hesaplarına uygulanır, diğerleri atlanır (kayıt: applied 0,
+       ignored='sandbox_not_tester'). Webhook REVENUECAT_ALLOW_SANDBOX=1 ise süzgeci kaldırır (varsayılan
+       kapalı). Revoke her ortamda uygulanır. Eski 7 parametreli imza drop edilir (tek imza).
+     - #4 billing.ts: periodLabel (P1M → "1 ay", P7D → "7 gün", P1W → "1 hafta"), trialLabelOf (deneme
+       Play birimiyle; "30 gün" yazılmaz), introOfferOf (Google defaultOption.introPhase fiyat > 0, iOS
+       ücretli introPrice) → StorePlan.trialLabel / intro. planTerms ilk ücreti söyler ("İlk 3 ay ₺… / ay,
+       sonra ₺… / ay ücretlendirilir…"; deneme + indirim birlikte de). Paywall plan satırında gösterilir.
+     - #5 purchases.ts ensureIdentity: açılışta kimlik kurulamadıysa (çevrimdışı) loadStorePlans /
+       purchasePlan / restorePurchases önce identifyPurchases(getAccountId()) çağırır ("Tekrar dene" çalışır).
+     - #6 installReferrer.ts: geçici getInstallReferrerAsync hatası skor.referrer.checked yazmaz; sonraki
+       açılışta yeniden denenir, en çok 3 deneme (skor.referrer.tries; store.ts referrerAttempt, SAF).
+     - #7 reviewPolicy.ts: tetik Pro'ya bağlı değil. isMeaningfulContentView: istatistik / kadro / kutu skoru
+       sekmesi ya da tamamlanmış AI raporu (maç sonu / maç önü / devre arası). ReviewState.lastContentViewAt
+       (eski lastAiViewAt okunur), reason 'no_content_view', reviewPrompt.noteContentViewed. Nötr kural aynı.
+     - #8 supabase/migrations/0023_ai_reports_cap.sql (YENİ, prod'a UYGULANMADI): report_ai_output yeniden
+       tanımlandı; kullanıcı başına 20/24 saate ek olarak genel kayan 24 saat sınırı
+       app_config.ai_reports_daily_cap (varsayılan 2000; bozuk/yoksa 2000; 0 = acil durdurma) → 'rate_limited'.
+       Genel danışma kilidi; admin_ai_report_cap görünümü (istemciye kapalı). İstemci değişikliği yok.
+       inovasyon-onerileri.md öneri migration numaraları +1 kaydırıldı (0023–0026 → 0024–0027).
+     - #9 npx expo install --fix: expo ~58.1.2, react-native 0.88.2, expo-router ~58.0.35,
+       expo-notifications ~58.1.11, react-native-screens ~4.31.0, expo-dev-client ~58.0.22,
+       expo-splash-screen ~58.0.15, expo-status-bar ~58.0.6, expo-updates ~58.0.23; app.json plugins'e
+       "expo-status-bar" eklendi (expo install ekledi). ⚠ Native yama sürümleri değişti (react-native,
+       expo-notifications, expo-updates, react-native-screens …) ama runtimeVersion = appVersion (1.1.0)
+       aynı kaldı: bu ağaçtan 1.1.0 kanalına OTA yayınlamadan önce yeni AAB build'i alınmalı ya da sürüm
+       (version) yükseltilmeli; aksi hâlde 0.88.2 ile paketlenmiş JS, 0.88.1 native ikilisine gider.
+     - #10 onboarding.ts isExistingInstall: bugünden önceki aktif gün (skor.activity.lastDay), değerlendirme
+       durumunda önceki gün (skor.review.v1), ilk açılışta yazılmayan başka skor.* anahtarı ya da hesapta
+       takip edilen takım / maç (2,5 sn zaman aşımı; push kaydı yalnız takipte yapılır) → F5 gösterilmez.
+     - Testler: Deno revenuecat_adversarial.test.ts (BULGU testleri düzeltilmiş davranışa çevrildi + REST
+       anahtarı / REST hata / başarı, izin listesi), billing.test.ts (+3), store.test.ts (+1),
+       reviewPolicy.test.ts (+2). PGlite 0021_billing_adv 17 → 30 (TRANSFER kaydedilmez + yeniden deneme,
+       SANDBOX süzgeci; RLS'li billing_events artık süper kullanıcıyla okunur), chain 0001 → 0023 (6j
+       PRODUCTION + tek imza + SANDBOX, yeni 6k: 0023).
+     - Kapılar: tsc 0 hata; eslint src 0 sorun; test:functions 218 geçti / 0 başarısız; deno check
+       8 index.ts temiz; PGlite chain 164/164 (0001 → 0023), 0017 78/78, 0018 47/47, 0019_runbook 45/45,
+       0021_billing_adv 30/30, 0022 23/23; npx expo-doctor 20/20; npm run e2e 19/19 çıkış 0 ve
+       narrow_ui hata yok — ⚠ :8084 paket güncellemesinden sonra expo-modules-core'u çözemedi (Metro dosya
+       izleyicisi npm yeniden kurulumunu görmedi; diskte 58.2.1 mevcut). 8081/8084'e dokunulmadı; e2e geçici
+       :8086 önizleme sunucusunda (EXPO_PUBLIC_PREVIEW_MODE=1, BASE_URL) çalıştırıldı, sonra kapatıldı.
+       :8084 yeniden başlatılmalı (--clear).
+     - Üretim durumu (koordinatör bildirimi): kullanıcı 0021 ve 0023'ü üretimde uyguladı (0022 önceden).
+       Diskteki 0021 son düzenlemesi 19:01:57, 0023 19:10:54 — ikisi de uygulamadan önce tamamdı; bekleyen
+       SQL değişikliği yok, 0024 gerekmedi.
+     - Elle adımlar: SQL Editor sırası 0021 → 0022 → 0023 (UYGULANDI; doğrulama: select pg_get_function_identity_arguments(oid)
+       from pg_proc where proname = 'apply_billing_event' → 8 parametre, p_allow_sandbox dahil). Secret'lar:
+       REVENUECAT_WEBHOOK_AUTH (zorunlu, ≥ 16 karakter), REVENUECAT_REST_KEY (ARTIK ZORUNLU: RevenueCat gizli
+       v1 anahtarı), isteğe bağlı REVENUECAT_PRO_PRODUCTS, REVENUECAT_ENTITLEMENT; REVENUECAT_ALLOW_SANDBOX
+       üretimde tanımlanmaz. Deploy: revenuecat-webhook (--no-verify-jwt). RevenueCat panelinde "Restore
+       behavior" = Transfer to new App User ID doğrulanmalı. İstemci (billing / purchases / referrer /
+       review / onboarding) OTA ile; paket yama sürümleri sonraki AAB build'inde.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

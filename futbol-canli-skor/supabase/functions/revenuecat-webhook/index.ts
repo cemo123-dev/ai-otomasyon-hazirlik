@@ -1,29 +1,21 @@
-// RevenueCat webhook → profiles.is_premium / subscription_expires_at (P2, GELISTIRMELER 3.38; migration 0021).
+// RevenueCat webhook → profiles.is_premium / subscription_expires_at (P2, GELISTIRMELER 3.38 + 3.40; migration 0021).
 // Deploy: --no-verify-jwt (RevenueCat Supabase JWT taşımaz). Kimlik doğrulama: Authorization başlığı
 // REVENUECAT_WEBHOOK_AUTH secret'ı ile birebir (ya da "Bearer <secret>"). Idempotent: olay kimliği başına tek
 // işlem (`apply_billing_event` RPC'si tek SQL işleminde kaydeder + günceller; tekrar → 'duplicate', 200).
-// Hata → 500: RevenueCat olayı geri çekilerek yeniden dener; olay kaybolmaz.
-// Secret'lar: REVENUECAT_WEBHOOK_AUTH (zorunlu), REVENUECAT_ENTITLEMENT (varsayılan "pro"),
-// REVENUECAT_REST_KEY (isteğe bağlı, gizli v1 anahtarı: TRANSFER alıcısının güncel durumunu okumak için).
-import { actionFromSubscriber, authHeaderOk, mapRevenueCatEvent, type BillingAction, type RcEvent } from '../_shared/revenuecat.ts';
+// Hata → 500 ve olay KAYDEDİLMEZ: RevenueCat olayı geri çekilerek yeniden dener; olay kaybolmaz. Kayıt yalnız RPC
+// başarıyla döndüğünde olur (REST okuması, eylem çözümü vb. RPC'den ÖNCE yapılır).
+// Secret'lar: REVENUECAT_WEBHOOK_AUTH (zorunlu), REVENUECAT_REST_KEY (ZORUNLU, gizli v1 anahtarı: TRANSFER
+// alıcısının güncel durumunu okur; yoksa ya da REST hata verirse TRANSFER 500 döner ve yeniden denenir — Döngü 10 #1),
+// REVENUECAT_ENTITLEMENT (varsayılan "pro"), REVENUECAT_PRO_PRODUCTS (varsayılan "skor_pro_monthly,skor_pro_yearly":
+// yetki listesi boş gelen grant olayında Pro verebilecek ürünler — Döngü 10 #2), REVENUECAT_ALLOW_SANDBOX
+// (varsayılan kapalı; "1" değilse SANDBOX grant'ı yalnız app_config.test_user_ids hesaplarına uygulanır — Döngü 10 #3).
+import { authHeaderOk, mapRevenueCatEvent, parseProductList, resolveRefresh, type RcEvent } from '../_shared/revenuecat.ts';
 import { admin, json } from '../_shared/supabaseAdmin.ts';
 
 const ENTITLEMENT = Deno.env.get('REVENUECAT_ENTITLEMENT')?.trim() || 'pro';
+const PRO_PRODUCTS = parseProductList(Deno.env.get('REVENUECAT_PRO_PRODUCTS'));
+const ALLOW_SANDBOX = Deno.env.get('REVENUECAT_ALLOW_SANDBOX')?.trim() === '1';
 const MAX_BODY = 64 * 1024;
-
-async function resolveRefresh(a: BillingAction): Promise<BillingAction | null> {
-  if (a.kind !== 'refresh') return a;
-  const key = Deno.env.get('REVENUECAT_REST_KEY');
-  if (!key) {
-    console.warn(`[revenuecat-webhook] TRANSFER alıcısı ${a.userId.slice(0, 8)}: REVENUECAT_REST_KEY yok, sonraki olayla güncellenecek`);
-    return null;
-  }
-  const res = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(a.userId)}`, {
-    headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
-  });
-  if (!res.ok) throw new Error(`revenuecat rest ${res.status}`);
-  return actionFromSubscriber(a.userId, await res.json(), ENTITLEMENT, Date.now());
-}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
@@ -40,11 +32,13 @@ Deno.serve(async (req) => {
   }
   if (!event || typeof event !== 'object') return json({ error: 'event' }, 400);
 
-  const m = mapRevenueCatEvent(event, { entitlement: ENTITLEMENT, nowMs: Date.now() });
+  const m = mapRevenueCatEvent(event, { entitlement: ENTITLEMENT, nowMs: Date.now(), products: PRO_PRODUCTS });
   if (!m.eventId) return json({ error: 'event_id' }, 400);
 
   try {
-    const resolved = (await Promise.all(m.actions.map(resolveRefresh))).filter((a): a is BillingAction => a != null);
+    // TRANSFER alıcısı: anahtar yok / REST hatası → fırlatır → 500, olay kaydedilmez (RevenueCat yeniden dener)
+    const restKey = Deno.env.get('REVENUECAT_REST_KEY');
+    const resolved = await Promise.all(m.actions.map((a) => resolveRefresh(a, { key: restKey, entitlement: ENTITLEMENT, nowMs: Date.now() })));
     const actions = resolved.map((a) => ({ kind: a.kind, user_id: a.userId, expires_at: a.kind === 'refresh' ? null : a.expiresAt }));
     const { data, error } = await admin.rpc('apply_billing_event', {
       p_event_id: m.eventId,
@@ -54,6 +48,7 @@ Deno.serve(async (req) => {
       p_product_id: m.productId,
       p_actions: actions,
       p_ignored: m.ignored,
+      p_allow_sandbox: ALLOW_SANDBOX,
     });
     if (error) throw new Error(error.message);
     if (data === 'invalid') {

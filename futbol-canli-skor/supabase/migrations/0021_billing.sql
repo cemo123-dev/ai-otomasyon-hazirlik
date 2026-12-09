@@ -1,7 +1,7 @@
 -- Skor+ : P2 RevenueCat + Google Play Billing — webhook olay kaydı (idempotency) ve Pro durumu yazımı
 -- (docs/inovasyon-onerileri.md §0.5/§0.6, GELISTIRMELER 3.38).
--- Supabase SQL Editor'de çalıştırın. Tekrar çalıştırılabilir (idempotent). 0001 (profiles, is_premium_user) ve
--- 0009 (pg_cron) gerekir; 0010–0020'ye bağımlı değil. API-Sports kotası: 0.
+-- Supabase SQL Editor'de çalıştırın. Tekrar çalıştırılabilir (idempotent). 0001 (profiles, is_premium_user),
+-- 0009 (pg_cron) ve 0012 (app_config.test_user_ids; SANDBOX süzgeci) gerekir; 0013–0020'ye bağımlı değil. API-Sports kotası: 0.
 -- Sıra: önce bu dosya, sonra `revenuecat-webhook` Edge Function deploy'u (fonksiyon `apply_billing_event` RPC'sini
 -- çağırır; RPC yoksa 500 döner ve RevenueCat olayı sonra yeniden dener — olay kaybolmaz).
 -- Yazma yalnız service_role (Edge Function) ile: istemci tabloyu okuyamaz, RPC'yi çağıramaz; profiles'ta
@@ -39,8 +39,14 @@ grant select, insert, update, delete on table public.billing_events to service_r
 
 -- ─────────────────────────────────────────────── 3) tek işlemde: olay kaydı + profil güncellemesi
 -- p_actions: [{ "kind": "grant" | "revoke", "user_id": "<uuid>", "expires_at": "<iso>" }]
--- Dönüş: 'ok' | 'duplicate' (aynı olay daha önce işlendi; hiçbir şey yazılmaz) | 'invalid'.
+-- Dönüş: 'ok' | 'duplicate' (aynı olay daha önce işlendi; hiçbir şey yazılmaz) | 'invalid' (hiçbir şey yazılmaz).
 -- Olay zamanı profilin son işlenen olayından eskiyse profil değişmez (RevenueCat sırayı garanti etmez).
+-- TRANSFER eylemsiz ve sebepsiz gelirse 'invalid' (kaydedilmez): alıcı eylemi düşmüş demektir; RevenueCat yeniden
+-- denesin (Döngü 10 #1 — webhook da REST anahtarı yoksa 500 döner).
+-- SANDBOX grant'ı yalnız app_config.test_user_ids hesaplarına uygulanır; p_allow_sandbox (webhook'ta
+-- REVENUECAT_ALLOW_SANDBOX=1) bunu kaldırır (Döngü 10 #3). Revoke her ortamda uygulanır.
+-- Eski 7 parametreli imza (0021'in ilk taslağı) varsa kaldırılır: aşırı yükleme belirsizliği olmasın.
+drop function if exists public.apply_billing_event(text, text, timestamptz, text, text, jsonb, text);
 create or replace function public.apply_billing_event(
   p_event_id text,
   p_type text,
@@ -48,7 +54,8 @@ create or replace function public.apply_billing_event(
   p_environment text,
   p_product_id text,
   p_actions jsonb,
-  p_ignored text default null
+  p_ignored text default null,
+  p_allow_sandbox boolean default false
 ) returns text language plpgsql security definer set search_path = '' as $$
 declare
   v_actions jsonb := coalesce(p_actions, '[]'::jsonb);
@@ -58,6 +65,9 @@ declare
   v_exp timestamptz;
   v_rows int;
   v_applied int := 0;
+  v_sandbox boolean := upper(coalesce(p_environment, '')) = 'SANDBOX' and not coalesce(p_allow_sandbox, false);
+  v_testers jsonb;
+  v_skipped int := 0;
 begin
   if p_event_id is null or char_length(p_event_id) not between 1 and 200
      or p_type is null or char_length(p_type) > 64 or p_event_at is null
@@ -73,6 +83,13 @@ begin
     end if;
   end loop;
 
+  if upper(p_type) = 'TRANSFER' and jsonb_array_length(v_actions) = 0 and p_ignored is null then
+    return 'invalid';
+  end if;
+  if v_sandbox then
+    select c.value into v_testers from public.app_config c where c.key = 'test_user_ids';
+  end if;
+
   select u.id into v_primary from auth.users u where u.id = (v_actions->0->>'user_id')::uuid;
 
   insert into public.billing_events (event_id, type, environment, product_id, event_at, user_id, ignored)
@@ -86,6 +103,11 @@ begin
     v_uid := (v_action->>'user_id')::uuid;
     v_exp := (v_action->>'expires_at')::timestamptz;
     continue when not exists (select 1 from auth.users u where u.id = v_uid);  -- silinmiş hesap
+    if v_sandbox and (v_action->>'kind') = 'grant'
+       and not coalesce(jsonb_typeof(v_testers) = 'array' and v_testers ? v_uid::text, false) then
+      v_skipped := v_skipped + 1;                                              -- test hesabı olmayan SANDBOX grant'ı
+      continue;
+    end if;
     insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
     update public.profiles p
        set is_premium = (v_action->>'kind') = 'grant',
@@ -97,12 +119,15 @@ begin
     v_applied := v_applied + v_rows;
   end loop;
 
-  update public.billing_events set applied = v_applied where event_id = p_event_id;
+  update public.billing_events
+     set applied = v_applied,
+         ignored = coalesce(ignored, case when v_skipped > 0 then 'sandbox_not_tester' end)
+   where event_id = p_event_id;
   return 'ok';
 end;
 $$;
-revoke execute on function public.apply_billing_event(text, text, timestamptz, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function public.apply_billing_event(text, text, timestamptz, text, text, jsonb, text) to service_role;
+revoke execute on function public.apply_billing_event(text, text, timestamptz, text, text, jsonb, text, boolean) from public, anon, authenticated;
+grant execute on function public.apply_billing_event(text, text, timestamptz, text, text, jsonb, text, boolean) to service_role;
 
 -- ─────────────────────────────────────────────── 4) SQL Editor özeti (son 30 gün tür × ortam)
 create or replace view public.admin_billing_summary with (security_invoker = true) as

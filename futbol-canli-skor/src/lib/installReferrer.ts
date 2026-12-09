@@ -1,12 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import { Platform } from 'react-native';
-import { parseReferrer } from './store';
+import { parseReferrer, referrerAttempt } from './store';
 import { PREVIEW_MODE } from './supabase';
 
 /**
  * Play Install Referrer → davet kodu ÖNERİSİ (docs/inovasyon-onerileri.md §0.8, pazarlama §9.1).
- * - Yalnız Android ve yalnız ilk açılışta bir kez okunur (`skor.referrer.checked`); hata yutulur.
+ * - Yalnız Android ve yalnız ilk açılışta bir kez okunur (`skor.referrer.checked`); hata yutulur. Geçici hata
+ *   (Play servisi hazır değil) `checked` yazmaz: sonraki açılışta en çok 3 kez yeniden denenir (`skor.referrer.tries`).
  * - Geçerli kod bulunursa yalnız cihazda saklanır (`skor.referrer.code`). Sunucuya HİÇBİR ŞEY gitmez;
  *   kod ancak kullanıcı Ayarlar'daki davet kartında "Kaydet"e basınca mevcut `redeem` akışıyla gönderilir.
  *   Otomatik kayıt yok (şeffaflık; KVKK: referrer verisi cihazdan çıkmaz).
@@ -15,6 +16,7 @@ import { PREVIEW_MODE } from './supabase';
 const CHECKED = 'skor.referrer.checked';
 const CODE = 'skor.referrer.code';
 const BANNER_HIDDEN = 'skor.referrer.bannerHidden';
+const TRIES = 'skor.referrer.tries';
 
 let suggested: string | null = null;
 let bannerHidden = false;
@@ -48,17 +50,20 @@ async function readOnce(): Promise<void> {
     if ((await AsyncStorage.getItem(CHECKED)) === '1') return;
     // İlk açılış: Play'den kurulmadıysa (yan yükleme / geliştirme) referrer boş ya da hata → sessizce geç
     let raw: string | null = null;
+    let failed = false;
     try {
       raw = await Application.getInstallReferrerAsync();
     } catch {
-      raw = null;
+      failed = true;
     }
     const code = parseReferrer(raw).code;
     if (code) {
       await AsyncStorage.setItem(CODE, code);
       suggested = code;
     }
-    await AsyncStorage.setItem(CHECKED, '1');
+    const next = referrerAttempt(Number(await AsyncStorage.getItem(TRIES)), failed);
+    if (next.checked) await AsyncStorage.setItem(CHECKED, '1');
+    else await AsyncStorage.setItem(TRIES, String(next.tries));
   } catch {
     /* ölçüm / öneri akışı uygulamayı durdurmaz */
   } finally {

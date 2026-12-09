@@ -1361,3 +1361,89 @@ Kalan (DÜŞÜK, engel değil):
 - Kural 7 "rezerv secret'larını geri dönüşte değiştirmeyin" diyor; R2 ise "eski `FOOTBALL_QUOTA_RESERVE=500` varsa silin" diyor. İki talimat çelişiyor. Hangisi uygulanırsa uygulansın plan kilitlenmez, çünkü değer 50'ye kırpılır. Silinmezse ücretsiz planda isteğe bağlı çekimler kalan 50'nin altında durur. Öneri: Kural 7'ye "R2'deki eski 500 hariç" ekleyin.
 
 **ucretli-gecis.md olduğu gibi uygulanabilir: EVET**
+
+## Döngü 10
+
+Yapan / zaman: test ajanı (kalite döngüsü 10), `date`: Wed Dec  9 18:58:39 TSS 2026
+
+Kapsam: commit 72887a1 (GELISTIRMELER 3.37–3.38). Önce ödeme: `revenuecat-webhook`, `_shared/revenuecat.ts`, 0021_billing.sql (üretimde henüz uygulanmadı). Sonra istemci satın alma akışı (`purchases.ts`, `StorePaywall`, `billing.ts`), Install Referrer (`store.ts`, `installReferrer.ts`), değerlendirme isteği (`reviewPolicy.ts`), F7 / 0020, F5 ilk açılış ve native yapılandırma. Commit, push, deploy ya da üretim SQL'i yapılmadı. Secret okunmadı.
+
+### Kapılar
+
+| Kapı | Sonuç |
+|---|---|
+| `npx tsc --noEmit` | 0 hata |
+| `npx eslint src` | 0 hata |
+| `npm run test:functions` | 208 geçti / 0 kaldı (yeni `revenuecat_adversarial.test.ts`: 11 test) |
+| `deno check */index.ts` | temiz (`revenuecat-webhook` dahil) |
+| PGlite `0017_growth_invites` | 78 OK / 0 FAIL |
+| PGlite `0018_paid_switch` | 47 OK / 0 FAIL |
+| PGlite `0019_runbook` | 44 OK / 0 FAIL |
+| PGlite `chain_0001_0017` (0001→0021) | 142 OK / 0 FAIL |
+| PGlite **yeni** `0021_billing_adv` | 17 OK / 0 FAIL |
+| `npm run e2e` (:8084) | 19/19 betik geçti |
+| `node e2e/narrow_ui.mjs` | geçti |
+| `npx expo config --type introspect` | `blockedPermissions` uygulanıyor (READ/WRITE_EXTERNAL_STORAGE, SYSTEM_ALERT_WINDOW `tools:node=remove`). runtimeVersion `appVersion` (1.1.0) |
+| `npx expo-doctor` | 19/20. 9 paket SDK 58 yama sürümünün gerisinde (bulgu 9) |
+
+Not: Playwright tarayıcısı scratchpad temizliğinde silinmişti. Yeniden kuruldu (`chromium-headless-shell`), sonra e2e çalıştırıldı.
+
+### Doğrulanan güvenlik özellikleri (bulgu değil)
+
+- **Kimlik doğrulama:** `REVENUECAT_WEBHOOK_AUTH` tanımsız, boş ya da 16 karakterden kısa ise her istek 401 alır. Karşılaştırma bayt düzeyinde ve sabit zamanlıdır. Yalnız uzunluk farkı sızar. Önek, sonek, çift boşluk, küçük harf `bearer` ve 512 karakterden uzun başlık reddedilir.
+- **Tekrar / idempotency:** olay kimliği birincil anahtardır. Tekrar gelen olay `duplicate` döner ve profile dokunmaz.
+- **Sıra dışı olay:** `billing_event_at <= p_event_at` koşulu eski olayı uygulamaz. Aynı andaki olaylarda son gelen kazanır.
+- **İstemci Pro açamaz:** `profiles` tablosunda yalnız SELECT politikası var. İstemcinin UPDATE'i 0 satır etkiler. `apply_billing_event` anon ve authenticated için kapalı. `billing_events` ve `admin_billing_summary` istemciye kapalı. `simulate_subscription` test hesabı olmayan kullanıcıda `not_allowed` döner (0012).
+- **Kimlik sahteciliği:** yalnız UUID biçimindeki kimlikler kabul edilir. SQL benzeri, boşluklu, tiresiz ve `$RCAnonymousID` değerleri eylem üretmez. Var olmayan kullanıcı için profil açılmaz. Saldırgan kendi RevenueCat kimliğini kurbanın UUID'si yaparsa yalnız kurbana Pro satın almış olur. Kendisine Pro veremez.
+- **Süresiz Pro yok:** bitiş tarihi olmayan, NaN, negatif ya da metin olan bitiş grant üretmez. SQL tarafında da `expires_at` boşsa sonuç `invalid` olur. Geçersiz tarihli olay kaydedilmez, bu yüzden RevenueCat yeniden deneyebilir.
+- **İade:** `CANCELLATION` + `CUSTOMER_SUPPORT` Pro'yu hemen kapatır. Diğer iptaller dönem sonuna kadar Pro'yu korur. `BILLING_ISSUE` ödemesiz süre (grace) sonuna kadar Pro verir.
+- **Pazarlama §4.3:** paywall fiyatı mağazadan alır. Deneme süresi, "deneme bitince … ücretlendirilir", otomatik yenileme ve iptal yolu satın almadan önce görünür. "Abonelikleri yönet" hem paywall'da hem Ayarlar'da var. Yasaklı ifade bulunamadı. `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` boşsa `PURCHASES_ENABLED=false` olur ve eski paywall gösterilir (e2e: "önizlemede satın alma kapalı"). Hesap silme metni Play aboneliğinin ayrıca iptal edilmesi gerektiğini söyler.
+- **Install Referrer:** `parseReferrer` 1000 karakterden uzun girdiyi, bozuk `%` kodlamasını ve iki kez kodlanmış değeri güvenle işler. Kod davet desenine uymazsa atılır. Kod otomatik kaydedilmez, yalnız önerilir. Kendi kodu önerilmez. Play bağlantısı §9.1 biçimindedir (e2e OK).
+- **Değerlendirme isteği:** önce soru sorulmaz, ödül yok, düğmeden çağrılmaz, 90 günde en çok bir kez istenir.
+- **F7 / 0020:** kullanıcı başına 24 saatte 20 bildirim sınırı var. Danışma kilidi yarış durumunu önler. Tablo istemciye kapalı.
+
+### Bulgular
+
+| # | Önem | Yer | Senaryo | Düzeltme |
+|---|---|---|---|---|
+| 1 | **YÜKSEK** | `revenuecat-webhook/index.ts:16-19`, `:47-57`; `StorePaywall.tsx:50,70` | Kullanıcı hesabını siler ya da yeni cihazda yeni anonim hesapla "Satın alımları geri yükle"ye dokunur. RevenueCat bunun için `TRANSFER` olayı gönderir. `REVENUECAT_REST_KEY` "isteğe bağlı" ve tanımlı değilse alıcı eylemi düşer. Olay **boş eylemle 'ok' olarak kaydedilir**, bu yüzden RevenueCat yeniden denemez. Anahtar sonradan eklense de aynı olay `duplicate` olur (PGlite `0021_billing_adv` kanıtlıyor). Kullanıcı ödemiştir ama sonraki RENEWAL olayına kadar Pro'suz kalır (yıllık planda 1 yıla kadar). İstemci ise "Pro birkaç dakika içinde açılır" der. | `REVENUECAT_REST_KEY`'i zorunlu yap. Anahtar yoksa ya da REST hata verirse **500 dön, olayı kaydetme**, RevenueCat yeniden denesin. Deploy belgesine zorunlu secret olarak yaz. Geri yükleme sonrası sunucu hâlâ Pro değilse metin "destek" yolunu göstersin. |
+| 2 | ORTA | `_shared/revenuecat.ts:109-110` | Grant olayında `entitlement_ids` null ya da `[]` ise yetki denetimi atlanır. `pro` yetkisine bağlı olmayan herhangi bir ürün (ileride eklenecek tek seferlik ürün, yanlış eşlenen ürün) Pro verir. Test: `BULGU (Döngü 10 #2)`. | Grant türlerinde yetki listesi zorunlu olsun (boşsa `ignored='no_entitlement'`). Ya da `REVENUECAT_PRODUCT_IDS` izin listesi ekle. |
+| 3 | DÜŞÜK (karar) | `_shared/revenuecat.ts:88`, `:119` | `environment = SANDBOX` olayları üretimde de Pro verir. Play'de sandbox satın almayı yalnız lisans test kullanıcıları yapabilir, bu yüzden dışarıdan istismar yolu yok. Ama test kullanıcısı listesi genişlerse kalıcı "ücretsiz Pro" oluşur ve kayıt karışır. Test: `BULGU (Döngü 10 #3)`. | **Karar:** lansman için kabul edilebilir. Öneri: SANDBOX grant'ı yalnız `app_config.test_user_ids` içindekilere uygula ya da `REVENUECAT_ALLOW_SANDBOX` bayrağı ekle (üretimde varsayılan kapalı). |
+| 4 | DÜŞÜK | `billing.ts:47-55`, `:88-95` | Play teklifinde ücretli giriş indirimi (ör. ilk ay düşük fiyat) varsa paywall yalnız tam fiyatı gösterir. İlk ücret yanlış anlatılmış olur (§4.3 ihlali riski). Ayrıca P1M ücretsiz deneme "30 gün" olarak yazılır, Play ise "1 ay" der. | İndirimli giriş fazını (`defaultOption.introPhase`) metne ekle ya da Play'de bu tür teklif açılmayacağını belgeye yaz. Ay/hafta birimini olduğu gibi göster. |
+| 5 | DÜŞÜK | `usePremium.tsx:50-56`, `purchases.ts:40-44` | `identifyPurchases` yalnız açılışta ve `refresh` sırasında çağrılır. Açılışta çevrimdışıysa (`getAccountId` null) oturum boyunca satın alma kapalı kalır. Paywall erken açılırsa "Planlar şu an yüklenemedi" görünür ve "Tekrar dene" de işe yaramaz. | `loadStorePlans` içinde yapılandırılmamışsa önce `identifyPurchases(await getAccountId())` çağır. |
+| 6 | DÜŞÜK | `installReferrer.ts:50-61` | `getInstallReferrerAsync` ilk açılışta geçici hata verirse (Play servisi hazır değil) `skor.referrer.checked=1` yine de yazılır. Davet kodu önerisi bir daha denenmez. | Bayrağı yalnız başarılı okumada yaz ya da en fazla 3 deneme yap. |
+| 7 | DÜŞÜK | `reviewPolicy.ts:85`, `match/[id].tsx:100` | Tetik "tamamlanmış AI raporu görüldü" koşuluna bağlı. Ücretli mod açılınca bu koşulu fiilen yalnız Pro kullanıcılar sağlar. Bu Play politikasını doğrudan ihlal etmez, ama belgedeki "nötr" iddiasıyla çelişir ve yorum kitlesini daraltır. | Ücretsiz kullanıcının da görebildiği bir sinyal ekle (ör. bitmiş maç ekranı, maç önü). Ya da belgeyi düzelt. |
+| 8 | DÜŞÜK | `0020_ai_reports.sql:89-92` | Sınır kullanıcı başınadır. Anonim hesap açmak ücretsizdir, bu yüzden betikle çok hesap açılıp tablo doldurulabilir. Supabase anonim oturum hız sınırı bunu yumuşatır. | `admin_ai_report_summary` üzerinde günlük eşik uyarısı ekle. Gerekirse genel günlük üst sınır koy. |
+| 9 | DÜŞÜK | `package.json` | expo-doctor: expo 58.0.26 (beklenen ~58.1.2), react-native 0.88.1 (0.88.2), expo-router, expo-notifications, react-native-screens ve 4 paket daha yama sürümünün gerisinde. | Üretim build'inden önce `npx expo install --fix` çalıştır, sonra kapıları tekrar çalıştır. |
+| 10 | DÜŞÜK | `onboarding.ts:21-26` | "Eski kurulum" yalnız `skor.activity.lastDay` ile anlaşılır. F4 RPC'si hiç başarılı olmamış mevcut kullanıcı (0017 öncesi, sürekli hata) ya da güncellemeyi aldığı gün ilk kez açan kullanıcı F5 ekranını görür. | Takip listesi ya da başka bir `skor.*` anahtarı varsa da eski kurulum say. |
+
+
+Durum (Döngü 12 geliştirici, GELISTIRMELER 3.40; yeniden test bekliyor):
+
+- **#1 Durum: DÜZELTİLDİ.** `REVENUECAT_REST_KEY` zorunlu. `_shared/revenuecat.ts` `resolveRefresh` anahtar yoksa, REST 2xx değilse, ağ hatasında ya da gövde bozuksa fırlatır. Webhook 500 döner ve RPC çağrılmaz, olay kaydedilmez, RevenueCat yeniden dener. 0021 ayrıca eylemsiz ve sebepsiz TRANSFER'i `invalid` sayar (kaydetmez). Geri yükleme sonrası Pro hâlâ kapalıysa paywall destek yolunu gösterir. Testler: Deno (anahtar yok / REST 401-500 / ağ / bozuk gövde / başarı), PGlite `0021_billing_adv` (eylemsiz TRANSFER kaydedilmez, ikinci deneme `ok`, B Pro).
+- **#2 Durum: DÜZELTİLDİ.** Yetki listesi boş grant yalnız `REVENUECAT_PRO_PRODUCTS` (varsayılan `skor_pro_monthly,skor_pro_yearly`, `abonelik:plan` biçimi dahil) ürünlerinde Pro verir. Diğerleri `no_entitlement`.
+- **#3 Durum: DÜZELTİLDİ.** SANDBOX grant yalnız `app_config.test_user_ids` hesaplarına uygulanır. `REVENUECAT_ALLOW_SANDBOX=1` → `p_allow_sandbox` süzgeci kaldırır (varsayılan kapalı). Atlanan olay `applied 0`, `ignored='sandbox_not_tester'`.
+- **#4 Durum: DÜZELTİLDİ.** `introPhase` (ve iOS ücretli `introPrice`) planTerms'te ilk ücret olarak yazılır ("İlk 3 ay … / ay, sonra … / ay"). Deneme Play birimiyle gösterilir (P1M → "1 ay", P1W → "1 hafta").
+- **#5 Durum: DÜZELTİLDİ.** `purchases.ts` `ensureIdentity`: plan yükleme, satın alma ve geri yüklemeden önce kimlik kurulmamışsa kurulur.
+- **#6 Durum: DÜZELTİLDİ.** Geçici hata `checked` yazmaz. En çok 3 deneme yapılır (`store.ts` `referrerAttempt`).
+- **#7 Durum: DÜZELTİLDİ.** Tetik "anlamlı içerik görüntüleme" oldu: istatistik / kadro / kutu skoru sekmesi ya da tamamlanmış AI raporu. Ücretsiz kullanıcı da uygun olur. Eski saklı alan taşınır.
+- **#8 Durum: DÜZELTİLDİ.** Yeni `0023_ai_reports_cap.sql`: genel kayan 24 saatte en çok `app_config.ai_reports_daily_cap` (varsayılan 2000) bildirim. Ayrıca `admin_ai_report_cap` görünümü eklendi. PGlite chain 6k.
+- **#9 Durum: DÜZELTİLDİ.** `npx expo install --fix` çalıştırıldı, `npx expo-doctor` 20/20. Not: native yama sürümleri değişti, 1.1.0'a OTA'dan önce yeni build alınmalı.
+- **#10 Durum: DÜZELTİLDİ.** Eski kurulum sinyalleri: önceki aktif gün, değerlendirme durumundaki önceki gün, ilk açılışta yazılmayan `skor.*` anahtarı, hesapta takip (2,5 sn zaman aşımı).
+
+Bilgi (bulgu değil): `event_timestamp_ms` eksikse olay zamanı alındığı an olur ve sıra koruması zayıflar. RevenueCat bu alanı her olayda gönderir. Ayrıca RevenueCat panelinde "Restore behavior" ayarı "Transfer to new App User ID" olarak doğrulanmalı. Bulgu 1'in senaryosu bu ayara bağlı.
+
+### Eklenen testler
+
+- `supabase/functions/tests/revenuecat_adversarial.test.ts` (11 test): kimlik doğrulama sınırları, UUID sahteciliği, alias, bitiş sınırları, iade, TRANSFER kenar durumları, REST yanıtı. Bulgu 2 ve 3 burada belgelendi.
+- `supabase/sql-tests/0021_billing_adv.pglite.mjs` (17 kontrol): istemci UPDATE / simulate / RPC reddi, bulgu 1 kanıtı, aynı anlı olaylar, geçersiz tarih ve tür, hayalet kullanıcı, kimlik uzunluğu.
+
+Not: denetim sırasında çalışma ağacında bu döngüye ait olmayan değişiklikler vardı (0022, `planGuard.test.ts`, `sync-matches` …). Bunlar başka bir ajandan geliyor. Bu döngüde incelenmediler.
+
+### Karar
+
+**Ödeme akışı canlıya hazır: HAYIR.** Tek engel bulgu 1. `REVENUECAT_REST_KEY` zorunlu yapılmalı, anahtar yoksa ya da REST hata verirse webhook 500 dönmeli (olay kaydedilmemeli). Bu düzeltilince ve bulgu 2 (yetki listesi zorunlu) kapatılınca karar EVET olur. 0021 ve webhook'un kendisi güvenli: istemci kendine Pro veremez.
+
+> Durum (Döngü 12 geliştirici, GELISTIRMELER 3.40): bulgu 1 ve 2 düzeltildi (3–10 da). Engel kalmadı; yeniden testte beklenen karar: **Ödeme akışı canlıya hazır: EVET** (elle adımlar: 0021 → 0022 → 0023 SQL, `REVENUECAT_REST_KEY` secret'ı, webhook deploy).
+
+KRİTİK/YÜKSEK/ORTA SAYISI: 2 (KRİTİK 0, YÜKSEK 1, ORTA 1)

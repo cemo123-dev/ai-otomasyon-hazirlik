@@ -3,13 +3,16 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   entitlementActive,
+  introOfferOf,
   manageSubscriptionUrl,
   type PackageLike,
   planCta,
   planKindOf,
   plansFromPackages,
   planTerms,
+  periodLabel,
   trialDaysOf,
+  trialLabelOf,
 } from '../../../src/lib/billing.ts';
 import { findBannedShareTerms } from '../../../src/lib/share.ts';
 
@@ -72,6 +75,58 @@ Deno.test('planTerms: denemesiz plan', () => {
   const [m] = plansFromPackages([pkg('$rc_monthly', 'MONTHLY', '₺59,99', null)]);
   assertEquals(planTerms(m), "₺59,99 / ay. Abonelik her ay otomatik yenilenir; Google Play > Abonelikler'den istediğin zaman iptal edebilirsin.");
   assertEquals(planCta(m), 'Aboneliği başlat');
+});
+
+Deno.test('periodLabel: Play birimi korunur (P1M → 1 ay, P7D → 7 gün, P1W → 1 hafta)', () => {
+  assertEquals(periodLabel('P1M'), '1 ay');
+  assertEquals(periodLabel('P7D'), '7 gün');
+  assertEquals(periodLabel('P1W'), '1 hafta');
+  assertEquals(periodLabel('p1y'), '1 yıl');
+  assertEquals(periodLabel({ unit: 'MONTH', value: 1 }, 3), '3 ay');
+  for (const bad of ['', 'P0D', 'P1H', '1M', 'PT1H', null, undefined, { unit: 'UNKNOWN', value: 1 }, { unit: 'DAY', value: Number.NaN }]) {
+    assertEquals(periodLabel(bad as never), null, JSON.stringify(bad));
+  }
+});
+
+Deno.test('trialLabelOf / planTerms: 1 aylık deneme "30 gün" değil "1 ay" yazılır', () => {
+  const month = { identifier: 'x', priceString: '₺1', defaultOption: { freePhase: { billingPeriod: { unit: 'MONTH', value: 1, iso8601: 'P1M' } } } };
+  assertEquals(trialLabelOf(month), '1 ay');
+  assertEquals(trialLabelOf({ identifier: 'x', priceString: '₺1', defaultOption: { freePhase: { billingPeriod: { unit: 'WEEK', value: 1 } } } }), '1 hafta');
+  assertEquals(trialLabelOf({ identifier: 'x', priceString: '₺1', introPrice: { price: 0, periodUnit: 'DAY', periodNumberOfUnits: 3 } }), '3 gün');
+  assertEquals(trialLabelOf({ identifier: 'x', priceString: '₺1', introPrice: { price: 9.99, periodUnit: 'MONTH', periodNumberOfUnits: 1 } }), null);
+  const [m] = plansFromPackages([{ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { ...month, priceString: '₺59,99' } }]);
+  assert(planTerms(m).startsWith('1 ay ücretsiz dene, deneme bitince ₺59,99 / ay ücretlendirilir.'));
+  assertEquals(planCta(m), '1 ay ücretsiz dene');
+});
+
+Deno.test('introOfferOf / planTerms: ücretli giriş indirimi ilk ücret olarak gösterilir (Döngü 10 #4)', () => {
+  const introPhase = { billingPeriod: { unit: 'MONTH', value: 1 }, billingCycleCount: 3, price: { formatted: '₺19,99', amountMicros: 19_990_000 } };
+  const product = { identifier: 'skor_pro_monthly', priceString: '₺59,99', defaultOption: { freePhase: null, introPhase } };
+  assertEquals(introOfferOf(product), { priceString: '₺19,99', duration: '3 ay', per: 'ay' });
+  const [m] = plansFromPackages([{ identifier: '$rc_monthly', packageType: 'MONTHLY', product }]);
+  assertEquals(
+    planTerms(m),
+    "İlk 3 ay ₺19,99 / ay, sonra ₺59,99 / ay ücretlendirilir. Abonelik her ay otomatik yenilenir; Google Play > Abonelikler'den istediğin zaman iptal edebilirsin.",
+  );
+  assertEquals(planCta(m), 'Aboneliği başlat');
+  // Deneme + indirim birlikte
+  const both = { ...product, defaultOption: { freePhase: { billingPeriod: { unit: 'DAY', value: 7 } }, introPhase } };
+  const [b] = plansFromPackages([{ identifier: '$rc_monthly', packageType: 'MONTHLY', product: both }]);
+  assert(planTerms(b).startsWith('7 gün ücretsiz dene, deneme bitince ilk 3 ay ₺19,99 / ay, sonra ₺59,99 / ay ücretlendirilir.'), planTerms(b));
+  // Tek döngü, 3 aylık dönem → "/ 3 ay"
+  assertEquals(
+    introOfferOf({ ...product, defaultOption: { introPhase: { billingPeriod: { unit: 'MONTH', value: 3 }, billingCycleCount: 1, price: { formatted: '₺49,99', amountMicros: 1 } } } }),
+    { priceString: '₺49,99', duration: '3 ay', per: '3 ay' },
+  );
+  // iOS ücretli introPrice
+  assertEquals(
+    introOfferOf({ identifier: 'x', priceString: '₺59,99', introPrice: { price: 19.99, priceString: '₺19,99', periodUnit: 'MONTH', periodNumberOfUnits: 1, cycles: 2 } }),
+    { priceString: '₺19,99', duration: '2 ay', per: 'ay' },
+  );
+  // Ücretsiz faz / fiyatsız / yok → null
+  assertEquals(introOfferOf({ ...product, defaultOption: { introPhase: { ...introPhase, price: { formatted: '₺0', amountMicros: 0 } } } }), null);
+  assertEquals(introOfferOf({ ...product, defaultOption: { introPhase: { ...introPhase, price: { formatted: ' ' } } } }), null);
+  assertEquals(introOfferOf({ identifier: 'x', priceString: '₺1' }), null);
 });
 
 Deno.test('metinlerde kodda sabit fiyat ve yasaklı vaat yok', () => {

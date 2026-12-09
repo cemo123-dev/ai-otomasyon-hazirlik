@@ -39,7 +39,8 @@ import { useMatch } from '@/hooks/useMatch';
 import { usePreview, type PreviewState } from '@/hooks/usePreview';
 import { enterLiveScreen } from '@/lib/appSignals';
 import { clockTime } from '@/lib/days';
-import { noteAiReportViewed } from '@/lib/reviewPrompt';
+import { isMeaningfulContentView } from '@/lib/reviewPolicy';
+import { noteContentViewed } from '@/lib/reviewPrompt';
 import { getNbaStats, isFinished, isLive, isNbaPayload, isOff, offLabel, type Match } from '@/lib/types';
 import { colors, hit, radius, space, type } from '@/theme';
 
@@ -96,11 +97,13 @@ export default function MatchDetailScreen() {
   const halftime = useHalftime(match, tab === 'ai' && halftimeMode);
   const alerts = useAlerts(fixtureId);
 
-  // P3 değerlendirme sinyalleri (reviewPolicy.ts): tamamlanmış AI raporu görüldü; canlı maç ekranı açık
-  const aiShown = tab === 'ai' && (state.kind === 'completed' || preview.state.kind === 'completed');
+  // P3 değerlendirme sinyalleri (reviewPolicy.ts): anlamlı içerik görüldü (ücretsiz kullanıcı da: istatistik / kadro /
+  // kutu skoru sekmesi ya da tamamlanmış AI raporu); canlı maç ekranı açık
+  const aiCompleted = state.kind === 'completed' || preview.state.kind === 'completed' || halftime.state.kind === 'completed';
+  const contentShown = isMeaningfulContentView(tab, aiCompleted);
   useEffect(() => {
-    if (aiShown) void noteAiReportViewed();
-  }, [aiShown]);
+    if (contentShown) void noteContentViewed();
+  }, [contentShown]);
   const liveNow = !!match && isLive(match.status_short);
   useEffect(() => (liveNow ? enterLiveScreen() : undefined), [liveNow]);
 

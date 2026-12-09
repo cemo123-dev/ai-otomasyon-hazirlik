@@ -42,7 +42,8 @@
           "imageWidth": 200,
           "backgroundColor": "#0A0E14"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "scheme": "skorplus",
     "backgroundColor": "#0A0E14",

@@ -109,3 +109,17 @@ export function parseReferrer(raw: string | null | undefined): ParsedReferrer {
     code: INVITE_RE.test(rawCode) ? rawCode : null,
   };
 }
+
+/** Install Referrer okuma denemesi üst sınırı (geçici Play servisi hatasında sonraki açılışta yeniden denenir) */
+export const REFERRER_MAX_TRIES = 3;
+
+/**
+ * Install Referrer okuma sonucu → kalıcı durum (Döngü 10 #6). Başarılı okuma (boş referrer dahil) ya da
+ * `max` başarısız deneme → `checked` (bir daha okunmaz). Geçici hata → deneme sayısı artar, `checked` yazılmaz.
+ */
+export function referrerAttempt(prevTries: number, failed: boolean, max = REFERRER_MAX_TRIES): { checked: boolean; tries: number } {
+  const prev = Number.isFinite(prevTries) && prevTries > 0 ? Math.floor(prevTries) : 0;
+  if (!failed) return { checked: true, tries: prev };
+  const tries = prev + 1;
+  return { checked: tries >= max, tries };
+}

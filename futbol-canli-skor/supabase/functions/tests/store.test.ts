@@ -1,7 +1,16 @@
 // src/lib/store.ts (Play mağaza bağlantısı + Install Referrer) — saf modül. Çalıştırma: npm run test:functions.
 // Plan: docs/inovasyon-onerileri.md §0.8 "Testler"; bağlantı biçimi pazarlama §9.1 (utm_source=app).
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { appUtm, isPlayStoreUrl, packageFromPlayUrl, parseReferrer, STORE_PACKAGE, storeUrl } from '../../../src/lib/store.ts';
+import {
+  appUtm,
+  isPlayStoreUrl,
+  packageFromPlayUrl,
+  parseReferrer,
+  REFERRER_MAX_TRIES,
+  referrerAttempt,
+  STORE_PACKAGE,
+  storeUrl,
+} from '../../../src/lib/store.ts';
 import { INVITE_ALPHABET, isValidInviteCode, matchLink, withRef } from '../../../src/lib/share.ts';
 
 const PLAY = 'https://play.google.com/store/apps/details?id=com.skorplus.app';
@@ -103,4 +112,17 @@ Deno.test('share.ts: Play adresinde withRef / matchLink mağaza bağlantısı (e
   assert(!m.includes('/m/'));
   // Play dışı adres değişmez (APK / indirme sayfası)
   assertEquals(withRef('https://x.dev/skor', 'invite', 'ABC234'), 'https://x.dev/skor?ref=invite&k=ABC234');
+});
+
+Deno.test('referrerAttempt: geçici hata checked yazmaz, en çok 3 deneme (Döngü 10 #6)', () => {
+  assertEquals(REFERRER_MAX_TRIES, 3);
+  assertEquals(referrerAttempt(0, false), { checked: true, tries: 0 });
+  assertEquals(referrerAttempt(0, true), { checked: false, tries: 1 });
+  assertEquals(referrerAttempt(1, true), { checked: false, tries: 2 });
+  assertEquals(referrerAttempt(2, true), { checked: true, tries: 3 });
+  assertEquals(referrerAttempt(2, false), { checked: true, tries: 2 });
+  // Bozuk / eksik sayaç 0 sayılır
+  assertEquals(referrerAttempt(Number.NaN, true), { checked: false, tries: 1 });
+  assertEquals(referrerAttempt(-5, true), { checked: false, tries: 1 });
+  assertEquals(referrerAttempt(99, true), { checked: true, tries: 100 });
 });
