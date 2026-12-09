@@ -37,6 +37,8 @@ export type Match = {
   period_scores: PeriodScores | null;
   /** NBA: "Q3 04:12", "Devre Arası", "Maç Sonu" */
   status_detail: string | null;
+  /** API-Football / NBA lig kimliği (yalnız maç ekranında çekilir; F10 puan durumu bununla okunur) */
+  league_id?: number | null;
   league_name: string;
   league_country: string | null;
   league_priority: number;

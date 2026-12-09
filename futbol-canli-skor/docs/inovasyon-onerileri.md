@@ -283,6 +283,7 @@ Efor: **S** ≤ 2 gün, **M** 3-6 gün, **L** > 1 hafta (tek geliştirici). KPI 
 - **Risk:** Oyuncu fotoğrafı kullanılmaz (hak). İsim kamusal bilgi; sorun yok.
 
 ### F10. Puan durumu (futbol ligleri + NBA konferans)
+- **Durum (Döngü 13, 9 Ara 2026):** Futbol kısmı yapıldı (GELISTIRMELER 3.41), prod'a uygulanmadı. Migration `0024_standings.sql`; `sync-matches` schedule modu yalnız ücretli planda (paidActive) fikstür penceresindeki ligler için `/standings` çeker, lig+sezon başına ≤ 6 saatte 1 (`claim_standings_fetch`), kota rezervi korunur; ücretsiz planda 0 istek. İstemci: maç ekranı Özet sekmesinin altında tablo (iki takım vurgulu); ücretsiz planda "Puan durumu ücretli veri planıyla gelir". İstemci yalnız sonraki 1.1.x native build'iyle gider (OTA yok). NBA konferans tablosu yapılmadı.
 - **Sorun/fırsat:** Tüm rakiplerde var, Skor+'ta yok (rakip §10-3). Eksikliği kullanıcıyı başka uygulamaya gönderir.
 - **KPI:** KPI 6 (tutma, "her şeyi burada görüyorum").
 - **Efor:** M.

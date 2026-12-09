@@ -17,7 +17,8 @@ import {
   type FollowedTeam,
 } from '../types';
 import { istanbulDayStartMs } from '../days';
-import { localizeTeams } from '../teamNames';
+import type { Standing } from '../standings';
+import { localizeTeams, trTeam } from '../teamNames';
 import type { DataSource, RedeemResult } from './types';
 
 // preview_status 0005_prematch.sql, halftime_* 0006_halftime.sql ile gelir.
@@ -28,12 +29,18 @@ const LIST_COLUMNS =
   'home_score, away_score, status_short, elapsed_minute, status_detail, period_scores, summary_teaser, ' +
   'analysis_status, preview_status, halftime_status, halftime_teaser, ' +
   'home_team_id, away_team_id, home_logo, away_logo, updated_at';
-const MATCH_COLUMNS = `${LIST_COLUMNS}, events, stats, lineups`;
+// league_id (0001): F10 puan durumu için yalnız maç ekranında
+const MATCH_COLUMNS = `${LIST_COLUMNS}, league_id, events, stats, lineups`;
 
 // 0013_lineups_freshness.sql: kadro + oyuncu puanları yalnız maç ekranında (liste sorgusu hafif kalsın)
 const DETAIL_COLUMNS = `${MATCH_COLUMNS}, lineup_detail, player_ratings`;
 // 0014_nba_box.sql: NBA box score yalnız maç ekranında
 const FULL_COLUMNS = `${DETAIL_COLUMNS}, box_score`;
+
+// F10 (0024): puan durumu satırı
+const STANDING_COLUMNS =
+  'league_id, season, group_name, rank, team_id, team_name, logo, points, played, win, draw, lose, ' +
+  'goals_for, goals_against, goal_diff, form, description, updated_at';
 
 /** Postgres "undefined_column": migration henüz çalıştırılmadıysa uygulama eski kolonlarla çalışmaya devam eder */
 const isMissingColumn = (e: { code?: string } | null) => e?.code === '42703';
@@ -104,6 +111,22 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       if (old.error) return null;
       if (sport === 'nba') return old.data === true ? null : false;
       return old.data === true;
+    },
+
+    async getStandings(leagueId) {
+      // 0024: herkese açık okuma (oturum gerekmez). Sezon geçişinde iki sezon gelebilir; seçim istemcide
+      const { data, error } = await sb
+        .from('standings')
+        .select(STANDING_COLUMNS)
+        .eq('league_id', leagueId)
+        .order('season', { ascending: false })
+        .order('rank')
+        .limit(200);
+      if (error) {
+        if (isMissingRpc(error)) return []; // tablo yok (PGRST205): bölüm boş durum gösterir
+        throw error;
+      }
+      return ((data ?? []) as unknown as Standing[]).map((r) => ({ ...r, team_name: trTeam(r.team_name) }));
     },
 
     async fixtureDaysAhead() {

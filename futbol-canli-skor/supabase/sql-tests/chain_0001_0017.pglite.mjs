@@ -12,6 +12,8 @@
 // sıra dışı olay, yetki, hesap silme).
 // Döngü 12 (GELISTIRMELER 3.40): zincir 0001 → 0023; tekrar 0015–0023; 6j SANDBOX yerine PRODUCTION (SANDBOX grant
 // artık yalnız test hesabına) + tek imza; bölüm 6k: 0023 (report_ai_output genel 24 saat sınırı).
+// Döngü 13 (GELISTIRMELER 3.41): zincir 0001 → 0024; tekrar 0015–0024; bölüm 6l: 0024 (puan durumu okuma/yazma
+// yetkisi, claim_standings_fetch 6 saat kuralı).
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -86,8 +88,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[0-3])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_', '0024_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-4])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -369,6 +371,43 @@ expect('0023: ayar silinmiş → varsayılan 2000 → ok', await r1(U(42), REP(5
 expect('0023: report_ai_output security definer + search_path', await run(null, null,
   `select prosecdef d, proconfig::text c from pg_proc where proname = 'report_ai_output'`), (g) => g.length === 1 && g[0]?.d === true && /search_path=/.test(g[0]?.c ?? ''));
 expect('0023: anon hâlâ çağıramaz', await run('anon', null, REP(1, 'analysis', null, 'wrong_info', null)), denied);
+
+// 6l) 0024 (Döngü 13, F10): standings herkese okunur, yazma yalnız service_role; claim 6 saat kuralı
+await run(null, null, `insert into public.standings (league_id, season, group_name, rank, team_id, team_name, points)
+  values (203, 2026, 'Süper Lig', 1, 645, 'Galatasaray', 36), (203, 2026, 'Süper Lig', 2, 611, 'Fenerbahce', 33)`);
+expect('0024: anon okur', await run('anon', null, 'select team_id from public.standings order by rank'),
+  (g) => Array.isArray(g) && g.length === 2 && Number(g[0].team_id) === 645);
+expect('0024: authenticated okur', await run('authenticated', U(1), 'select count(*)::int n from public.standings'),
+  (g) => Array.isArray(g) && g[0]?.n === 2);
+expect('0024: anon yazamaz', await run('anon', null, `insert into public.standings (league_id, season, rank, team_id, team_name) values (1, 2026, 1, 1, 'x')`), denied);
+expect('0024: authenticated güncelleyemez', await run('authenticated', U(1), 'update public.standings set points = 99'), denied);
+expect('0024: authenticated silemez', await run('authenticated', U(1), 'delete from public.standings'), denied);
+expect('0024: standings_fetches istemciye kapalı', await run('authenticated', U(1), 'select * from public.standings_fetches'), denied);
+expect('0024: claim istemciye kapalı (anon)', await run('anon', null, 'select public.claim_standings_fetch(203, 2026)'), denied);
+expect('0024: claim istemciye kapalı (authenticated)', await run('authenticated', U(1), 'select public.claim_standings_fetch(203, 2026)'), denied);
+const claimSt = async (lg, s, min) => {
+  const g = await run('service_role', null, `select public.claim_standings_fetch(${lg}, ${s}${min ? `, ${min}` : ''}) c`);
+  return Array.isArray(g) ? g[0]?.c : g;
+};
+expect('0024: ilk claim → true', await claimSt(203, 2026), (g) => g === true);
+expect('0024: 6 saat dolmadan → false', await claimSt(203, 2026), (g) => g === false);
+expect('0024: başka lig ayrı hak → true', await claimSt(39, 2026), (g) => g === true);
+expect('0024: aynı lig başka sezon ayrı hak → true', await claimSt(203, 2025), (g) => g === true);
+await run(null, null, `update public.standings_fetches set fetched_at = now() - interval '361 minutes' where league_id = 203 and season = 2026`);
+expect('0024: 6 saat geçince → true', await claimSt(203, 2026), (g) => g === true);
+await run(null, null, `update public.standings_fetches set fetched_at = now() - interval '31 minutes' where league_id = 203 and season = 2026`);
+expect('0024: özel aralık (30 dk) → true', await claimSt(203, 2026, 30), (g) => g === true);
+expect('0024: geçersiz sezon → hata', await run('service_role', null, 'select public.claim_standings_fetch(203, 0)'),
+  (g) => typeof g === 'string' && g.includes('geçersiz'));
+// Supabase'de service_role BYPASSRLS'tir (Edge yazar); taklit rol burada aynı yapılır
+await run(null, null, 'alter role service_role bypassrls');
+expect('0024: service_role yazar (upsert)', await run('service_role', null, `insert into public.standings
+  (league_id, season, group_name, rank, team_id, team_name, points) values (203, 2026, 'Süper Lig', 1, 645, 'Galatasaray', 39)
+  on conflict (league_id, season, team_id, group_name) do update set points = excluded.points returning points`),
+  (g) => Array.isArray(g) && g[0]?.points === 39);
+expect('0024: claim security definer + search_path', await run(null, null,
+  `select prosecdef d, proconfig::text c from pg_proc where proname = 'claim_standings_fetch'`),
+  (g) => g.length === 1 && g[0]?.d === true && /search_path=/.test(g[0]?.c ?? '') && !/public/.test(g[0]?.c ?? ''));
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);

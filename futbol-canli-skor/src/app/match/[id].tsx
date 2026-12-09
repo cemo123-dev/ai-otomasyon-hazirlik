@@ -19,6 +19,7 @@ import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { HalftimeLocked, HalftimeReport } from '@/components/halftime/HalftimeCards';
 import { PaywallGate } from '@/components/analysis/PaywallGate';
 import { LineupTab } from '@/components/match/LineupTab';
+import { StandingsSection } from '@/components/match/StandingsSection';
 import { StatsBars } from '@/components/match/StatsBars';
 import { Timeline } from '@/components/match/Timeline';
 import { NbaAnalysisReport } from '@/components/nba/NbaAnalysisCards';
@@ -167,6 +168,8 @@ export default function MatchDetailScreen() {
         {tab === 'lineup' && !nba ? <LineupTab match={match} /> : null}
         {tab === 'box' && nba ? <BoxScoreTab match={match} /> : null}
         {tab === 'summary' ? nba ? <NbaSummary match={match} /> : <Timeline match={match} /> : null}
+        {/* F10 Puan durumu (yalnız futbol): Özet'in altında; 5. sekme 360 pt'de etiketleri kırpardı */}
+        {tab === 'summary' && !nba ? <StandingsSection match={match} /> : null}
         {tab === 'stats' ? nba ? <NbaStatsBars match={match} /> : <StatsBars match={match} /> : null}
         {tab === 'ai' && off ? (
           <Card>

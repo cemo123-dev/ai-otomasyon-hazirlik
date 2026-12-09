@@ -18,6 +18,7 @@ import type {
   SubscriptionPlan,
 } from '../types';
 import type { RedeemResult } from '../share';
+import type { Standing } from '../standings';
 
 export type { RedeemResult };
 /**
@@ -92,6 +93,12 @@ export interface DataSource {
    * (fırlatmaz); ağ / oturum hatasında fırlatır (sayfa friendlyError gösterir, form korunur).
    */
   reportAiOutput(r: AiReport): Promise<AiReportResult>;
+  /**
+   * F10 Puan durumu (0024 `standings`, herkese açık okuma): ligin tüm satırları (en yeni sezon önce; grup seçimi
+   * istemcide, bkz. lib/standings.ts). Takım adları Türkçeleştirilir. 0024 kurulmadıysa [] (fırlatmaz);
+   * ağ hatasında fırlatır (bölüm "Tekrar dene" gösterir).
+   */
+  getStandings(leagueId: number): Promise<Standing[]>;
   /** YALNIZCA TEST: gerçek ödeme entegrasyonu (RevenueCat / IAP) gelene kadar */
   simulateSubscription(plan: SubscriptionPlan | null): Promise<boolean>;
 }

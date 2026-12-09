@@ -27,6 +27,7 @@ import {
   scenarioPayload,
 } from './mockData';
 import { NBA_SCENARIO_ID, nbaMatches, nbaScenarioBox, nbaScenarioPayload } from './nbaMockData';
+import { MOCK_LEAGUE_IDS, mockStandings } from './standingsMockData';
 import { normalizeInviteInput } from '../share';
 import { STORE_MODE } from '../storeMode';
 import type { DataSource, InviteState } from './types';
@@ -45,7 +46,15 @@ const NBA_TICK_SECONDS = 37;
 
 /** Önizleme: takım kimliği isimden türetilir (gerçek sistemde API kimliği) */
 const teamId = (name: string) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 1_000_000;
-const withTeamIds = (m: Match): Match => ({ ...m, home_team_id: teamId(m.home_team), away_team_id: teamId(m.away_team), home_logo: null, away_logo: null });
+const withTeamIds = (m: Match): Match => ({
+  ...m,
+  home_team_id: teamId(m.home_team),
+  away_team_id: teamId(m.away_team),
+  home_logo: null,
+  away_logo: null,
+  // F10: puan durumu lig kimliğiyle okunur (önizlemede yalnız futbol liglerinin adından)
+  league_id: m.sport_type === 'football' ? (MOCK_LEAGUE_IDS[m.league_name] ?? null) : null,
+});
 
 /** Veri tazeliği taklidi: ilk açılışta "birkaç dakika önce kontrol edildi" */
 const SYNCED_AGO_MS = 7 * 60_000;
@@ -291,6 +300,12 @@ export function createMockSource(): DataSource {
       // (Pro futbol + ücretsiz NBA, 0018 senaryosu: e2e ?paid=1&nbapaid=0)
       if (urlOff('paid')) return false;
       return sport === 'nba' ? !urlOff('nbapaid') : true;
+    },
+
+    async getStandings(leagueId) {
+      // F10: ?paid=0 iken ekran zaten istemez (ücretli plan mesajı); tablo yalnız örnek Süper Lig (203)
+      await new Promise((r) => setTimeout(r, 150));
+      return mockStandings(leagueId, teamId, new Date(Date.now() - SYNCED_AGO_MS).toISOString());
     },
 
     async fixtureDaysAhead() {

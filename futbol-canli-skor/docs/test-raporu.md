@@ -1447,3 +1447,70 @@ Not: denetim sırasında çalışma ağacında bu döngüye ait olmayan değişi
 > Durum (Döngü 12 geliştirici, GELISTIRMELER 3.40): bulgu 1 ve 2 düzeltildi (3–10 da). Engel kalmadı; yeniden testte beklenen karar: **Ödeme akışı canlıya hazır: EVET** (elle adımlar: 0021 → 0022 → 0023 SQL, `REVENUECAT_REST_KEY` secret'ı, webhook deploy).
 
 KRİTİK/YÜKSEK/ORTA SAYISI: 2 (KRİTİK 0, YÜKSEK 1, ORTA 1)
+
+### Döngü 10 — yeniden doğrulama
+
+Yapan / zaman: test ajanı (kalite döngüsü 10, yeniden doğrulama), `date`: Wed Dec  9 19:55:02 TSS 2026. Commit f2c97aa (GELISTIRMELER 3.40). Uygulama kaynağına dokunulmadı, commit yapılmadı.
+
+**Kapılar:** `tsc` 0 hata. `eslint src` 0 hata. `test:functions` 218 geçti / 0 kaldı. `revenuecat_adversarial` 15 geçti / 0 kaldı. `deno check */index.ts` temiz. PGlite sonuçları: `0021_billing_adv` 30/0, `chain` (0001→0023) 164/0, 0017 78/0, 0018 47/0, 0019 45/0, 0022 23/0. `npm run e2e` (:8084, `--clear` sonrası 200 beklendi) 19/19 betik geçti. `narrow_ui` geçti. `expo-doctor` 20/20.
+
+**Üretim kontrolü (salt okuma):** `revenuecat-webhook` ACTIVE ve `verify_jwt=false`. Dağıtılan kaynak 3.40 sürümü: `resolveRefresh` anahtar yoksa fırlatıyor, `p_allow_sandbox` parametresi var. Kimliksiz POST, yanlış Bearer ve boş Authorization isteklerinin üçü de **401** döndü. 0021, 0022 ve 0023'ün uygulanmış olması koordinatör beyanına dayanıyor. Üretim SQL'i çalıştırılmadı.
+
+| # | Durum | Kanıt |
+|---|---|---|
+| 1 TRANSFER | **Kapandı** | `resolveRefresh` REST anahtarı yoksa ya da boşsa, REST hata verirse ya da gövde bozuksa fırlatıyor. Webhook bu durumda 500 dönüyor ve RPC çağrılmıyor, yani olay kaydedilmiyor. SQL ek savunma da var: eylemsiz ve sebepsiz TRANSFER `invalid` döner ve kaydedilmez. Anahtarla yeniden denenince `ok` olur ve alıcı Pro alır (PGlite). |
+| 2 Ürün izin listesi | **Kapandı** | Yetki listesi boşsa ya da yoksa grant yalnız `REVENUECAT_PRO_PRODUCTS` içindeki ürünlere verilir (varsayılan `skor_pro_monthly`, `skor_pro_yearly`). `abonelik:temel-plan` biçimi de eşleşir. Diğer ürünler `no_entitlement` alır. |
+| 3 SANDBOX | **Kapandı** | SANDBOX grant'ı yalnız `test_user_ids` hesaplarına uygulanır. Ortam adı küçük harfle gelse de süzülür. Test hesabı olmayana gelen grant `applied 0` ve `ignored=sandbox_not_tester` olarak kaydedilir. `REVENUECAT_ALLOW_SANDBOX=1` bu süzgeci kaldırır. |
+| 4 Giriş indirimi / deneme metni | Kapandı | `introPhase` metne eklendi. Deneme süresi Play'in birimiyle gösteriliyor ("1 ay"). `billing.test.ts` bunu kapsıyor. |
+| 5 Geç kimlik | Kapandı | Plan yükleme, satın alma ve geri yükleme öncesinde `ensureIdentity()` çağrılıyor. Eşzamanlı çağrıda `configure` iki kez çalışmaz, çünkü kimlik ataması senkron. |
+| 6 Referrer yeniden deneme | Kapandı | Okuma başarısız olursa en fazla 3 deneme yapılıyor (`referrerAttempt`, `store.test.ts`). |
+| 7 Değerlendirme isteği | Kapandı | Tetik artık istatistik, kadro, box score ya da tamamlanmış AI içeriği görüntülemesi. Ücretsiz kullanıcı da bu koşulu sağlar. Canlı maç ekranında istenmez. |
+| 8 F7 bildirim sınırı | Kapandı | 0023 genel günlük üst sınır ekliyor (chain PGlite). |
+| 9 SDK yama sürümleri | Kapandı | expo 58.1.2, RN 0.88.2. expo-doctor 20/20. |
+| 10 F5 mevcut kurulum | Kapandı | Mevcut kurulum şu sinyallerden biriyle anlaşılıyor: önceki etkinlik günü, değerlendirme günleri, `skor.*` anahtarları ya da sunucudaki takipler (2,5 sn zaman aşımı). |
+
+**Kalan (engel değil):**
+- DÜŞÜK, tasarım gereği: SANDBOX **revoke** test hesabı olmayan kullanıcılara da uygulanır (PGlite "SANDBOX revoke test olmayan hesaba uygulanır"). Sandbox olayını yalnız Play lisans test kullanıcısının satın alması üretebilir. Aynı Google hesabında aynı anda üretim aboneliği olamaz. Risk ihmal edilebilir.
+- Operasyon: RevenueCat 500 alan olayı sınırlı sayıda yeniden dener. `REVENUECAT_REST_KEY`'in **v1 gizli anahtarı** olarak tanımlı olduğu dışarıdan doğrulanamadı (secret okunmadı). Lansmandan önce bir lisans test kullanıcısıyla sandbox satın al → hesabı sil → geri yükle akışı denenmeli. Webhook günlüğünde `TRANSFER … 500` görülmemeli. İlk haftalarda webhook 500 sayısı izlenmeli.
+- Bilgi: RevenueCat panelinde "Restore behavior" ayarı "Transfer to new App User ID" olmalı.
+
+**Ödeme akışı canlıya hazır: EVET** (koşul: yukarıdaki sandbox geri yükleme denemesi, REST anahtarının geçerli olduğunu gösterecek)
+
+KRİTİK/YÜKSEK/ORTA SAYISI: 0
+
+## Döngü 11
+
+Yapan / zaman: test ajanı (kalite döngüsü 11, F10 puan durumu denetimi), `date`: 2026-12-09 23:30 TSS. Kapsam: GELISTIRMELER 3.41 (0024_standings.sql, `_shared/standings.ts`, sync-matches entegrasyonu, `src/lib/standings.ts`, `useStandings`, `StandingsSection`). Uygulama kaynağına dokunulmadı. Yalnız test eklendi: `supabase/functions/tests/standings_cycle11.test.ts` (8 test). Commit, deploy ve üretim SQL'i yapılmadı. 0024 üretimde uygulanmadı.
+
+**Kapılar:** `tsc` 0 hata. `eslint src` 0 hata. `test:functions` 244 geçti / 0 kaldı (yeni 8 test dahil). `deno check */index.ts` 8/8 temiz. PGlite (`@electric-sql/pglite@0.2.17`): `chain` (0001→0024, tekrar 0015–0024) 184 OK / 0 FAIL, 0024 bölümü (6l) 20/20. 0017, 0018, 0019, 0021 ve 0022 testleri geçti. e2e (:8084 güncel, F10 sunuyor): `standings_ui`, `largefont_ui` ve `narrow_ui` geçti, hata yok.
+
+**Denetim sonuçları (sorun yok):**
+- **Ücretsiz plan 0 istek:** `syncStandings` `paid` false iken hiçbir bağımlılığı çağırmıyor (kota sorgusu, claim, fetch ve store dahil). `paid`, istek başındaki `checkPaidPlan` sonrası okunan `paidActive()` değeri. Plan düşmüşse (`planDegraded`) bu değer false oluyor. `/standings` isteği kod tabanında tek yerde var: sync-matches schedule modu. Canlı mod ve diğer Edge fonksiyonları bu ucu çağırmıyor. Testler statik kontrol ve patlayan bağımlılık simülasyonuyla doğruladı. İstemci `paid === false` iken DB'yi de okumuyor.
+- **claim atomikliği:** `insert … on conflict do update … where fetched_at < now() − 6 sa returning` tek ifadeden oluşuyor. Eşzamanlı ikinci çağrı satır kilidini bekliyor, sonra WHERE koşulunu yeni değerle yeniden değerlendiriyor ve false dönüyor. Eşzamanlı iki senkron simülasyonunda her lig için 1 istek çıktı.
+- **Hata halinde iade:** API hatası (`apiGet` `errors` gövdesinde fırlatıyor) ya da yazma hatası olunca hak geri veriliyor (`standings_fetches` satırı siliniyor). Boş yanıtta hak tutuluyor ve 6 saat bekleniyor.
+- **Silme güvenliği:** Hata, boş yanıt, başka sezon/lig yanıtı ya da `standings` alanı olmayan yanıt mevcut tabloyu silmiyor (`rows.length` kapısı ve `mapStandings` süzgeci). Upsert tek ifade. Silme yalnız aynı lig+sezonda `updated_at < fetchedAt` olan satırları kapsıyor.
+- **Sezon ve grup:** Sezon, fikstürün `league.season` değerinden alınıyor. Sezon geçişinde iki hedef oluşuyor. Grup adı PK'nın parçası. Elemeler ve Uluslar Ligi grupları tek çekimde geliyor. İstemci önce ortak grubu, sonra ev sahibinin, sonra deplasmanın grubunu seçiyor.
+- **NO_STANDINGS_LEAGUES:** Beyaz listede tablosuz olan yalnız 10 (hazırlık) ve 531 (Süper Kupa). Listede yerel kupa yok.
+- **0024 SQL:** RLS açık. anon ve authenticated yalnız SELECT yapabiliyor. INSERT, UPDATE, DELETE ve TRUNCATE yetkileri geri alınmış. `standings_fetches` istemciye tamamen kapalı. RPC `security definer` ve `search_path=''` ile tanımlı. EXECUTE yalnız service_role'de. İkinci kez çalıştırma temiz (idempotent).
+- **İstemci:** Ücretsiz plan, tablosuz lig ve NBA durumları doğru. 360 pt ve x1.3 yazı boyutunda taşma yok. Metinlerde "yakında" ya da tarih vaadi yok. Vurgu takım kimliğiyle yapılıyor. 36 takımlık kısa görünüm en fazla 14 satır, 1000 hesaplama 500 ms altında.
+
+| # | Önem | Bulgu | Kanıt / öneri |
+|---|---|---|---|
+| 1 | DÜŞÜK | Yapısal olarak kısmi bir `/standings` yanıtı eski tabloyu büyük ölçüde siliyor. Örnek: satırların çoğunda `team.id` null. `mapStandings` bu satırları atlıyor, `storeStandings` gelmeyen satırları siliyor. Hata ya da boş yanıt silmiyor. | Test "D11 BULGU … kısmi yanıt": 18 satır 3'e iniyor. Öneri: satır atlandıysa ya da satır sayısı mevcut sayının yarısının altına düştüyse silme adımı atlanmalı. |
+| 2 | DÜŞÜK | 11–13 takımlı tabloda her gizli aralık tek satırsa `lines.length === rows.length` oluyor. Bu durumda `collapsible` false kalıyor ve "Tüm tablo" düğmesi görünmüyor. Gizli takım açılamıyor. Beyaz listedeki tablolar 4–6, 18–20 ya da 36 takımlı, bu yüzden pratikte görülmez. | Test "D11 BULGU … Tüm tablo". Öneri: `collapsible = lines.some(gap) \|\| expanded`, ya da tek satırlık aralık yerine satırın kendisi gösterilmeli. |
+| 3 | DÜŞÜK | Plan bilinmiyorken (`useApiPaid` null) tablo boş gelirse "Puan durumu ücretli veri planıyla gelir" gösteriliyor. `useApiPaid` sözleşmesine göre null durumunda nötr metin gösterilmeli, ücretli metin gösterilmemeli. | `StandingsSection.tsx` 63–65: `empty && paid === true` dışındaki her durum ücretli plan metnine düşüyor. Öneri: `paid === null` için nötr metin ("Puan durumu şu an yok"). |
+| 4 | DÜŞÜK | Önceki sezona ait bir maçta (sezon geçişi, Temmuz–Ağustos) ligin en yeni sezon tablosu gösteriliyor ve sezon etiketi yok. `matches` tablosunda sezon kolonu yok. | `pickStandingsTable` en büyük `season` değerini seçiyor. Öneri: başlığa sezonu eklemek (ör. "2026/27") ya da maç tarihi tablo sezonundan eskiyse uyarı göstermek. |
+| 5 | BİLGİ | UEFA ön eleme döneminde (Temmuz–Ağustos) yeni sezonun tablosu boş geliyor. Bu dönemde 3 kupa × günde 2 çalıştırma ≈ günde 6 istek boşa gidiyor. 7500/gün kotada ihmal edilebilir. | Boş yanıtta hak tutuluyor, yani tekrar döngüsü oluşmuyor. |
+| 6 | BİLGİ | "Tüm tablo / Kısa görünüm" düğmesinde `accessibilityState={{ expanded }}` yok. Metin değiştiği için ekran okuyucu yine de anlaşılır. | İsteğe bağlı. |
+
+**Durum (Döngü 14, GELISTIRMELER 3.42):**
+- Bulgu 1: DÜZELTİLDİ. Satır atlandıysa, satır sayısı mevcudun %50'sinin altındaysa ya da mevcut sayı okunamadıysa eski satır silme atlanıyor ve uyarı yazılıyor. Test "D11 düzeltildi … kısmi yanıt" (18 satır kalıyor) ve "D14 kısmi yanıt … %50".
+- Bulgu 2: DÜZELTİLDİ. Tek satırlık aralık "…" yerine satırın kendisiyle gösteriliyor. `collapsible` ayrıca "…" varsa true. Test 11–40 takım taraması.
+- Bulgu 3: DÜZELTİLDİ. `paid === null` ve veri yoksa "Puan durumu şu an gösterilemiyor". Ücretli plan metni yalnız `not_paid` durumunda.
+- Bulgu 4: DÜZELTİLDİ. Başlıkta "Sezon 2026/27" (Dünya Kupası ve EURO tek yıl). Maç tablodan eski sezondaysa (Temmuz başlangıç sezgisi) "Güncel sezon tablosu" notu.
+- Bulgu 5: DÜZELTİLDİ. Tabloda satır yoksa claim `p_min_minutes` 1440 (24 saat), varsa 360. SQL değişmedi. Test "D14 boş yanıt".
+- Bulgu 6: DÜZELTİLDİ. `accessibilityState={{ expanded }}` ve web için `aria-expanded`. e2e standings_ui kontrol ediyor.
+
+**0024 + deploy güvenli: EVET.** 0024'ün önce uygulanması gerekmiyor: sync-matches tablo ya da RPC yokken claim hatasında hiç istek atmadan çıkıyor, istemci de boş durum gösteriyor. Yine de önerilen sıra önce 0024, sonra Edge deploy.
+
+KRİTİK/YÜKSEK/ORTA SAYISI: 0

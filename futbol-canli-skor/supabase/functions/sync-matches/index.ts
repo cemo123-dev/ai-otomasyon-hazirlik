@@ -1,6 +1,7 @@
 // pg_cron ile çağrılır (bkz. 0002_pipeline.sql):
 //   mode=live     → canlı maçların skor/dakika/olay/istatistikleri + yeni bitenler
 //   mode=schedule → fikstür (ücretsiz: dün/bugün/yarın; ücretli: −1…+FIXTURE_DAYS_AHEAD) + biten maçların istatistikleri
+//                   + F10 puan durumu (yalnız ücretli plan; lig+sezon başına ≤ 6 saatte 1, bkz. _shared/standings.ts)
 // 0018 (Pro API): cron dakikalık tetikler ama app_config.api_paid false iken SQL yalnız ücretsiz takvim
 // dakikalarında çağırır; cadence='paid' gelip API_FOOTBALL_PAID kapalıysa burada da ücretsiz takvime inilir.
 // 3.39: secret açık olsa da /status planı ücretli göstermiyorsa (abonelik bitti) aynı ücretsiz yola inilir.
@@ -23,6 +24,7 @@ import {
 import { runFootballAlerts } from '../_shared/alertStore.ts';
 import { storeLineupFields } from '../_shared/lineups.ts';
 import { planStateRecord, shouldWarnExpiry, utcDay } from '../_shared/quota.ts';
+import { type StandingRow, standingsTargets, type StandingsTarget, syncStandings } from '../_shared/standings.ts';
 import { admin, authorized, json } from '../_shared/supabaseAdmin.ts';
 import { fixtureDayOffsets, isMinutelyCadence, kickoffWindowMinutes, shouldRunSync, uniqueLocalDates } from '../_shared/syncUtils.ts';
 import { followTeamFixtures, notifyKickoffs } from '../_shared/teamEvents.ts';
@@ -71,6 +73,8 @@ async function syncSchedule() {
   let count = 0;
   const skipped: string[] = [];
   const finishedIds: number[] = [];
+  // F10: penceredeki takip edilen maçların lig+sezonları (puan durumu yalnız bunlar için çekilir)
+  const tracked: unknown[] = [];
 
   // Ücretsiz: dün + bugün + yarın (plan yalnızca dar bir tarih aralığına izin verir).
   // Ücretli: −1…+FIXTURE_DAYS_AHEAD (varsayılan 7). Reddedilen tarih atlanır, diğerleri işlenir.
@@ -83,6 +87,7 @@ async function syncSchedule() {
       skipped.push(`${date}: ${e instanceof Error ? e.message : e}`);
       continue;
     }
+    tracked.push(...fixtures);
     const rows = fixtures.map(mapCore);
     if (rows.length) {
       const { error } = await admin.from('matches').upsert(rows, { onConflict: 'fixture_id' });
@@ -120,7 +125,69 @@ async function syncSchedule() {
       enriched = details.length;
     }
   }
-  return { scheduled: count, enriched, skipped, quota: lastQuotaRemaining() };
+
+  // F10 Puan durumu: yalnız ücretli plan (ücretsizde 0 istek), lig+sezon başına ≤ 6 saatte 1, kota rezervi korunur
+  const standings = await syncStandings(standingsTargets(tracked), {
+    paid,
+    hasQuota: () => hasQuotaForOptional(),
+    claim: claimStandings,
+    existingRows: existingStandingsRows,
+    release: releaseStandings,
+    fetch: (t) => apiGet(`/standings?league=${t.league_id}&season=${t.season}`, KEY),
+    store: storeStandings,
+  });
+  return { scheduled: count, enriched, skipped, standings, quota: lastQuotaRemaining() };
+}
+
+/**
+ * 0024 claim_standings_fetch: RPC yoksa fırlatır → syncStandings hiç istek atmadan çıkar. minMinutes syncStandings'ten
+ * (6 saat; tablosu boş lig+sezon 24 saat — Döngü 11 bulgu 5)
+ */
+async function claimStandings(t: StandingsTarget, minMinutes: number): Promise<boolean> {
+  const { data, error } = await admin.rpc('claim_standings_fetch', {
+    p_league_id: t.league_id,
+    p_season: t.season,
+    p_min_minutes: minMinutes,
+  });
+  if (error) throw new Error(`${error.message} (0024 uygulandı mı?)`);
+  return data === true;
+}
+
+/** Bu lig+sezonun mevcut satır sayısı (yalnız sayım, satır gelmez); hata → null (silme atlanır, hak 6 saat) */
+async function existingStandingsRows(t: StandingsTarget): Promise<number | null> {
+  const { count, error } = await admin
+    .from('standings')
+    .select('team_id', { count: 'exact', head: true })
+    .eq('league_id', t.league_id)
+    .eq('season', t.season);
+  if (error) {
+    console.warn('[standings] mevcut satır sayısı okunamadı:', error.message);
+    return null;
+  }
+  return count ?? null;
+}
+
+/** Çekim başarısız: hak geri verilir, sonraki schedule çalıştırmasında yeniden denenir */
+async function releaseStandings(t: StandingsTarget): Promise<void> {
+  const { error } = await admin.from('standings_fetches').delete().eq('league_id', t.league_id).eq('season', t.season);
+  if (error) console.warn('[standings] hak geri verilemedi:', error.message);
+}
+
+/**
+ * Yeni tablo yazılır; prune ise bu lig+sezonda bu çekimde gelmeyen eski satırlar (gruptan çıkan takım) silinir.
+ * prune false (kısmi yanıt şüphesi, bkz. syncStandings): yalnız upsert
+ */
+async function storeStandings(t: StandingsTarget, rows: StandingRow[], fetchedAt: Date, prune: boolean): Promise<void> {
+  const { error } = await admin.from('standings').upsert(rows, { onConflict: 'league_id,season,team_id,group_name' });
+  if (error) throw error;
+  if (!prune) return;
+  const { error: delErr } = await admin
+    .from('standings')
+    .delete()
+    .eq('league_id', t.league_id)
+    .eq('season', t.season)
+    .lt('updated_at', fetchedAt.toISOString());
+  if (delErr) console.warn('[standings] eski satırlar silinemedi:', delErr.message);
 }
 
 /**
