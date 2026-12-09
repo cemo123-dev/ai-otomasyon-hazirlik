@@ -1373,6 +1373,94 @@ google-services.json           Firebase (Android FCM) yapılandırması
        dokunulmadı) standings_ui tümü geçti, largefont_ui ve narrow_ui çıkış 0, kırpma / taşma yok.
      - ⚠ İstemci kısmı sonraki 1.1.x native build'iyle; Edge kısmı sync-matches deploy'uyla (0024 sonrası).
 
+3.43 AI vitrini + Pro hunisi (F2)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 15) · Thu Dec 10 2026, başlangıç ~00:10 TSS,
+       bitiş 01:13 TSS.
+     - Kaynak: docs/inovasyon-onerileri.md §4.2 (F2) + §0, docs/tasarim-rehberi.md "Tasarım incelemesi (tur 4)" §C,
+       docs/pazarlama-stratejisi.md Sürüm 3 (§8 fiyat yalnız mağaza/paywall; yasaklı ifadeler). Migration numarası
+       0025 (zaten F2'ye ayrılmıştı; diğer öneri numaraları değişmedi). Prod'a UYGULANMADI; deploy / OTA yok.
+     - supabase/migrations/0025_ai_showcase.sql (YENİ, idempotent; 0001/0003/0006/0011'e dayanır):
+       ai_showcase tablosu (fixture_id, sport_type, showcased_at, hidden_at, picked_by; herkes okur, yazma yalnız
+       service_role). ai_showcase_guard tetikleyicisi: maç bitmiş (FT/AET/PEN), match_analyses satırı var, kayan
+       7 günde başka vitrin < 3 (danışma kilidi; service_role doğrudan insert de aşamaz; gizleme hakkı geri vermez).
+       is_ai_showcase() + EK politika "match_analyses: vitrin raporu herkese açık" (authenticated, yalnız görünür
+       ve ≤ 7 gün; vitrin DIŞI rapor 0001 politikasıyla yalnız Pro). set_ai_showcase(fixture, on) → ok /
+       weekly_limit / no_analysis / not_finished / not_found; pick_ai_showcase(p_max) otomatik kural (son 3 günde
+       biten, raporu hazır, en çok match_follows → lig önceliği); cron skor-ai-showcase-auto Çar/Cmt/Paz 22:30 UTC,
+       yalnız app_config.ai_showcase_auto = true iken (varsayılan false). pro_waitlist (+ founder) ve
+       join_pro_waitlist(source, sport, fixture, founder) / leave_pro_waitlist / get_waitlist_status (anon kapalı,
+       doğrudan yazma kapalı, ilk kaynak korunur, vitrin olmayan maç kimliği saklanmaz, hesap silmede cascade).
+     - İstemci: src/lib/showcase.ts (saf: SHOWCASE_LABEL tek sabit — satış yok "Pro (yakında) örneği", satın alma
+       açık "Pro örneği"; isShowcaseActive, pickBannerShowcase, proCta store/waitlist/simulate/none, WAITLIST_TEXT,
+       bannedClaims). DataSource getShowcase / getWaitlist / joinWaitlist / leaveWaitlist (supabaseSource: tablo/RPC
+       yoksa [] / null → tüm F2 yüzeyleri gizli, hata gösterilmez; mockSource: ?showcase=1, ?waitlist=0,
+       ?mockFail=waitlist). Hook'lar useShowcase (oturum önbelleği, ana ekran odakta ≤ 5 dk'da bir yenile) ve
+       useWaitlist (paylaşılan durum, hasPushPermission). components/ProWaitlist.tsx: ShowcaseLabelBox,
+       ShowcaseCtaCard, GateWaitlistLine, WaitlistSettingsCard, PaywallWaitlist.
+       InfoStrip tone 'pro' + onPress (›) + onClose (44×44 ×). Ana ekran bandı (Bugün + Tümü + spor, en yeni,
+       AsyncStorage skor.showcase.dismissed.<id>), MatchRow "✦ AI açık" (AI Analiz Hazır yerine, a11y eki),
+       maç ekranı ?tab=ai + vitrinde Pro olmayana rapor + etiket kutusu + sohbet yerine CTA (useAnalysis
+       showcase: paywall_blocked → RLS ile okunursa completed). PaywallGate: satış yok + test değil → "Pro'yu
+       yakından gör" + "Pro çıkınca bana haber ver" bağlantısı. Paywall (test değil, satış yok): radyo grubu
+       (haber ver / Kurucu Destekçi ön kaydı, "Ödeme yok; şimdi bir şey satın almıyorsun."), kayıtlı kutu, founder
+       iki yönde, Listeden çık, hata bandı + Tekrar dene, örnek analiz bağlantısı. Satın alma açıkken CTA'lar
+       StorePaywall'a gider. Ayarlar kartı + hesap silme metni; legal.ts gizlilik / KVKK (⚠ hukukçu kontrolü).
+     - Testler: tests/showcase.test.ts (10); PGlite chain bölüm 6m (54 kontrol: RLS, sınır, otomatik kural, bekleme
+       listesi yetkileri, cascade); e2e/showcase_ui.mjs (npm run e2e zincirinde, 360 pt ×1,3).
+     - Kapılar: tsc 0 hata; eslint src 0 sorun; test:functions 259 geçti / 0 başarısız; deno check */index.ts 8/8
+       temiz; PGlite chain 238/238 (0001 → 0025, tekrar 0015–0025), 0017 / 0018 / 0019_runbook / 0021_billing_adv /
+       0022_football_plan geçti; e2e :8084 (güncel kodu sunuyordu; 8081/8084'e dokunulmadı) npm run e2e çıkış 0
+       (showcase_ui dahil), narrow_ui çıkış 0, taşma yok.
+     - Elle adımlar: (1) SQL Editor'de 0025_ai_showcase.sql. (2) Vitrin: test hesabıyla raporu üret, kontrol et,
+       select public.set_ai_showcase(<fixture_id>, true); ya da otomatik kural: update public.app_config set
+       value = 'true'::jsonb where key = 'ai_showcase_auto'. (3) KPI: select source, sport, founder, count(*) from
+       public.pro_waitlist group by 1, 2, 3. Edge Function deploy gerekmez.
+     - ⚠ İstemci kısmı sonraki 1.1.x native build'iyle (OTA yapılmadı). 0025 yokken istemci bugünkü gibi çalışır.
+
+3.44 AI vitrini sağlamlaştırma (Döngü 12)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 16) · Thu Dec 10 2026, başlangıç ~01:25 TSS,
+       bitiş 01:36 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 12" bulgu 1–9 (2 ORTA, 6 DÜŞÜK, 1 BİLGİ). 0025 prod'a UYGULANMADIĞI
+       için YERİNDE düzenlendi (idempotent; PGlite'ta iki kez uygulandı). Deploy / OTA / prod SQL yok.
+     - (1) Haftalık sınır delinmez: ai_showcase_guard artık BEFORE INSERT OR UPDATE OR DELETE. DELETE yalnız
+       30 günden eski satırda ya da maçı silinmiş satırda (matches cascade) serbest, yoksa 'delete_forbidden'.
+       INSERT'te showcased_at := now(); UPDATE'te showcased_at geriye alınırsa 'backdate', ileri alınırsa now().
+       Yeni ai_showcase_no_truncate (BEFORE TRUNCATE, deyim düzeyi) → 'truncate_forbidden'. Başlık notu
+       düzeltildi: yalnız tetikleyiciyi bilerek kapatan tablo sahibi aşabilir.
+     - (2) Gelecek tarih: tetikleyici now() ile sabitliyor; is_ai_showcase'e `showcased_at <= now() + 5 dk` üst
+       sınırı. İstemci isShowcaseActive de 5 dk'dan ileri damgayı reddediyor (SHOWCASE_SKEW_MS).
+     - (3) Test düzeneği: chain STUB'ında `service_role nologin bypassrls` (Supabase davranışı). Zaman
+       yolculuğu yalnız testte `session_replication_role = replica` ile (timeTravel / wipe). 0025_showcase_adv
+       "BULGU / DÜZELDİ?" satırları expect'e çevrildi (+ silme, TRUNCATE, 30 gün temizlik, cascade, ileri tarih,
+       5 dk tolerans, etkin satır politikası). Rapordaki 3 FAIL (2n 'not_ready', 4h, 4i) TEST hatasıydı, SQL
+       değil: 2n'de veri kurulumu analysis_status='completed' yapmadan ask_assistant paywall'dan önce
+       'not_ready' dönüyordu (o da sızıntı değil); 4h/4i'de service_role BYPASSRLS olmadığı için 4g'deki taşıma
+       UPDATE'i sessizce 0 satır etkiliyordu. İkisi de doğrulandı (kurulum satırı / bypassrls çıkarılınca FAIL
+       geri geliyor); güncel dosyada geçiyorlar.
+     - (4) join_pro_waitlist p_founder varsayılanı null; `founder = coalesce(p_founder, w.founder)`; yanıt
+       saklanan değeri döner. İstemci founder verilmezse p_founder: null gönderir (vitrin CTA / AI sekmesi
+       Kurucu Destekçi işaretini silmez); mockSource aynı kural.
+     - (5) legal.ts (gizlilik + KVKK): bekleme listesine "katıldığınız vitrin maçı ve kayıt / güncelleme
+       zamanı" eklendi (⚠ hukukçu kontrolü).
+     - (6) useWaitlist: ağ hatası / oturum açılamadı artık null ("0025 yok") sayılmıyor; durum undefined kalır,
+       sonraki mount'ta ve uygulama öne gelince (AppState, tek dinleyici) yeniden okunur. supabaseSource
+       getWaitlist oturum yoksa fırlatır; null yalnız RPC yoksa. mockSource ?mockFail=waitlistRead.
+     - (7) WaitlistSettingsCard yalnız proCta(...) === 'waitlist' iken (test hesabında çıkmaz yol yok).
+     - (8) bannedClaims(text, { purchasesEnabled }) — satış kapalıyken ek liste: "Pro'ya geç" (’ dahil),
+       "ücretsiz dene", "deneme" (pazarlama §8 / §8.1); Türkçe küçük harfli kopya da taranır (İ/ı). e2e
+       taramasına "Pro'ya geç" / "ücretsiz dene" eklendi (tek başına "deneme" sayfa metninde "şut denemesi"
+       olabileceği için yalnız Deno testinde).
+     - (9) ai_showcase okuma: politika "ai_showcase: herkes etkin vitrini okur" (hidden_at null, ≤ 7 gün,
+       ≤ now()+5 dk); anon/authenticated tablo SELECT kaldırıldı, yalnız (fixture_id, sport_type, showcased_at,
+       hidden_at) kolonları açık (picked_by ve geçmiş görünmez; istemci sorgusu değişmedi).
+     - Kapılar: tsc 0 hata; eslint src 0 sorun; test:functions 260 geçti / 0 başarısız; deno check */index.ts
+       8/8 temiz; PGlite (@electric-sql/pglite@0.2.17) chain 242 OK / 0 FAIL, 0025_showcase_adv 97 OK / 0 FAIL,
+       0017 78, 0018 47, 0019 45, 0021 30, 0022 23 — hepsi 0 FAIL; e2e :8084 (güncel kodu sunuyordu; 8081/8084'e
+       dokunulmadı; tarayıcı varsayılan ms-playwright önbelleğinden, verilen scratchpad yolu silinmişti)
+       showcase_ui 47/47, narrow_ui ve largefont_ui çıkış 0, konsol hatası yok.
+     - Elle adım: SQL Editor'de GÜNCEL 0025_ai_showcase.sql (tek sefer; daha önce uygulanmadı). Edge deploy yok.
+     - ⚠ İstemci kısmı sonraki 1.1.x native build'iyle (OTA yapılmadı).
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

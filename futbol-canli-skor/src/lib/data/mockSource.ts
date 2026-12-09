@@ -29,6 +29,7 @@ import {
 import { NBA_SCENARIO_ID, nbaMatches, nbaScenarioBox, nbaScenarioPayload } from './nbaMockData';
 import { MOCK_LEAGUE_IDS, mockStandings } from './standingsMockData';
 import { normalizeInviteInput } from '../share';
+import type { ShowcaseItem, WaitlistStatus } from '../showcase';
 import { STORE_MODE } from '../storeMode';
 import type { DataSource, InviteState } from './types';
 
@@ -105,7 +106,7 @@ export function createMockSource(): DataSource {
   const unfollowed = new Set<number>();
   // e2e: ?mockFail=list → liste istekleri, test globalThis.__skorMockOk = true diyene kadar ağ hatası verir
   // (ana ekran "Tekrar dene" testi; uygulama öne gelince yapılan otomatik yenileme de başarısız kalır)
-  const failOn = (what: 'list' | 'prefs' | 'invite') => () =>
+  const failOn = (what: 'list' | 'prefs' | 'invite' | 'waitlist' | 'waitlistRead') => () =>
     typeof globalThis.location !== 'undefined' &&
     new RegExp(`[?&]mockFail=${what}(?:&|$)`).test(globalThis.location.search ?? '') &&
     !(globalThis as { __skorMockOk?: boolean }).__skorMockOk;
@@ -114,6 +115,24 @@ export function createMockSource(): DataSource {
   const failPrefs = failOn('prefs');
   // e2e: ?mockFail=invite → davet bilgisi okunamaz (kart içinde uyarı bandı + "Tekrar dene")
   const failInvite = failOn('invite');
+  // e2e: ?mockFail=waitlist → bekleme listesine katılma / çıkma ağ hatası verir (uyarı bandı + "Tekrar dene")
+  const failWaitlist = failOn('waitlist');
+  // e2e: ?mockFail=waitlistRead → durum okunamaz (ağ hatası); __skorMockOk sonrası öne gelme / yeni ekran yeniden dener
+  const failWaitlistRead = failOn('waitlistRead');
+  // F2 (0025) önizlemesi: ?showcase=1 → AC Lombardia maçı (9004, raporu hazır) 2 saat önce vitrine alınmış;
+  // ?waitlist=0 → 0025 kurulmamış gibi (bekleme listesi RPC'si yok: CTA'lar gizli, paywall bugünkü hâlinde)
+  // Açılış adresinde okunur (sunucu durumu gibi): uygulama içi gezinme (?tab=ai) parametreyi düşürse de kalır
+  const openSearch = globalThis.location?.search ?? '';
+  const SHOWCASE_ON = /[?&]showcase=1(?:&|$)/.test(openSearch);
+  const NO_WAITLIST = /[?&]waitlist=0(?:&|$)/.test(openSearch);
+  const showcaseOn = () => SHOWCASE_ON;
+  const noWaitlist = () => NO_WAITLIST;
+  const SHOWCASE_ID = 9004;
+  const showcaseAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  let waitlist: WaitlistStatus = { joined: false, founder: false };
+  // e2e globalThis.__skorWaitlist ile son join çağrısını okur (kaynak / spor / maç / founder)
+  const waitlistCalls: unknown[] = [];
+  (globalThis as { __skorWaitlist?: unknown[] }).__skorWaitlist = waitlistCalls;
   // e2e: ?paid=0 → ücretsiz API planı (takip bandı alarm vaat etmez), ?tester=0 → test kullanıcısı değil
   // (ana ekran hapı '✦ Pro · yakında'). Tasarım B-7.
   const urlOff = (name: 'paid' | 'nbapaid' | 'tester') =>
@@ -330,7 +349,7 @@ export function createMockSource(): DataSource {
     },
 
     async getAnalysis(id) {
-      if (!premium) return null; // RLS taklidi
+      if (!premium && !(showcaseOn() && id === SHOWCASE_ID)) return null; // RLS taklidi (0025: vitrin raporu herkese açık)
       return analyses.get(id) ?? null;
     },
 
@@ -494,6 +513,7 @@ export function createMockSource(): DataSource {
       chat.length = 0;
       prefs = { ...DEFAULT_PREFS };
       invite = { ...MOCK_INVITE };
+      waitlist = { joined: false, founder: false }; // 0025: pro_waitlist cascade
     },
 
     async touchActivity() {
@@ -528,6 +548,33 @@ export function createMockSource(): DataSource {
       const note = r.note?.trim().slice(0, AI_REPORT_NOTE_MAX) || null;
       aiReports.push({ ...r, note, at: Date.now() });
       return 'ok';
+    },
+
+    async getShowcase(): Promise<ShowcaseItem[]> {
+      if (!showcaseOn() || noWaitlist()) return [];
+      const m = matches.get(SHOWCASE_ID);
+      return m ? [{ fixture_id: SHOWCASE_ID, sport_type: m.sport_type, showcased_at: showcaseAt, home_team: m.home_team, away_team: m.away_team }] : [];
+    },
+
+    async getWaitlist() {
+      await new Promise((r) => setTimeout(r, 120));
+      if (failWaitlistRead()) throw new TypeError('Failed to fetch');
+      return noWaitlist() ? null : { ...waitlist };
+    },
+
+    async joinWaitlist(p) {
+      await new Promise((r) => setTimeout(r, 300));
+      if (failWaitlist()) throw new TypeError('Failed to fetch');
+      waitlistCalls.push({ ...p });
+      // Tekrar katılma yalnız bayrağı günceller; founder verilmezse mevcut işaret korunur (0025, Döngü 12 bulgu 4)
+      waitlist = { joined: true, founder: p.founder ?? (waitlist.joined && waitlist.founder) };
+      return { ...waitlist };
+    },
+
+    async leaveWaitlist() {
+      await new Promise((r) => setTimeout(r, 300));
+      if (failWaitlist()) throw new TypeError('Failed to fetch');
+      waitlist = { joined: false, founder: false };
     },
 
     async getNotificationPrefs() {

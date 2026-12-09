@@ -18,6 +18,7 @@ import type {
   SubscriptionPlan,
 } from '../types';
 import type { RedeemResult } from '../share';
+import type { ShowcaseItem, WaitlistSource, WaitlistStatus } from '../showcase';
 import type { Standing } from '../standings';
 
 export type { RedeemResult };
@@ -99,6 +100,23 @@ export interface DataSource {
    * ağ hatasında fırlatır (bölüm "Tekrar dene" gösterir).
    */
   getStandings(leagueId: number): Promise<Standing[]>;
+  /**
+   * F2 AI vitrini (0025 `ai_showcase`, herkese açık okuma): son 7 günün görünür vitrinleri, en yeni önce. 0025
+   * kurulmadıysa ya da ağ hatasında [] (fırlatmaz; bant / rozet / açık AI sekmesi çizilmez, RLS zaten açmaz).
+   */
+  getShowcase(): Promise<ShowcaseItem[]>;
+  /**
+   * F2 Pro bekleme listesi (get_waitlist_status). null = 0025 kurulmadı (yüzeyler gizli). Ağ hatası / oturum
+   * açılamadı → fırlatır (useWaitlist yeniden dener)
+   */
+  getWaitlist(): Promise<WaitlistStatus | null>;
+  /**
+   * join_pro_waitlist: tekrar çağrı yalnız Kurucu Destekçi bayrağını günceller (çift kayıt yok). `founder`
+   * verilmezse mevcut işaret korunur. Hata fırlatır
+   */
+  joinWaitlist(p: { source: WaitlistSource; sport?: Sport | null; fixtureId?: number | null; founder?: boolean }): Promise<WaitlistStatus>;
+  /** leave_pro_waitlist. Hata fırlatır */
+  leaveWaitlist(): Promise<void>;
   /** YALNIZCA TEST: gerçek ödeme entegrasyonu (RevenueCat / IAP) gelene kadar */
   simulateSubscription(plan: SubscriptionPlan | null): Promise<boolean>;
 }

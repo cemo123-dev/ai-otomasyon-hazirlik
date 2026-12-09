@@ -37,7 +37,8 @@ function rowLabel(m: Match, live: boolean, done: boolean): string {
   return `${teams}, ${when}`;
 }
 
-function MatchRowBase({ match: m }: { match: Match }) {
+/** showcase: F2 vitrin maçı (0025, son 7 gün) → tek AI rozeti "✦ AI açık" (tasarım tur 4 C-4) */
+function MatchRowBase({ match: m, showcase = false }: { match: Match; showcase?: boolean }) {
   const live = isLive(m.status_short);
   const done = isFinished(m.status_short);
   const off = isOff(m.status_short);
@@ -45,6 +46,7 @@ function MatchRowBase({ match: m }: { match: Match }) {
   const awayWin = done && (m.away_score ?? 0) > (m.home_score ?? 0);
   const nba = m.sport_type === 'nba';
   const bell = !nba && !done && !off;
+  const aiOpen = showcase && done;
   const teams = `${m.home_team} - ${m.away_team}`;
   // iOS VoiceOver satırı tek öğe yapar; içteki zile odaklanılamaz. Takip, satırın erişilebilirlik
   // eylemi olarak da sunulur (Döngü 4, bulgu 5).
@@ -63,7 +65,7 @@ function MatchRowBase({ match: m }: { match: Match }) {
       // Web'de rol verilmez: içteki zil butonu iç içe <button> olurdu (geçersiz HTML)
       accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
       // Takip durumu satır etiketinde de söylenir (Döngü 5, bulgu 7)
-      accessibilityLabel={`${rowLabel(m, live, done)}${bell && on ? ', takip ediliyor' : ''}`}
+      accessibilityLabel={`${rowLabel(m, live, done)}${bell && on ? ', takip ediliyor' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
       accessibilityHint="Maç ayrıntılarını açar"
       accessibilityActions={bell ? [{ name: 'toggleFollow', label: on ? 'Takibi bırak' : 'Takip et' }] : undefined}
       onAccessibilityAction={
@@ -109,7 +111,12 @@ function MatchRowBase({ match: m }: { match: Match }) {
           {nba && (live || done) ? <QuarterTable match={m} compact /> : null}
           {/* Veri tazeliği: ücretsiz planda canlı skor ~30 dk'da bir güncellenir; gecikme gizlenmez */}
           {live && m.updated_at ? <Text style={styles.fresh}>Son güncelleme {clockTime(m.updated_at)}</Text> : null}
-          {done && m.analysis_status === 'completed' ? (
+          {aiOpen ? (
+            // "AI Analiz Hazır"ın yerini alır: satırda en fazla bir AI rozeti
+            <View style={{ marginTop: 4 }}>
+              <Badge label="✦ AI açık" color={colors.pro} />
+            </View>
+          ) : done && m.analysis_status === 'completed' ? (
             <View style={{ marginTop: 4 }}>
               <Badge label="✦ AI Analiz Hazır" color={colors.pro} />
             </View>

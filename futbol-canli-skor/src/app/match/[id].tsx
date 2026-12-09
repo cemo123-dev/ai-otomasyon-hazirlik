@@ -19,6 +19,7 @@ import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { HalftimeLocked, HalftimeReport } from '@/components/halftime/HalftimeCards';
 import { PaywallGate } from '@/components/analysis/PaywallGate';
 import { LineupTab } from '@/components/match/LineupTab';
+import { ShowcaseCtaCard, ShowcaseLabelBox } from '@/components/ProWaitlist';
 import { StandingsSection } from '@/components/match/StandingsSection';
 import { StatsBars } from '@/components/match/StatsBars';
 import { Timeline } from '@/components/match/Timeline';
@@ -37,6 +38,8 @@ import { useApiPaid } from '@/hooks/useApiPaid';
 import { teamKey, useFollows } from '@/hooks/useFollows';
 import { useHalftime, type HalftimeState } from '@/hooks/useHalftime';
 import { useMatch } from '@/hooks/useMatch';
+import { usePremium } from '@/hooks/usePremium';
+import { useShowcase } from '@/hooks/useShowcase';
 import { usePreview, type PreviewState } from '@/hooks/usePreview';
 import { enterLiveScreen } from '@/lib/appSignals';
 import { clockTime } from '@/lib/days';
@@ -74,10 +77,15 @@ function BackToList() {
 const backOptions = () => (router.canGoBack() ? {} : { headerLeft: () => <BackToList /> });
 
 export default function MatchDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // F2: ana ekran vitrin bandı / paywall örnek bağlantısı `?tab=ai` ile doğrudan AI sekmesini açar
+  const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
   const fixtureId = Number(id);
   const { match, loading, error, reload } = useMatch(fixtureId);
-  const [tab, setTab] = useState<TabKey>('summary');
+  const [tab, setTab] = useState<TabKey>(tabParam === 'ai' ? 'ai' : 'summary');
+  // F2 AI vitrini (0025): son 7 günde vitrine alınmış maçın maç sonu raporu Pro olmayana da açık (RLS)
+  const { ids: showcaseIds } = useShowcase();
+  const showcase = showcaseIds.has(fixtureId);
+  const { isPremium } = usePremium();
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
     setRefreshing(true);
@@ -93,7 +101,9 @@ export default function MatchDetailScreen() {
     isLive(match.status_short) &&
     (match.status_short === 'HT' || match.halftime_status === 'completed' || match.halftime_status === 'generating');
   const previewMode = match?.sport_type === 'football' && !isFinished(match.status_short) && !halftimeMode && !off;
-  const { state, retry } = useAnalysis(match, tab === 'ai' && !previewMode && !halftimeMode && !off);
+  const { state, retry } = useAnalysis(match, tab === 'ai' && !previewMode && !halftimeMode && !off, showcase);
+  // Vitrin raporu Pro olmayana açıldı: etiket kutusu + sohbet yerine Pro CTA kartı (tasarım tur 4 C-5)
+  const showcaseOpen = showcase && !isPremium;
   const preview = usePreview(match, tab === 'ai' && previewMode);
   const halftime = useHalftime(match, tab === 'ai' && halftimeMode);
   const alerts = useAlerts(fixtureId);
@@ -206,12 +216,14 @@ export default function MatchDetailScreen() {
             <GeneratingLoader steps={match.sport_type === 'nba' ? NBA_STEPS : undefined} />
           ) : state.kind === 'completed' ? (
             <View style={{ gap: space(3) }}>
+              {showcaseOpen ? <ShowcaseLabelBox /> : null}
               {isNbaPayload(state.payload) ? (
                 <NbaAnalysisReport p={state.payload} match={match} />
               ) : (
                 <AnalysisReport p={state.payload} match={match} />
               )}
-              <AssistantChat match={match} />
+              {/* Taktik asistan Pro'ya özel kalır: vitrinde yerine Pro CTA kartı */}
+              {showcaseOpen ? <ShowcaseCtaCard match={match} /> : <AssistantChat match={match} />}
             </View>
           ) : (
             <Card>

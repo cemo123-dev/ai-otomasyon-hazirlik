@@ -15,8 +15,10 @@ import {
   type RedCardAnalysis,
   DEFAULT_PREFS,
   type FollowedTeam,
+  type Sport,
 } from '../types';
 import { istanbulDayStartMs } from '../days';
+import { SHOWCASE_WINDOW_MS } from '../showcase';
 import type { Standing } from '../standings';
 import { localizeTeams, trTeam } from '../teamNames';
 import type { DataSource, RedeemResult } from './types';
@@ -145,7 +147,7 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
     },
 
     async getAnalysis(fixtureId) {
-      // RLS: yalnızca aktif abonelikli kullanıcılar okuyabilir
+      // RLS: yalnızca aktif abonelikli kullanıcılar okuyabilir; 0025: vitrin maçının raporu oturumlu herkese açık
       const { data, error } = await sb
         .from('match_analyses')
         .select('tactical_payload')
@@ -400,6 +402,58 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       }
       const v = data as string;
       return v === 'ok' || v === 'rate_limited' || v === 'invalid' || v === 'unauthenticated' ? v : 'invalid';
+    },
+
+    // ── F2 (0025_ai_showcase.sql). Kurulmadıysa vitrin [] ve bekleme listesi null: tüm F2 yüzeyleri gizlenir.
+    async getShowcase() {
+      const since = new Date(Date.now() - SHOWCASE_WINDOW_MS).toISOString();
+      const { data, error } = await sb
+        .from('ai_showcase')
+        .select('fixture_id, sport_type, showcased_at, matches(home_team, away_team)')
+        .is('hidden_at', null)
+        .gte('showcased_at', since)
+        .order('showcased_at', { ascending: false })
+        .limit(6);
+      if (error) return []; // tablo yok (PGRST205) / ağ: bant ve rozet çizilmez, hata gösterilmez
+      type Row = { fixture_id: number; sport_type: Sport; showcased_at: string; matches: Teams | Teams[] | null };
+      type Teams = { home_team: string; away_team: string };
+      return ((data ?? []) as unknown as Row[]).flatMap((r) => {
+        const t = Array.isArray(r.matches) ? r.matches[0] : r.matches;
+        if (!t) return [];
+        return [{ fixture_id: Number(r.fixture_id), sport_type: r.sport_type, showcased_at: r.showcased_at, home_team: trTeam(t.home_team), away_team: trTeam(t.away_team) }];
+      });
+    },
+
+    async getWaitlist() {
+      // Oturum açılamadı (çoğunlukla ağ): fırlatır → useWaitlist sonra yeniden dener (Döngü 12 bulgu 6)
+      if (!(await ensureSession())) throw new Error('unauthenticated');
+      const { data, error } = await sb.rpc('get_waitlist_status');
+      if (error) {
+        if (isMissingRpc(error)) return null; // 0025 kurulmadı: CTA'lar gizli, paywall bugünkü hâlinde
+        throw error;
+      }
+      const v = (data ?? {}) as { joined?: boolean; founder?: boolean };
+      return { joined: v.joined === true, founder: v.founder === true };
+    },
+
+    async joinWaitlist({ source, sport = null, fixtureId = null, founder }) {
+      if (!(await ensureSession())) throw new Error('unauthenticated');
+      const { data, error } = await sb.rpc('join_pro_waitlist', {
+        p_source: source,
+        p_sport: sport,
+        p_fixture_id: fixtureId,
+        // Belirtilmediyse null: sunucu mevcut Kurucu Destekçi işaretini korur (Döngü 12 bulgu 4)
+        p_founder: founder ?? null,
+      });
+      if (error) throw error;
+      const v = (data ?? {}) as { joined?: boolean; founder?: boolean };
+      return { joined: v.joined !== false, founder: v.founder === true };
+    },
+
+    async leaveWaitlist() {
+      if (!(await ensureSession())) throw new Error('unauthenticated');
+      const { error } = await sb.rpc('leave_pro_waitlist');
+      if (error) throw error;
     },
 
     async simulateSubscription(plan) {

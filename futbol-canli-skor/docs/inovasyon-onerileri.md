@@ -215,6 +215,7 @@ Efor: **S** ≤ 2 gün, **M** 3-6 gün, **L** > 1 hafta (tek geliştirici). KPI 
 - **Risk:** Box score geç dolarsa push yalnız skorla gider (kabul edilebilir). Bildirim yorgunluğu: günde en fazla 1 push, yalnız takip edilen takım oynadıysa, ayardan kapatılır.
 
 ### F2. AI Vitrini + uygulama içi Pro bekleme listesi
+- **Durum:** Döngü 15'te uygulandı (migration `0025_ai_showcase.sql`, GELISTIRMELER 3.43); ayrıntı §4.2.
 - **Sorun/fırsat:** Ana farklılaştırıcı (Türkçe AI analist) bugün hiçbir gerçek kullanıcıya görünmüyor. Geliştirici haftada en fazla 3 büyük maçın gerçek AI raporunu "vitrine" alır. Bu maçlarda AI sekmesi herkese açılır, "Pro (yakında) örneği" etiketiyle. Altında tek CTA: "Pro çıkınca bana haber ver". Kayıt Supabase'de anonim tutulur; e-posta istenmez.
 - **KPI:** KPI 8 (Pro bekleme listesi), dolaylı KPI 1 ve 9 (vitrin raporu paylaşılır). Pro talebi segment ve özellik bazında ölçülür (futbol mu NBA mi, hangi ekrandan).
 - **Efor:** S-M.
@@ -533,6 +534,8 @@ select cron.schedule('nba-digest', '45 6 * * *',
 ---
 
 ### 4.2 F2 AI Vitrini + uygulama içi Pro bekleme listesi — migration 0025
+
+> **Durum (Döngü 15, GELISTIRMELER 3.43): UYGULANDI, prod'a uygulanmadı.** Numara değişmedi (0025 boştu; diğer öneri numaraları kaymadı). Aşağıdaki taslaktan farklar: vitrin `matches` kolonu yerine ayrı `ai_showcase` tablosu (gizleme satırı silmez, hak geri gelmez; haftalık 3 sınırı **tetikleyicide**, service_role da aşamaz; rapor yalnız 7 gün açık), bitmemiş maç `not_finished`, otomatik kural `pick_ai_showcase` (en çok takip edilen biten maç; cron Çar/Cmt/Paz, `app_config.ai_showcase_auto` varsayılan **kapalı**), `pro_waitlist.founder` + `get_waitlist_status` (tasarım tur 4 C-1). Satın alma açıkken (RevenueCat bayrağı) CTA bekleme listesi yerine StorePaywall'a gider ve vitrin etiketi "Pro örneği" olur (`SHOWCASE_LABEL`, `src/lib/showcase.ts`).
 
 #### Kullanıcı hikâyeleri
 1. Ücretsiz kullanıcı olarak, Skor+'ın "Türkçe AI analiz" dediği şeyin gerçek bir örneğini uygulamada görmek istiyorum; satın almadan.

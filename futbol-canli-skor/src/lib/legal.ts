@@ -36,6 +36,8 @@ export const PRIVACY: LegalDoc = {
         '• Davet bilgisi: Size ait rastgele davet kodu; bir davet kodu girdiyseniz sizi davet eden hesabın isimsiz kimliği ve kodu girdiğiniz an. Sizi davet eden kişi yalnız "aktif davetli" sayısında sayıldığınızı görebilir; bu sayı, davetiyle en az 3 kişi gelmeden gösterilmez. Kullanım günleriniz ve hesap kimliğiniz ona gösterilmez.\n' +
         // F7 (0020) — ⚠ hukukçu kontrolü gerekir (GELISTIRMELER 3.37)
         '• AI hata bildirimleri: Bir AI içeriği için "Hata bildir" ile gönderdiğiniz neden, isteğe bağlı kısa notunuz (en fazla 200 karakter), ilgili maç ve içerik ile gönderim zamanı. AI içeriğinin kalitesini denetlemek için kullanılır.\n' +
+        // F2 (0025) — ⚠ hukukçu kontrolü gerekir (GELISTIRMELER 3.43; vitrin maçı + zaman damgaları 3.44, Döngü 12 bulgu 5)
+        '• Pro bekleme listesi: Pro bekleme listesine ya da Kurucu Destekçi ön kaydına katılırsanız hesap kimliğiniz, katıldığınız ekran, seçtiğiniz spor, seçiminiz, vitrin üzerinden katıldıysanız katıldığınız vitrin maçı ve kayıt / güncelleme zamanı kaydedilir; e-posta istenmez, ödeme alınmaz. Listeden çıkınca veya hesabınızı silince kayıt silinir.\n' +
         'Konum, rehber, fotoğraf, reklam kimliği veya cihaz içeriği toplamayız.',
     },
     {
@@ -54,7 +56,7 @@ export const PRIVACY: LegalDoc = {
     },
     {
       h: 'Saklama süresi',
-      p: 'Hesap verileriniz hesabınız silinene kadar saklanır. Maç takipleri ve alarmlar maçtan 30 gün sonra, başarısız asistan soruları 7 gün sonra otomatik silinir. Kullanım günleri 120 gün sonra otomatik silinir. AI hata bildirimleri 90 gün sonra otomatik silinir. Davet bilgisi hesabınız silinene kadar saklanır.',
+      p: 'Hesap verileriniz hesabınız silinene kadar saklanır. Maç takipleri ve alarmlar maçtan 30 gün sonra, başarısız asistan soruları 7 gün sonra otomatik silinir. Kullanım günleri 120 gün sonra otomatik silinir. AI hata bildirimleri 90 gün sonra otomatik silinir. Davet bilgisi hesabınız silinene kadar saklanır. Pro bekleme listesi kaydı listeden çıkana ya da hesabınız silinene kadar saklanır.',
     },
     {
       h: 'Haklarınız ve hesap silme',
@@ -77,7 +79,8 @@ export const KVKK: LegalDoc = {
     {
       h: 'İşlenen kişisel veriler',
       // F7 (0020) AI hata bildirimleri eklendi — ⚠ hukukçu kontrolü gerekir (GELISTIRMELER 3.37)
-      p: 'İşlem güvenliği verisi (rastgele hesap kimliği, push bildirim anahtarı), müşteri işlem verisi (abonelik durumu, takip edilen maç/takımlar, bildirim tercihleri, Taktik Asistan soru ve yanıtları), kullanım verisi (uygulamayı açtığınız günler; yalnız tarih, saat, ekran veya konum yok) ve davet bilgisi (size ait rastgele davet kodu; bir davet kodu girdiyseniz sizi davet eden hesabın isimsiz kimliği, kodu girdiğiniz an ve "aktif davetli" işareti), AI hata bildirimleri ("Hata bildir" ile seçtiğiniz neden, isteğe bağlı kısa notunuz, ilgili maç ve içerik). Bir davet kodu girdiyseniz, sizi davet eden kişi yalnız "aktif davetli" sayısında sayıldığınızı görebilir; bu sayı, davetiyle en az 3 kişi gelmeden gösterilmez.',
+      // F2 (0025) bekleme listesine vitrin maçı + kayıt / güncelleme zamanı eklendi — ⚠ hukukçu kontrolü (3.44)
+      p: 'İşlem güvenliği verisi (rastgele hesap kimliği, push bildirim anahtarı), müşteri işlem verisi (abonelik durumu, takip edilen maç/takımlar, bildirim tercihleri, Taktik Asistan soru ve yanıtları), kullanım verisi (uygulamayı açtığınız günler; yalnız tarih, saat, ekran veya konum yok) ve davet bilgisi (size ait rastgele davet kodu; bir davet kodu girdiyseniz sizi davet eden hesabın isimsiz kimliği, kodu girdiğiniz an ve "aktif davetli" işareti), AI hata bildirimleri ("Hata bildir" ile seçtiğiniz neden, isteğe bağlı kısa notunuz, ilgili maç ve içerik), Pro bekleme listesi kaydı (katıldığınız ekran, spor, Kurucu Destekçi ön kaydı seçimi, katıldığınız vitrin maçı ve kayıt / güncelleme zamanı; e-posta yok). Bir davet kodu girdiyseniz, sizi davet eden kişi yalnız "aktif davetli" sayısında sayıldığınızı görebilir; bu sayı, davetiyle en az 3 kişi gelmeden gösterilmez.',
     },
     {
       h: 'İşleme amaçları ve hukuki sebepler',
@@ -89,7 +92,7 @@ export const KVKK: LegalDoc = {
     },
     {
       h: 'Saklama süresi',
-      p: 'Hesap verileri hesabınız silinene kadar saklanır. Kullanım günleri 120 gün sonra otomatik silinir. AI hata bildirimleri 90 gün sonra otomatik silinir. Davet bilgisi hesabınız silinene kadar saklanır.',
+      p: 'Hesap verileri hesabınız silinene kadar saklanır. Kullanım günleri 120 gün sonra otomatik silinir. AI hata bildirimleri 90 gün sonra otomatik silinir. Davet bilgisi hesabınız silinene kadar saklanır. Pro bekleme listesi kaydı listeden çıkana ya da hesabınız silinene kadar saklanır.',
     },
     {
       h: 'Toplama yöntemi',

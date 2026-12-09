@@ -2,9 +2,12 @@ import { BlurTargetView, BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import { useRef, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { usePremium } from '@/hooks/usePremium';
+import { WAITLIST_TEXT } from '@/lib/showcase';
 import type { Match, NbaTacticalPayload, TacticalPayload } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
 import { NbaAnalysisReport } from '../nba/NbaAnalysisCards';
+import { GateWaitlistLine } from '../ProWaitlist';
 import { Badge, Card } from '../ui';
 import { AnalysisReport } from './AnalysisCards';
 
@@ -68,6 +71,10 @@ const PLACEHOLDER: TacticalPayload = {
 
 export function PaywallGate({ match }: { match: Match }) {
   const target = useRef<ComponentRef<typeof View>>(null);
+  // F2 (tasarım tur 4 C-6): satış yokken "geçerek açmak" mümkün değil → "Pro'yu yakından gör"; test hesabı ve
+  // satın alma açıkken bugünkü etiket kalır
+  const { isTestUser, purchasesEnabled } = usePremium();
+  const buttonLabel = isTestUser || purchasesEnabled ? 'Pro’ya Geçerek Tüm Taktik Analizi Aç' : WAITLIST_TEXT.gateSoon;
 
   return (
     <View style={{ gap: space(3) }}>
@@ -109,8 +116,9 @@ export function PaywallGate({ match }: { match: Match }) {
               onPress={() => router.push('/paywall')}
               style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}
             >
-              <Text style={styles.buttonText}>Pro’ya Geçerek Tüm Taktik Analizi Aç</Text>
+              <Text style={styles.buttonText}>{buttonLabel}</Text>
             </Pressable>
+            <GateWaitlistLine match={match} />
           </View>
         </View>
       </View>

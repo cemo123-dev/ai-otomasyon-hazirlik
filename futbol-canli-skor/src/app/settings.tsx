@@ -5,12 +5,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { InviteCard } from '@/components/InviteCard';
+import { WaitlistSettingsCard } from '@/components/ProWaitlist';
 import { TeamLogo } from '@/components/TeamLogo';
 import { Card, CardTitle, InfoStrip } from '@/components/ui';
 import { useApiPaid } from '@/hooks/useApiPaid';
 import { useFollows } from '@/hooks/useFollows';
 import { resetInviteCache } from '@/hooks/useInvite';
 import { usePremium } from '@/hooks/usePremium';
+import { resetWaitlistCache } from '@/hooks/useWaitlist';
 import { dataSource } from '@/lib/data';
 import { friendlyError } from '@/lib/errors';
 import { openManageSubscriptions } from '@/lib/purchases';
@@ -130,6 +132,8 @@ export default function SettingsScreen() {
       <FollowedTeams />
       {/* F3: davet kartı ayrı veri kullanır; ayarlar yüklenemese de görünür (tasarım tur 2 §D-2) */}
       <InviteCard />
+      {/* F2 (0025): Pro bekleme listesi durumu; 0025 yoksa / satın alma açıksa çizilmez */}
+      <WaitlistSettingsCard />
       <AccountCard />
     </ScrollView>
   );
@@ -182,7 +186,7 @@ function AccountCard() {
   const remove = async () => {
     const ok = await confirmAsync(
       'Hesabın silinsin mi?',
-      "Pro aboneliğin, takiplerin, bildirim ayarların, asistan soruların, davet kodun, davet bilgin ve kullanım günlerin kalıcı olarak silinir. Bu işlem geri alınamaz. Google Play aboneliğin varsa ayrıca Google Play'den iptal etmelisin.",
+      "Pro aboneliğin, takiplerin, bildirim ayarların, asistan soruların, davet kodun, davet bilgin, kullanım günlerin ve Pro bekleme listesi kaydın kalıcı olarak silinir. Bu işlem geri alınamaz. Google Play aboneliğin varsa ayrıca Google Play'den iptal etmelisin.",
       'Hesabımı sil',
     );
     if (!ok) return;
@@ -192,6 +196,7 @@ function AccountCard() {
       await dataSource.deleteAccount();
       await refresh();
       resetInviteCache(); // yeni hesabın davet kodu / sayacı
+      resetWaitlistCache(); // 0025: kayıt cascade ile silindi; yeni hesabın durumu
       setAccountId(await dataSource.getAccountId());
       setMsg('Hesabın silindi. Uygulamayı yeni, boş bir hesapla kullanmaya devam edebilirsin.');
     } catch (e) {

@@ -30,8 +30,10 @@ const SAFETY_POLL_MS = 10_000;
  * "AI Taktik Analizi" sekmesi aktifken çalışır.
  * İstemci yalnızca request_match_analysis RPC'sini çağırır; üretimi sunucu
  * (singleflight) yönetir, tamamlanma bilgisi matches.analysis_status ile gelir.
+ * F2 (0025): `showcase` maçında Pro olmayan kullanıcıya RPC 'paywall_blocked' der ama rapor RLS ile okunur;
+ * okunursa 'completed', okunamazsa (vitrin süresi doldu / kaldırıldı) bugünkü kilit.
  */
-export function useAnalysis(match: Match | null, active: boolean) {
+export function useAnalysis(match: Match | null, active: boolean, showcase = false) {
   const { isPremium } = usePremium();
   const [state, setState] = useState<AnalysisState>({ kind: 'idle' });
   const reqId = useRef(0);
@@ -60,8 +62,12 @@ export function useAnalysis(match: Match | null, active: boolean) {
           return loadPayload(fixtureId, my);
         case 'generating':
           return setState({ kind: 'generating', stale: latest.current.status === 'generating' ? undefined : { ...latest.current } });
-        case 'paywall_blocked':
-          return setState({ kind: 'paywall' });
+        case 'paywall_blocked': {
+          if (!showcase) return setState({ kind: 'paywall' });
+          const payload = await dataSource.getAnalysis(fixtureId);
+          if (my !== reqId.current) return;
+          return setState(payload ? { kind: 'completed', payload } : { kind: 'paywall' });
+        }
         case 'not_finished':
           return setState({ kind: 'not_finished' });
         case 'not_ready':
@@ -75,7 +81,7 @@ export function useAnalysis(match: Match | null, active: boolean) {
       // Ham İngilizce / Postgrest hata metni ekrana yazılmaz (Döngü 5, bulgu 8)
       if (my === reqId.current) setState({ kind: 'error', message: friendlyError(e, 'Analiz alınamadı. Tekrar dene.') });
     }
-  }, [fixtureId, loadPayload]);
+  }, [fixtureId, loadPayload, showcase]);
 
   // Sekme açıldığında, maç bittiğinde veya abonelik değiştiğinde yeniden iste
   useEffect(() => {

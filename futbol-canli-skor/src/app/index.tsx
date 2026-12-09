@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
@@ -12,8 +13,10 @@ import { useApiPaid, useFixtureDaysAhead } from '@/hooks/useApiPaid';
 import { usePremium } from '@/hooks/usePremium';
 import { useFollows } from '@/hooks/useFollows';
 import { useMatches, type MatchFilter } from '@/hooks/useMatches';
+import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
 import { DAY_OFFSETS, dayLabel, dayOffsetsFor, type DayOffset } from '@/lib/days';
 import { shouldShowOnboarding } from '@/lib/onboarding';
+import { bannerBody, dismissKey, pickBannerShowcase } from '@/lib/showcase';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { STORE_MODE } from '@/lib/storeMode';
 import { PREVIEW_MODE } from '@/lib/supabase';
@@ -57,6 +60,10 @@ export default function MatchesScreen() {
   // Pro satışta değil: test kullanıcısı dışında hap "yakında" der (fiyat/satın alma vaadi yok)
   const proLabel = isPremium ? '✦ PRO' : canBuy ? "Pro'ya geç" : '✦ Pro · yakında';
   const [refreshing, setRefreshing] = useState(false);
+  // F2 AI vitrini: satır rozeti + ana ekran bandı (tasarım tur 4 C-3 / C-4)
+  const showcase = useShowcase();
+  const dismissed = useDismissedShowcases(showcase.items.map((s) => s.fixture_id));
+  const banner = pickBannerShowcase(showcase.items, { sport, day, filter, dismissed: dismissed.set, nowMs: showcase.nowMs });
 
   // F5: ilk açılışta takım seçimi bir kez (yerel bayrak; önizlemede yalnız ?onboarding=1)
   useEffect(() => {
@@ -73,6 +80,7 @@ export default function MatchesScreen() {
   useFocusEffect(
     useCallback(() => {
       void maybeAskForReview();
+      refreshShowcase(); // F2: vitrin listesi (en çok 5 dk'da bir)
     }, []),
   );
 
@@ -158,6 +166,19 @@ export default function MatchesScreen() {
         </Text>
       ) : null}
 
+      {banner ? (
+        // Filtre çiplerinin / tazelik notunun altında, önizleme ve hata bantlarından önce (C-3)
+        <InfoStrip
+          tone="pro"
+          style={styles.refreshNotice}
+          title="Haftanın açık AI analizi"
+          body={bannerBody(banner)}
+          pressLabel={`Haftanın açık AI analizi: ${banner.home_team} – ${banner.away_team}, herkese açık. AI analizini aç`}
+          onPress={() => router.push({ pathname: '/match/[id]', params: { id: String(banner.fixture_id), tab: 'ai' } })}
+          onClose={() => dismissed.dismiss(banner.fixture_id)}
+        />
+      ) : null}
+
       {PREVIEW_MODE && !STORE_MODE ? <PreviewBanner /> : null}
 
       <FollowErrorNotice />
@@ -203,7 +224,7 @@ export default function MatchesScreen() {
         <SectionList
           sections={groups}
           keyExtractor={(m) => String(m.fixture_id)}
-          renderItem={({ item }) => <MatchRow match={item} />}
+          renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} />}
           renderSectionHeader={({ section }) => (
             <View style={styles.leagueHeader}>
               <Text style={styles.leagueName}>{section.league_name}</Text>
@@ -294,6 +315,34 @@ function DayStrip({ offsets, day, onChange }: { offsets: DayOffset[]; day: DayOf
 }
 
 /** Önizleme kipi uyarısı: tek satır + "Ayrıntı" aç/kapa (tasarım tur 1 madde 21; liste aşağı itilmesin) */
+/**
+ * F2: kapatılan vitrin bantları (AsyncStorage `skor.showcase.dismissed.<fixture_id>`, maç bazında; try/catch —
+ * depolama yoksa bant yalnız bu oturumda kapalı kalır).
+ */
+function useDismissedShowcases(ids: number[]) {
+  const [set, setSet] = useState<ReadonlySet<number>>(new Set());
+  const key = ids.join(',');
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    const list = key.split(',').map(Number);
+    AsyncStorage.multiGet(list.map(dismissKey))
+      .then((rows) => {
+        const hit = list.filter((_, i) => rows[i]?.[1] === '1');
+        if (alive && hit.length) setSet((prev) => new Set([...prev, ...hit]));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  const dismiss = useCallback((id: number) => {
+    setSet((prev) => new Set([...prev, id]));
+    AsyncStorage.setItem(dismissKey(id), '1').catch(() => {});
+  }, []);
+  return { set, dismiss };
+}
+
 function PreviewBanner() {
   const [open, setOpen] = useState(false);
   return (

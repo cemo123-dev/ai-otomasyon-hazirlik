@@ -14,6 +14,8 @@
 // artık yalnız test hesabına) + tek imza; bölüm 6k: 0023 (report_ai_output genel 24 saat sınırı).
 // Döngü 13 (GELISTIRMELER 3.41): zincir 0001 → 0024; tekrar 0015–0024; bölüm 6l: 0024 (puan durumu okuma/yazma
 // yetkisi, claim_standings_fetch 6 saat kuralı).
+// Döngü 15 (GELISTIRMELER 3.43, F2): zincir 0001 → 0025; tekrar 0015–0025; bölüm 6m: 0025 (vitrin RLS — vitrin dışı
+// rapor hâlâ yalnız Pro —, kayan 7 günde 3 sınırı, otomatik kural, bekleme listesi RPC yetkileri, hesap silme).
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -22,7 +24,7 @@ const files = readdirSync(DIR).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort();
 let fails = 0;
 
 const STUB = `
-create role anon nologin; create role authenticated nologin; create role service_role nologin;
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
 create schema auth;
 create table auth.users (id uuid primary key, email text, created_at timestamptz default now());
 create function auth.uid() returns uuid language sql stable as
@@ -88,8 +90,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_', '0024_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[0-4])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-5])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -98,7 +100,7 @@ for (const f of files.filter((x) => /^(001[5-9]|002[0-4])_/.test(x))) {
 const jobs = (await db.query('select jobname, count(*)::int n from cron.job group by jobname order by 1')).rows;
 const dup = jobs.filter((j) => j.n !== 1);
 if (dup.length || !jobs.some((j) => j.jobname === 'skor-growth-cleanup') || !jobs.some((j) => j.jobname === 'skor-ai-reports-cleanup')
-  || !jobs.some((j) => j.jobname === 'skor-billing-events-cleanup')) fails++;
+  || !jobs.some((j) => j.jobname === 'skor-billing-events-cleanup') || !jobs.some((j) => j.jobname === 'skor-ai-showcase-auto')) fails++;
 console.log(`${dup.length ? 'FAIL' : 'OK  '} cron işleri tekil (${jobs.length}): ${jobs.map((j) => j.jobname).join(', ')}`);
 // 4) Zincir sonunda 0017 fonksiyonları security definer + search_path = '' (yetki yükseltme yüzeyi)
 const defs = (await db.query(`select proname, prosecdef, proconfig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -408,6 +410,113 @@ expect('0024: service_role yazar (upsert)', await run('service_role', null, `ins
 expect('0024: claim security definer + search_path', await run(null, null,
   `select prosecdef d, proconfig::text c from pg_proc where proname = 'claim_standings_fetch'`),
   (g) => g.length === 1 && g[0]?.d === true && /search_path=/.test(g[0]?.c ?? '') && !/public/.test(g[0]?.c ?? ''));
+
+// 6m) 0025 (Döngü 15, F2): AI vitrini + Pro bekleme listesi
+await run(null, null, `insert into public.matches (fixture_id, league_name, kickoff_at, home_team, away_team, status_short, sport_type, league_priority) values
+  (2501, 'L', now() - interval '1 day', 'A1', 'B1', 'FT', 'football', 1), (2502, 'L', now() - interval '1 day', 'A2', 'B2', 'FT', 'football', 1),
+  (2503, 'L', now() - interval '1 day', 'A3', 'B3', 'AET', 'football', 1), (2504, 'L', now() - interval '1 day', 'A4', 'B4', 'PEN', 'football', 1),
+  (2505, 'L', now() + interval '1 day', 'A5', 'B5', 'NS', 'football', 1), (2506, 'L', now() - interval '1 day', 'A6', 'B6', 'FT', 'football', 1),
+  (2507, 'NBA', now() - interval '1 day', 'A7', 'B7', 'FT', 'nba', 5), (2508, 'L', now() - interval '1 day', 'A8', 'B8', 'FT', 'football', 1)`);
+await run(null, null, `insert into public.match_analyses (fixture_id, tactical_payload) values
+  (2501, '{"k":1}'), (2502, '{"k":2}'), (2503, '{"k":3}'), (2504, '{"k":4}'), (2505, '{"k":5}'), (2507, '{"k":7}'), (2508, '{"k":8}')`);
+await run(null, null, `insert into auth.users (id) values ('${U(60)}'), ('${U(61)}') on conflict do nothing`);
+await run(null, null, `update public.profiles set is_premium = true, subscription_expires_at = null where id = '${U(61)}'`);
+const readA = async (uid, fx, role = 'authenticated') => {
+  const g = await run(role, uid, `select fixture_id from public.match_analyses where fixture_id = ${fx}`);
+  return Array.isArray(g) ? g.length : g;
+};
+const show = async (fx, on = true) => {
+  const g = await run('service_role', null, `select public.set_ai_showcase(${fx}, ${on}) r`);
+  return Array.isArray(g) ? g[0]?.r : g;
+};
+expect('0025: vitrin öncesi Pro olmayan raporu okuyamaz', await readA(U(60), 2501), (g) => g === 0);
+expect('0025: Pro kullanıcı okur (0001 politikası)', await readA(U(61), 2501), (g) => g === 1);
+expect('0025: set_ai_showcase authenticated çağıramaz', await run('authenticated', U(60), 'select public.set_ai_showcase(2501, true)'), denied);
+expect('0025: set_ai_showcase anon çağıramaz', await run('anon', null, 'select public.set_ai_showcase(2501, true)'), denied);
+expect('0025: pick_ai_showcase authenticated çağıramaz', await run('authenticated', U(60), 'select public.pick_ai_showcase(1)'), denied);
+expect('0025: ai_showcase istemci yazamaz', await run('authenticated', U(60), `insert into public.ai_showcase (fixture_id, sport_type) values (2501, 'football')`), denied);
+expect('0025: vitrine al → ok', await show(2501), (g) => g === 'ok');
+expect('0025: Pro olmayan vitrin raporunu okur', await readA(U(60), 2501), (g) => g === 1);
+expect('0025: vitrin DIŞI rapor hâlâ yalnız Pro', await readA(U(60), 2502), (g) => g === 0);
+expect('0025: anon vitrin raporunu da okuyamaz', await readA(null, 2501, 'anon'), (g) => g === 0);
+expect('0025: anon vitrin listesini okur', await run('anon', null, 'select fixture_id from public.ai_showcase'), (g) => Array.isArray(g) && g.length === 1);
+expect('0025: başlamamış maç → not_finished', await show(2505), (g) => g === 'not_finished');
+expect('0025: raporsuz maç → no_analysis', await show(2506), (g) => g === 'no_analysis');
+expect('0025: olmayan maç → not_found', await show(987654), (g) => g === 'not_found');
+expect('0025: 2. vitrin (AET) → ok', await show(2502), (g) => g === 'ok');
+expect('0025: 3. vitrin (AET) → ok', await show(2503), (g) => g === 'ok');
+expect('0025: 4. vitrin → weekly_limit', await show(2504), (g) => g === 'weekly_limit');
+expect('0025: görünür vitrini tekrar almak hak harcamaz → ok', await show(2501), (g) => g === 'ok');
+expect('0025: sınır veritabanında (service_role doğrudan insert)', await run('service_role', null,
+  `insert into public.ai_showcase (fixture_id, sport_type) values (2504, 'football')`), (g) => typeof g === 'string' && g.includes('weekly_limit'));
+expect('0025: vitrinden al → ok', await show(2503, false), (g) => g === 'ok');
+expect('0025: gizlenen vitrin raporu yeniden yalnız Pro', await readA(U(60), 2503), (g) => g === 0);
+expect('0025: gizlenen vitrin hakkı geri vermez → weekly_limit', await show(2504), (g) => g === 'weekly_limit');
+// Zaman yolculuğu yalnız testte: tetikleyici geriye tarihi reddeder (Döngü 12 bulgu 1), replica modu onu atlar
+const timeTravel = (sql) => db.exec(`reset role; set session_replication_role = replica; ${sql}; set session_replication_role = origin;`);
+expect('0025: service_role showcased_at geriye alamaz', await run('service_role', null,
+  `update public.ai_showcase set showcased_at = now() - interval '8 days' where fixture_id = 2501`), (g) => typeof g === 'string' && g.includes('backdate'));
+expect('0025: service_role vitrin satırını silemez (hak iade yok)', await run('service_role', null,
+  `delete from public.ai_showcase where fixture_id = 2501`), (g) => typeof g === 'string' && g.includes('delete_forbidden'));
+expect('0025: service_role TRUNCATE edemez', await run('service_role', null, 'truncate public.ai_showcase'),
+  (g) => typeof g === 'string' && /truncate_forbidden|permission denied/.test(g));
+await timeTravel(`update public.ai_showcase set showcased_at = now() - interval '8 days' where fixture_id = 2501`);
+expect('0025: 7 gün dolan vitrin raporu yeniden yalnız Pro', await readA(U(60), 2501), (g) => g === 0);
+expect('0025: 7 gün dolunca hak açılır → ok', await show(2504), (g) => g === 'ok');
+expect('0025: PEN vitrin Pro olmayan okur', await readA(U(60), 2504), (g) => g === 1);
+// Otomatik kural: hak dolu → 0; pencere boşalınca en çok takip edilen (lig önceliği daha düşük olsa da) önce
+expect('0025: otomatik kural hak doluyken 0', await run('service_role', null, 'select public.pick_ai_showcase(3) n'), (g) => Array.isArray(g) && g[0]?.n === 0);
+await timeTravel(`update public.ai_showcase set showcased_at = now() - interval '8 days'`);
+await run(null, null, `insert into public.match_follows (user_id, fixture_id) values ('${U(60)}', 2507), ('${U(61)}', 2507)`);
+expect('0025: otomatik kural 1 seçer', await run('service_role', null, 'select public.pick_ai_showcase(1) n'), (g) => Array.isArray(g) && g[0]?.n === 1);
+expect('0025: seçilen en çok takip edilen (NBA 2507, auto)', await run(null, null,
+  `select fixture_id, sport_type, picked_by from public.ai_showcase where showcased_at > now() - interval '7 days'`),
+  (g) => Array.isArray(g) && g.length === 1 && Number(g[0].fixture_id) === 2507 && g[0].sport_type === 'nba' && g[0].picked_by === 'auto');
+expect('0025: kalan aday tek (2508); raporsuz / başlamamış seçilmez', await run('service_role', null, 'select public.pick_ai_showcase(5) n'),
+  (g) => Array.isArray(g) && g[0]?.n === 1);
+expect('0025: aday kalmadı → 0', await run('service_role', null, 'select public.pick_ai_showcase(5) n'), (g) => Array.isArray(g) && g[0]?.n === 0);
+expect('0025: cron işi otomatik bayrağa bağlı', await job('skor-ai-showcase-auto'),
+  (g) => g?.schedule === '30 22 * * 0,3,6' && g.command.includes('ai_showcase_auto') && g.command.includes('pick_ai_showcase(1)'));
+expect('0025: otomatik kural varsayılan kapalı', await run(null, null, `select value::text v from public.app_config where key = 'ai_showcase_auto'`),
+  (g) => Array.isArray(g) && g[0]?.v === 'false');
+// Bekleme listesi
+const wl = async (uid, sql, role = 'authenticated') => {
+  const g = await run(role, uid, `select ${sql} r`);
+  return Array.isArray(g) ? g[0]?.r : g;
+};
+expect('0025: anon listeye katılamaz', await run('anon', null, `select public.join_pro_waitlist('showcase', 'football', 2501, false)`), denied);
+expect('0025: anon durum okuyamaz', await run('anon', null, 'select public.get_waitlist_status()'), denied);
+expect('0025: oturumsuz katılma → unauthenticated', await wl(null, `public.join_pro_waitlist('paywall')`), (g) => typeof g === 'string' && g.includes('unauthenticated'));
+expect('0025: katılmadan önce durum', await wl(U(60), 'public.get_waitlist_status()'), (g) => g?.joined === false && g?.founder === false);
+expect('0025: vitrinden katıl', await wl(U(60), `public.join_pro_waitlist('showcase', 'football', 2501, false)`), (g) => g?.joined === true && g?.founder === false);
+expect('0025: ikinci katılma çift satır açmaz, founder güncellenir', await wl(U(60), `public.join_pro_waitlist('paywall', null, null, true)`),
+  (g) => g?.founder === true);
+expect('0025: ilk kaynak ve vitrin atfı korunur', await run(null, null, `select source, sport, showcase_fixture_id, founder from public.pro_waitlist where user_id = '${U(60)}'`),
+  (g) => Array.isArray(g) && g.length === 1 && g[0].source === 'showcase' && g[0].sport === 'football' && Number(g[0].showcase_fixture_id) === 2501 && g[0].founder === true);
+expect('0025: founder geri alınır', await wl(U(60), `public.join_pro_waitlist('paywall', null, null, false)`), (g) => g?.founder === false);
+expect('0025: geçersiz kaynak → hata', await wl(U(61), `public.join_pro_waitlist('paywall_founder')`), (g) => typeof g === 'string' && g.includes('invalid_source'));
+expect('0025: vitrin olmayan maç kimliği saklanmaz', await wl(U(61), `public.join_pro_waitlist('ai_tab', 'nba', 2506, false)`), (g) => g?.joined === true);
+expect('0025: U61 atfı null', await run(null, null, `select showcase_fixture_id from public.pro_waitlist where user_id = '${U(61)}'`),
+  (g) => Array.isArray(g) && g[0]?.showcase_fixture_id === null);
+expect('0025: başkasının kaydı okunmaz', await run('authenticated', U(61), 'select user_id from public.pro_waitlist'),
+  (g) => Array.isArray(g) && g.length === 1 && g[0].user_id === U(61));
+expect('0025: doğrudan yazma kapalı', await run('authenticated', U(61), `insert into public.pro_waitlist (user_id, source) values ('${U(61)}', 'paywall')`), denied);
+expect('0025: doğrudan güncelleme kapalı', await run('authenticated', U(60), 'update public.pro_waitlist set founder = true'), denied);
+expect('0025: listeden çık → true', await wl(U(60), 'public.leave_pro_waitlist()'), (g) => g === true);
+expect('0025: çıkınca durum', await wl(U(60), 'public.get_waitlist_status()'), (g) => g?.joined === false);
+expect('0025: tekrar çık → false', await wl(U(60), 'public.leave_pro_waitlist()'), (g) => g === false);
+await run(null, null, `delete from auth.users where id = '${U(61)}'`);
+expect('0025: hesap silinince kayıt silinir (cascade)', await run(null, null, `select count(*)::int n from public.pro_waitlist where user_id = '${U(61)}'`),
+  (g) => Array.isArray(g) && g[0]?.n === 0);
+expect('0025: RPC\'ler security definer + search_path boş', await run(null, null,
+  `select proname, prosecdef d, proconfig::text c from pg_proc where proname in ('join_pro_waitlist', 'leave_pro_waitlist', 'get_waitlist_status',
+   'set_ai_showcase', 'pick_ai_showcase', 'is_ai_showcase', 'ai_showcase_guard')`),
+  (g) => Array.isArray(g) && g.length === 7 && g.every((r) => r.d === true && /search_path=/.test(r.c ?? '') && !/public/.test(r.c ?? '')));
+expect('0025: founder belirtilmeden yeniden katılma işareti silmez', await (async () => {
+  await run(null, null, `insert into auth.users (id) values ('${U(62)}') on conflict do nothing`);
+  await wl(U(62), `public.join_pro_waitlist('paywall', null, null, true)`);
+  return wl(U(62), `public.join_pro_waitlist('showcase')`);
+})(), (g) => g?.founder === true);
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);

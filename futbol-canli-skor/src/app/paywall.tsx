@@ -1,8 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PaywallWaitlist } from '@/components/ProWaitlist';
 import { StorePaywall } from '@/components/StorePaywall';
 import { usePremium } from '@/hooks/usePremium';
+import { useShowcase } from '@/hooks/useShowcase';
+import { useWaitlist } from '@/hooks/useWaitlist';
 import type { SubscriptionPlan } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
 
@@ -31,26 +34,7 @@ export default function PaywallModal() {
   if (purchasesEnabled) return <StorePaywall />;
 
   // Bayrak kapalı: gerçek ödeme yok, abonelik yalnız test hesaplarında (simülasyon) açık
-  if (!isTestUser) {
-    return (
-      <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>✦ SKOR+ PRO</Text>
-        <Text style={styles.title}>Pro abonelik çok yakında</Text>
-        <Text style={styles.sub}>
-          Maç sonu AI taktik analizleri, maç önü eşleşmeler, devre arası raporu ve taktik asistan Pro üyelere özel olacak.
-          Abonelik satışı Google Play üzerinden başladığında bu ekrandan katılabileceksin.
-        </Text>
-        <View style={{ gap: space(2) }}>
-          {FEATURES.map((f) => (
-            <Text key={f} style={styles.feature}>
-              <Text style={{ color: colors.live }}>✓ </Text>
-              {f}
-            </Text>
-          ))}
-        </View>
-      </ScrollView>
-    );
-  }
+  if (!isTestUser) return <ComingSoonPaywall />;
 
 
   return (
@@ -112,6 +96,48 @@ export default function PaywallModal() {
   );
 }
 
+/**
+ * Satış yok, test hesabı değil. F2 (tasarım tur 4 C-2): 0025 kuruluysa bekleme listesi / Kurucu Destekçi ön kaydı
+ * seçimi ve son 7 günde vitrin varsa örnek bağlantısı; kurulmadıysa bugünkü "çok yakında" hâli. Fiyat yok.
+ */
+function ComingSoonPaywall() {
+  const { status } = useWaitlist();
+  const { items, ids } = useShowcase();
+  const sample = items.find((s) => ids.has(s.fixture_id));
+  const waitlist = status != null;
+  return (
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.content}>
+      <Text style={styles.kicker}>✦ SKOR+ PRO</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        Pro abonelik çok yakında
+      </Text>
+      <Text style={styles.sub}>
+        {waitlist
+          ? "Maç sonu AI taktik analizi, maç önü eşleşme, devre arası raporu ve taktik asistan Pro'da olacak. Şu an satış yok. Haber almak istersen aşağıdan listeye katılabilirsin."
+          : 'Maç sonu AI taktik analizleri, maç önü eşleşmeler, devre arası raporu ve taktik asistan Pro üyelere özel olacak. Abonelik satışı Google Play üzerinden başladığında bu ekrandan katılabileceksin.'}
+      </Text>
+      <View style={{ gap: space(2) }}>
+        {FEATURES.map((f) => (
+          <Text key={f} style={styles.feature}>
+            <Text style={{ color: colors.live }}>✓ </Text>
+            {f}
+          </Text>
+        ))}
+      </View>
+      {sample ? (
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => router.push({ pathname: '/match/[id]', params: { id: String(sample.fixture_id), tab: 'ai' } })}
+          style={styles.sampleLink}
+        >
+          <Text style={styles.sampleText}>Herkese açık örnek analizi gör →</Text>
+        </Pressable>
+      ) : null}
+      <PaywallWaitlist />
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   content: { padding: space(5), gap: space(5), paddingBottom: space(12), width: '100%', maxWidth: 560, alignSelf: 'center' },
   kicker: { color: colors.pro, fontWeight: '900', letterSpacing: 1.4, fontSize: 12 },
@@ -131,4 +157,6 @@ const styles = StyleSheet.create({
   cancel: { alignItems: 'center' },
   cancelText: { color: colors.textMuted, fontWeight: '700', textDecorationLine: 'underline' },
   legal: { color: colors.textDim, fontSize: 11, lineHeight: 16, textAlign: 'center' },
+  sampleLink: { minHeight: 44, justifyContent: 'center' },
+  sampleText: { color: colors.accent, fontSize: 15, fontWeight: '700' },
 });

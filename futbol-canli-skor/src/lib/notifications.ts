@@ -61,6 +61,18 @@ async function register(): Promise<PushRegistration> {
   }
 }
 
+/**
+ * F2 bekleme listesi metni için: bildirim izni verilmiş mi (izin İSTEMEZ). Web'de false (mağaza görselinde true).
+ */
+export async function hasPushPermission(): Promise<boolean> {
+  if (Platform.OS === 'web') return STORE_MODE;
+  try {
+    return (await Notifications.getPermissionsAsync()).status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 /** Oturum başına bir kez dener; sonucu önbelleğe alır */
 export function ensurePushRegistration(): Promise<PushRegistration> {
   if (!registered) registered = register();

@@ -143,6 +143,8 @@ export function StateMessage({
  * Uyarı bandı (tasarım tur 1 C-3 / B-5, tur 2 R-2): `surface` zemin, sol 3 px `warning` şerit, diğer kenarlar
  * `border`. Satır 1 turuncu başlık ("⚠ …"), satır 2 `textMuted` açıklama; altında isteğe bağlı ikincil eylem.
  * Ana ekran "Liste yenilenemedi", ayar hatası ve davet kartı hatası aynı iskeleti kullanır.
+ * F2 (tasarım tur 4 C-3): `tone="pro"` → şerit ve başlık altın, simge "✦" (uyarı değil: alert rolü yok).
+ * `onPress` → bandın tamamı dokunulabilir, sağda "›"; `onClose` → sağ uçta 44×44 "×" (Bandı kapat).
  */
 export function InfoStrip({
   title,
@@ -152,6 +154,10 @@ export function InfoStrip({
   busy,
   actionLabel,
   style,
+  tone = 'warning',
+  onPress,
+  onClose,
+  pressLabel,
 }: {
   title: string;
   body?: string | null;
@@ -160,10 +166,48 @@ export function InfoStrip({
   busy?: boolean;
   actionLabel?: string;
   style?: StyleProp<ViewStyle>;
+  tone?: 'warning' | 'pro';
+  onPress?: () => void;
+  onClose?: () => void;
+  /** onPress verildiğinde ekran okuyucu etiketi (yoksa başlık + gövde) */
+  pressLabel?: string;
 }) {
+  const pro = tone === 'pro';
+  if (onPress || onClose) {
+    return (
+      <View style={[styles.strip, pro && styles.stripPro, styles.stripRow, style]}>
+        <Pressable
+          accessibilityRole={onPress ? 'link' : undefined}
+          accessibilityLabel={pressLabel ?? `${title}${body ? `. ${body}` : ''}`}
+          disabled={!onPress}
+          onPress={onPress}
+          style={({ pressed }) => [styles.stripMain, pressed && { opacity: 0.75 }]}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.stripTitle, pro && { color: colors.pro }]}>
+              {pro ? '✦' : '⚠'} {title}
+            </Text>
+            {body ? <Text style={styles.stripBody}>{body}</Text> : null}
+          </View>
+          {onPress ? <Text style={styles.stripChev}>›</Text> : null}
+        </Pressable>
+        {onClose ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Bandı kapat" onPress={onClose} style={styles.stripClose}>
+            <Text style={styles.stripCloseText}>×</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
   return (
-    <View style={[styles.strip, style]} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Text style={styles.stripTitle}>⚠ {title}</Text>
+    <View
+      style={[styles.strip, pro && styles.stripPro, style]}
+      accessibilityRole={pro ? undefined : 'alert'}
+      accessibilityLiveRegion="polite"
+    >
+      <Text style={[styles.stripTitle, pro && { color: colors.pro }]}>
+        {pro ? '✦' : '⚠'} {title}
+      </Text>
       {body ? <Text style={styles.stripBody}>{body}</Text> : null}
       {action && onAction ? (
         <Pressable
@@ -194,6 +238,13 @@ const styles = StyleSheet.create({
   stripTitle: { color: colors.warning, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   stripBody: { color: colors.textMuted, fontSize: 12, lineHeight: 17 },
   stripAction: { alignSelf: 'flex-start', marginTop: space(2), paddingHorizontal: space(4) },
+  stripPro: { borderLeftColor: colors.pro },
+  // Dokunulabilir / kapatılabilir bant: iç boşluk Pressable'larda (dokunma alanı bandın tamamı)
+  stripRow: { flexDirection: 'row', alignItems: 'stretch', padding: 0 },
+  stripMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(2), padding: space(3), minHeight: hit },
+  stripChev: { color: colors.textMuted, fontSize: 20, fontWeight: '700' },
+  stripClose: { width: hit, minHeight: hit, alignItems: 'center', justifyContent: 'center' },
+  stripCloseText: { color: colors.textMuted, fontSize: 22, lineHeight: 24, fontWeight: '600' },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

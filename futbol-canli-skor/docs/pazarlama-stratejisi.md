@@ -1,9 +1,19 @@
 # Skor+ — Google Play Lansman Pazarlama Stratejisi (Türkiye)
 
-> Sürüm 3 — 18 Kasım 2026. Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
+> Sürüm 3.1 — 10 Aralık 2026 (Sürüm 3: 18 Kasım 2026). Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
 > **İşaret kuralı:** "⚠ doğrulanmalı" yazan her madde, platform kuralı / tarih / ücret gibi güncel bilgi içerir; uygulamadan önce resmî kaynaktan kontrol edilir. Uydurma istatistik yoktur. Hedef rakamlar hedeftir, tahmin değildir.
 
 ## Değişiklik notu
+
+**Sürüm 3.1 (10 Aralık 2026):**
+- Ürün durumu güncellendi (GELISTIRMELER 3.37–3.42): Play Billing akışı yapıldı ve test edildi ("Ödeme akışı canlıya hazır: EVET"), fiyat koddan değil mağazadan gelir. RevenueCat anahtarlar girilene kadar kapalı. F7 "Hata bildir" ve F5 ilk açılış takım seçimi tamam. F10 futbol puan durumu Pro veri planıyla gelir. API-Football Pro önümüzdeki hafta başlıyor; plan bitiş emniyeti kurulu. **1.1.0 sürümü henüz build edilmedi**; istemci tarafındaki yeniliklerin hepsi o build'i bekliyor. F2 AI Vitrini yapımda.
+- §0.3 kritik yol, durum sütunlu bir **lansman kontrol listesine** dönüştü (yapıldı / kullanıcıda / geliştiricide).
+- §6 zaman çizelgesi: Play hesabı ertelendi; çizelge "şimdi" evresi (Pro veri haftaları) + H0'a göreli evreler olarak yeniden yazıldı.
+- Yeni §8.1: "Pro · yakında" → "Pro" geçiş kapısı (ödeme canlıda ve doğrulanmış olmalı).
+- §7: tazelik aşamalarının tarihleri ve **plan düşerse geri çekme** kuralı.
+- Yeni §7.1: puan durumu mesajı (izinli / yasak).
+- Yeni §10.3: ücretli verinin ilk 30 günü için KPI hedefleri.
+- §3.3 açıklamaya puan durumu satırı, §11 yasaklı listesine puan durumu ve plan düşüşü ifadeleri eklendi.
 
 **Sürüm 3 (18 Kasım 2026) — Play Store'a geçiş (büyük değişiklik):**
 - APK güven stratejisi kaldırıldı: indirme sayfası, SHA-256 / VirusTotal, "bilinmeyen kaynak" SSS'i, APK paylaşım bağlantıları. Eski indirme sayfası küçük bir **destek sitesine** dönüşür: gizlilik politikası, KVKK, hesap silme, iletişim, Play bağlantısı.
@@ -23,19 +33,35 @@
 
 ### 0.1 Lansmanda ürün (gerçekler)
 - **Ücretsiz:** futbol ve NBA skorları, Türkçe takım adları, logolar, Dün/Bugün/Yarın şeridi, filtreler, futbolda Kadro (diziliş, yedekler, oyuncu puanları), NBA'de çeyrek tablosu ve Box Score (biten maçlarda), takım ve maç takibi, "maç başladı" bildirimi. Reklam yok (kodda reklam SDK'sı yok).
-- **Ücretli plana bağlı, lansmanla açılan (futbol):** dakikalık canlı senkron, canlı istatistik, Akıllı Alarm (baskı alarmı; kırmızı kart analizi Pro), otomatik devre arası raporu. ⚠ Geliştirici `API_FOOTBALL_PAID=1`, `app_config.api_paid=true` ve cron değişikliklerini yaptıktan ve 1 maç günü doğruladıktan sonra pazarlamada kullanılır.
+- **Ücretli plana bağlı (futbol, API-Football Pro önümüzdeki hafta başlıyor):** dakikalık canlı senkron, canlı istatistik, Akıllı Alarm (baskı alarmı; kırmızı kart analizi Pro), otomatik devre arası raporu, **puan durumu** (maç ekranında, günde iki kez güncellenir; §7.1). ⚠ Geliştirici `API_FOOTBALL_PAID=1`, `app_config.api_paid=true` ve cron değişikliklerini yaptıktan ve 1 maç günü doğruladıktan sonra pazarlamada kullanılır. Plan bitiş emniyeti: abonelik biterse sunucu kendiliğinden ücretsiz moda düşer (§7 geri çekme kuralı).
+- **Lansman öğeleri (yapıldı, 1.1.0 build'ini bekliyor):** F7 "Hata bildir" (her AI çıktısında), F5 ilk açılış takım seçimi, Play Billing paywall (fiyat mağazadan, deneme ve yenileme metni), install referrer, uygulama içi değerlendirme isteği (nötr, ödülsüz), puan durumu ekranı. Bunlar 1.0.0 APK kullanıcılarına OTA ile **gitmez**.
 - **NBA ücretsiz planda kalır:** ~30 dk aralık (F12b yayındaysa maç saatlerinde daha sık), box score yalnız biten maçta, NBA seri alarmı kapalı.
 - **Pro (Play Billing):** futbolda maç sonu taktik rapor (xG denetimi, momentum, teknik direktör etkisi), maç önü eşleşme, devre arası "Soyunma Odası Reçetesi", kırmızı kart analizi; NBA'de TS%, kırılma periyodu, bench ve +/- etkisi; Taktik Asistan (maç başına 3 soru).
 
 ### 0.2 Konum değişmedi
 "Skoru herkes görür, nedenini sen gör." Fark hız değil, **Türkçe AI analiz**. Box score temel özelliktir, farklılaştırıcı değildir (rakip araştırması §5).
 
-### 0.3 Kritik yol ve kullanıcının hemen yapması gerekenler
-1. **Play geliştirici hesabını şimdi al.** Her gün gecikme lansmanı bir gün öteler. Kimlik doğrulaması birkaç gün sürebilir ⚠.
-2. **12 değil 20-25 kapalı test gönüllüsü** topla (bırakanlar olur; Google kesintisiz 14 gün ve kullanım ister). Kaynak: mevcut APK kullanıcıları, Telegram kanalı, çevre.
-3. **İmza anahtarı kararı:** Play App Signing'de mevcut EAS anahtarı imza anahtarı olarak kullanılmazsa APK kullanıcıları Play sürümüne güncelleyemez; kaldırıp yeniden kurmak zorunda kalır ve anonim hesap nedeniyle takipleri kaybolur ⚠ geliştirici doğrulamalı.
-4. **Gizlilik politikası ve KVKK metnindeki yer tutucular** ([VERİ SORUMLUSU ADI], [İLETİŞİM E-POSTASI], [ADRES], [YAYIN TARİHİ]) doldurulmalı ve herkese açık bir URL'de yayımlanmalı. Play Console bunu ister.
-5. **Vergi:** Play gelirinde GVK mük. 20/B istisnası için Türkiye'de ayrı banka hesabı gerekir (rakip araştırması §12.2). İlk ödemeden önce mali müşavirle kontrol ⚠.
+### 0.3 Lansman kontrol listesi (10 Aralık 2026 durumu)
+Durum: ✅ yapıldı · 🟡 geliştiricide / devam ediyor · 🔴 kullanıcıda, lansmanı engelliyor · ⏸ ertelendi.
+
+| # | Madde | Durum | Not |
+|---|---|---|---|
+| 1 | Play Billing akışı (paywall, satın alma, geri yükleme, webhook, SANDBOX süzgeci) | ✅ | Test raporu: "Ödeme akışı canlıya hazır: EVET". 0021 ve 0023 üretimde uygulandı. |
+| 2 | F7 Hata bildir (Play AI içerik politikası) | ✅ | ⚠ 0020 SQL'in üretimde uygulandığı doğrulanmalı (yoksa bildirim "şu an alınamıyor" der). |
+| 3 | F5 ilk açılış takım seçimi | ✅ | 1.1.0 build'iyle gider. |
+| 4 | F10 puan durumu | ✅ kod / 🟡 kurulum | 0024 SQL + sync-matches deploy bekliyor; istemci 1.1.x build'iyle. |
+| 5 | API-Football Pro planı | 🟡 önümüzdeki hafta | Bitiş emniyeti kurulu (0022). Pano aboneliği **otomatik yenilenmez**: bitiş tarihi takvime yazılmalı. |
+| 6 | F2 AI Vitrini | 🟡 yapımda | Lansman şartı değil; lansmandan sonra da açılabilir. |
+| 7 | **1.1.0 AAB build'i** | 🟡 alınmadı | Kapalı test bu build olmadan başlayamaz. Native yama sürümleri değişti: bu ağaçtan OTA yayınlamadan önce build alınmalı. |
+| 8 | **Play geliştirici hesabı** | 🔴 ⏸ ertelendi | Lansman tarihinin çapası (H0). Hesap alınmadan kapalı testin 14 günü başlamaz. |
+| 9 | **RevenueCat kurulumu** | 🔴 | Hesap, Play ürünleri (`skor_pro_monthly`, `skor_pro_yearly`, 7 gün deneme), yetki `pro`, EAS ortam değişkenleri (`EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`), webhook secret'ları (`REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_REST_KEY` zorunlu), "Restore behavior = Transfer". Play hesabı olmadan Play ürünleri tanımlanamaz. |
+| 10 | **İmza anahtarı kararı** | 🔴 | Play App Signing'de mevcut EAS anahtarı kullanılmazsa APK kullanıcıları Play sürümüne güncelleyemez ve takiplerini kaybeder (§12). Karar ilk AAB yüklemesinden önce verilmeli; sonradan değiştirilemez ⚠. |
+| 11 | **Gizlilik politikası URL'si** | 🔴 | src/lib/legal.ts yer tutucuları ([VERİ SORUMLUSU ADI], [İLETİŞİM E-POSTASI], [ADRES], [YAYIN TARİHİ]) doldurulmalı, metin herkese açık bir sayfada yayımlanmalı. Yeni eklenenler (AI hata bildirimleri, Google Play, RevenueCat, install referrer) hukukçu kontrolü ⚠. Web silme talebi sayfası da aynı sitede. |
+| 12 | **Kapalı test ekibi (20-25 kişi)** | 🔴 | Google hesabı olan gönüllüler. Liste şimdi toplanır; test hesap + build hazır olunca başlar. |
+| 13 | Vergi (20/B, ayrı banka hesabı) | 🔴 ilk ödemeden önce | Mali müşavir ⚠. Lansmanı engellemez, ilk ödemeyi engeller. |
+| 14 | Mağaza varlıkları (simge A, öne çıkan grafik, 8 ekran görüntüsü) | ✅ / 🟡 | Simge onaylı; öne çıkan grafikte "PRO" rozeti ve okunur "AI tarafından üretildi · Temsilî örnek" düzeltmesi (store/icon/README.md). |
+
+**Kısa yol:** Play hesabı alındığı gün (H0) 9, 10 ve 11 aynı hafta bitirilebilir; 7 (build) H0'dan önce hazır tutulmalı. Halka açık lansman en erken H0 + ~3-4 hafta (§5.1).
 
 ---
 
@@ -87,6 +113,7 @@ Skor+, futbol ve NBA maçlarını Türkçe takip etmen için yapıldı. Skorlar�
 • Futbol ve NBA skorları: dün, bugün, yarın
 • Türkçe takım adları, sade arayüz, reklam yok
 • Futbolda kadro, diziliş, yedekler ve maç sonu oyuncu puanları
+• Futbolda maç ekranında puan durumu: iki takımın ligdeki yeri (günde iki kez güncellenir)
 • NBA'de çeyrek tablosu ve biten maçların tam box score'u (FG%, 3P%, FT%, ribaund, asist, +/-)
 • Takımını takip et: maç başlayınca bildirim
 • Akıllı Alarm (futbol): yalnız takip ettiğin maçlarda, veriyle anlamlı anlarda bildirim. Her korner ve faulde değil.
@@ -217,15 +244,25 @@ Varsayım: hesap ~2 hafta sonra alınır (bugün = H−2). Halka açık lansman 
 
 | Hafta | Geliştirici | Pazarlama | Çıktı |
 |---|---|---|---|
-| **H−2** | RevenueCat + Play Billing entegrasyonu (yeni native build), Play install referrer (aynı build), F7 Hata bildir, paywall fiyat/deneme metni | Test ekibi çağrısı (Telegram + APK kullanıcılarına OTA bandı); destek sitesi: gizlilik, KVKK, silme talebi; ASO metinleri | 15+ gönüllü adı, yayında gizlilik URL'si |
-| **H−1** | F3 Paylaş + Davet (Play bağlantısıyla), F4 aktif gün, F5 ilk açılış; ücretli API geçişi ve 1 maç günü doğrulama | 8 ekran görüntüsü, öne çıkan grafik, Data Safety taslağı, IARC cevapları; test ekibi 25'e | Mağaza varlıkları hazır; test listesi tamam |
-| **H0** | Hesap alınır, kimlik doğrulama; uygulama kaydı, imza anahtarı kararı, iç test (internal) | Mağaza sayfası, Data Safety, içerik derecelendirmesi, hedef kitle doldurulur | Kapalı test parçası yüklendi |
-| **H+1** | Kapalı test başlar (gün 1-7); hata düzeltmeleri OTA ile | Test ekibine günlük görev; KPI T1 her gün; Telegram'da "Play'e geliyoruz" geri sayımı | ≥ 12 kesintisiz test kullanıcısı |
-| **H+2** | Kapalı test gün 8-14; F2 AI Vitrini hazırlanır | Lansman içerikleri: 3 kısa video, kart şablonları (Play rozeti ile), basın/topluluk mesajları | 14. gün sonunda üretim başvurusu |
-| **H+3** | Üretim incelemesi (≤ 7 gün, ⚠ uzayabilir); onay gelince aşamalı yayın (%20 → %100) | Onay gününde lansman: Telegram, Discord, Reddit (moderatör izniyle), X, WhatsApp; APK kullanıcılarına "Play'e geç" bandı | **L: halka açık** |
-| **H+4** | Çökme/ANR izleme, F2 vitrin açılır, ardından F12b (NBA tazeliği) ve F1 | İlk yorumlara yanıt, ilk hafta KPI'ları, ilk "Pro (deneme)" geri bildirimi | İlk hafta raporu |
+**Sürüm 3.1 güncellemesi:** Play hesabı ertelendi; H0 tarihi belli değil. Eski H−2 / H−1 işlerinin çoğu yapıldı (§0.3). Çizelge iki parçadır: hesaptan bağımsız **"şimdi" evresi** ve H0'a göreli evreler.
 
-İnceleme H+3'te gelmezse lansman içerikleri bekletilir; test ekibi uygulamayı kullanmaya devam eder ("ek test" riskine karşı).
+**Şimdi evresi (hesaptan bağımsız; 14 Aralık haftası ve sonrası):**
+| Zaman | Geliştirici | Kullanıcı | Pazarlama |
+|---|---|---|---|
+| Pro veri başlangıcı (önümüzdeki hafta) | Ücretli plan geçişi, 1 maç günü doğrulama; 0024 + sync-matches deploy (puan durumu); F2 tamamlanır | Pano aboneliği bitiş tarihini takvime yaz; gizlilik/KVKK yer tutucularını doldur, URL'yi yayımla | Tazelik aşaması F0 → F1 (§7); KPI 10.3 ölçümü başlar |
+| Pro veri + 7 gün | **1.1.0 AAB build'i** (Play'e hazır; RevenueCat anahtarı boşsa ödeme kapalı kalır) | İmza anahtarı kararını geliştiriciyle ver | Test ekibi listesi 25 kişiye; ekran görüntüleri 1.1.0 arayüzünden yeniden (puan durumu dahil); öne çıkan grafik düzeltmesi |
+| Pro veri + 14 gün ve sonrası | Hata düzeltmeleri (1.1.x OTA) | Play hesabını al (H0) | Tazelik F2 değerlendirmesi; ücretli verinin ilk 2 haftası raporu; 1.0.0 APK kullanıcılarına "1.1 yakında Play'de" bandı yok (OTA 1.0.0'a gider ama vaat tarihsiz kalır) |
+
+**Hesap alındıktan sonra (H0 = satın alma günü):**
+| Hafta | Geliştirici / kullanıcı | Pazarlama | Çıktı |
+|---|---|---|---|
+| **H0** | Kimlik doğrulama ⚠; uygulama kaydı, Play App Signing (kararlaştırılan anahtar); Play ürünleri + 7 gün deneme; RevenueCat projesi, anahtarlar, webhook secret'ları; iç test (internal) ile lisans test kullanıcısıyla satın alma → Pro → geri yükleme → iptal | Mağaza sayfası, Data Safety, IARC, hedef kitle (18+), gizlilik URL'si | Kapalı test parçası yüklendi, test ekibi davet edildi |
+| **H+1** | Kapalı test gün 1-7; ödeme lisans test kullanıcılarıyla doğrulanır | Test ekibine günlük görev; KPI T1 her gün | ≥ 12 kesintisiz test kullanıcısı (hedef 15+) |
+| **H+2** | Kapalı test gün 8-14 | Lansman içerikleri: 3 kısa video, kartlar (Play rozeti), topluluk mesajları | 14. gün sonunda üretim başvurusu |
+| **H+3** | Üretim incelemesi (genellikle ≤ 7 gün ⚠); onayla aşamalı yayın (%20 → %100) | §8.1 kapısı geçildiyse "Pro" dili; onay gününde lansman | **L: halka açık** |
+| **H+4** | Çökme/ANR izleme, F12b (NBA tazeliği), F1 | İlk yorumlara yanıt, ilk hafta KPI'ları | İlk hafta raporu |
+
+İnceleme H+3'te gelmezse lansman içerikleri bekletilir; test ekibi uygulamayı kullanmaya devam eder ("ek test" riskine karşı). Hesap ne kadar geç alınırsa ücretli veri (ve maliyeti) lansmandan o kadar önce başlamış olur: ücretli verinin ilk haftaları 1.0.0 APK kullanıcılarıyla ölçülür (§10.3).
 
 Lansmandan sonraki ilk 30 gün (L…L+30): haftalık içerik ritmi (NBA sabah kartı, hafta sonu maç sonu AI kartı), haftada en fazla 3 vitrin maçı, ayda bir şeffaf geliştirici günlüğü.
 
@@ -250,6 +287,32 @@ Kurallar:
 - Rakiplerle hız karşılaştırması yapılmaz.
 - Kota tükenirse güncelleme durabilir; "en geç X dk" garantisi verilmez.
 
+**Sürüm 3.1 — aşama zamanlaması (Pro veri önümüzdeki hafta başlıyor):**
+| Aşama | En erken | Koşul (hepsi) |
+|---|---|---|
+| F0 → F1 | Pro verinin **ikinci günü** | Ücretli plan etkin; 1 maç günü logda dakikalık senkron görüldü; `football_plan_state` = paid; uygulama içi not "Futbolda maç sırasında skorlar sık güncellenir…" gerçekten görünüyor (1.0.0'da `api_paid` ile zaten var). |
+| F1 → F2 | Pro verinin **8. günü** (Aralık sonu civarı) | ≥ 7 gün ve ≥ 30 canlı futbol maçı örneği; KPI 13 medyan ve %90'lık dilim hesaplandı; ölçüm döneminde plan hiç `degraded` olmadı. X = %90'lık dilim, yukarı yuvarlanır. |
+| F3 | Ölçüm yapılırsa, en erken 4. hafta | §7 F3 koşulu (≥ 20 maçta olay → ekran gecikmesi). Yapılmazsa F2'de kalınır. |
+
+**Geri çekme kuralı (plan bitiş emniyeti):**
+- API-Football pano aboneliği otomatik yenilenmez. Plan biterse sunucu ücretsiz moda düşer, ama `app_config.api_paid` **kendiliğinden false olmaz**. Bu durumda uygulama içi not hâlâ "sık güncellenir" diyebilir ve bu yanlış olur.
+- Bu yüzden: `football_plan_state` `degraded` görüldüğü gün tüm tazelik iddiaları (mağaza açıklaması, sabitlenmiş Telegram mesajı, profil metinleri) F0 diline döner. Geliştiriciden, ücretsize elle dönüşte (`docs/ucretli-gecis.md` bölüm C) `api_paid=false` yapması istenir. Plan yenilenir ve 1 maç günü doğrulanırsa aşama F1'den yeniden başlar (F2 için yeni 7 günlük ölçüm gerekir).
+- Bitişe ≤ 3 gün kala sunucu uyarı loglar. Pazarlama, bitiş tarihinden 3 gün önce tazelik içeren yeni içerik planlamaz.
+
+### 7.1 Puan durumu mesajı (F10)
+Gerçek: yalnız **futbol**; ücretli veri planında; uygulamanın kapsadığı liglerden fikstür penceresinde maçı olanlar (en çok ~14 lig); **günde iki kez** güncellenir (03:00 ve 15:00 UTC); maç ekranının Özet sekmesinde, iki takım vurgulu kısa tablo + "Tüm tablo"; "Son güncelleme" ve "Sezon 2026/27" yazar. NBA konferans tablosu yok. İstemci ekranı 1.1.x build'iyle gelir.
+
+| İzinli | Yasak |
+|---|---|
+| "Maç ekranında puan durumu: iki takımın ligdeki yeri" | "Canlı puan durumu", "anlık sıralama", "maç sırasında güncellenen tablo" (günde iki kez güncellenir) |
+| "Puan durumu günde iki kez güncellenir; son güncelleme saati yazar" | "Tüm ligler", "her lig" (kapsam sınırlı; tablosu olmayan maçlarda bölüm boş) |
+| "Süper Lig ve Avrupa liglerinde puan durumu" (yalnız o hafta gerçekten tablo görünüyorsa) | "NBA puan durumu / konferans sıralaması" (yok) |
+| Mağaza açıklamasında ücretsiz özellik olarak (veri planı sunucu tarafında) | "Pro ile puan durumu" (kullanıcıya ücretli değil) ya da "yakında" tarihli vaat |
+| | Tabloyu kart/görsel olarak sosyal medyada yeniden yayımlamak (veri sağlayıcı şartları ⚠); uygulama ekran görüntüsünde küçük görünmesi sorun değil |
+| | 1.0.0 APK kullanıcılarına "puan durumu geldi" duyurusu (ekran 1.1.x'te) |
+
+Plan düşerse (degraded) tablo eski kalır; geri çekme kuralı puan durumu için de geçerlidir ("günde iki kez güncellenir" cümlesi kaldırılır).
+
 ---
 
 ## 8. Pro fiyatı ve deneme (Play)
@@ -263,12 +326,24 @@ Kaynak: rakip araştırması §7 ve §12.3 (öneriler araştırma bulgusu değil
 | Yıllık | **499,99 TL** | Aylığa göre ~%30 tasarruf (59,99 × 12 = 719,88 TL). |
 | Ücretsiz deneme | **7 gün**, iki planda da, kullanıcı başına bir kez (Play deneme teklifi) | 7 gün en az bir hafta sonu maç döngüsünü kapsar. |
 
-- Paywall kodundaki taslak fiyatlar (79,99 / 599,99 TL) lansmanda ürün kararıyla güncellenir; mağaza ve uygulama aynı fiyatı gösterir (Play kendi fiyatını gösterir).
+- Fiyat artık koddan değil Play'den gelir (StorePaywall, `priceString`). Yukarıdaki fiyatlar Play Console'da ürün tanımlanırken girilir; kodda değişiklik gerekmez.
 - Fiyat artışı ileride yeni abonelere uygulanır; mevcutlar korunur (güven).
 - **Maliyet:** Gemini maliyeti kullanıcı başına ölçülür (deneme kullanıcıları dahil). Deneme kötüye kullanımı için asistan soru sınırı (maç başına 3) korunur.
 - **Gelir hesabı:** Play hizmet ücreti abonelikte %15 ⚠ (güncel oran doğrulanmalı); RevenueCat aylık 2.500 $ izlenen gelire kadar ücretsiz (üçüncü taraf ⚠). 20/B istisnası ve %15 stopaj için mali müşavir ⚠.
 - **Pazarlamada:** fiyat yalnız mağaza ve paywall'da. Sosyal içerikte fiyat yerine "7 gün ücretsiz dene" kullanılabilir; deneme bitince ücretlendirileceği aynı cümlede söylenir.
 - Bekleme listesi ve test ekibine lansman teşekkürü: uzatılmış deneme veya promosyon kodu, Play'in izin verdiği biçimde ⚠. "Ömür boyu Pro" vaadi yok.
+
+### 8.1 "Pro · yakında" → "Pro" geçiş kapısı
+Bugün uygulama, RevenueCat anahtarı yokken "Pro abonelik çok yakında" der; pazarlama da "Pro (yakında)" dilini kullanır. Pazarlama "Pro", "7 gün ücretsiz dene", "Pro'ya geç" dilini **ancak şu koşulların hepsi sağlanınca** kullanır:
+
+1. 1.1.x sürümü Play'de **üretimde** (kapalı test değil) ve aşamalı yayın en az %20.
+2. `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` üretim build'inde/OTA'sında dolu; paywall "çok yakında" yerine mağaza fiyatını gösteriyor.
+3. Üretimde **gerçek bir satın alma uçtan uca doğrulandı** (geliştirici veya izinli bir test kullanıcısı, gerçek kartla, sonra iade): satın alma → webhook kaydı (`billing_events`, PRODUCTION) → uygulamada Pro açık → "Satın alımları geri yükle" çalışıyor → iptal sonrası dönem sonuna kadar Pro, sonra kapanıyor (iptal adımı lisans test kullanıcısıyla da doğrulanabilir).
+4. Deneme teklifi Play Console'da etkin ve paywall'da "7 gün ücretsiz dene, deneme bitince … ücretlendirilir" metni görünüyor.
+5. `admin_billing_summary` son 24 saatte `invalid` veya işlenemeyen olay göstermiyor; webhook 500 dönmüyor.
+6. Pro'nun vaat ettiği futbol özellikleri ücretli veri planına bağlıysa (devre arası raporu, kırmızı kart analizi) plan `paid` durumda.
+
+Geçişte değişenler: Telegram sabit mesajı, mağaza açıklamasındaki "SKOR+ PRO" bölümü (zaten fiyatsız), F2 vitrin etiketi "Pro (yakında) örneği" → "Pro örneği", bekleme listesine tek seferlik duyuru (uygulama içi; tanıtım push'u değil). Koşullardan biri sonradan bozulursa (webhook hatası, plan düşüşü) satış dili duraklatılır, "yakında" diline dönülmez; yalnız yeni tanıtım yapılmaz.
 
 ---
 
@@ -343,6 +418,24 @@ Hedefler tek geliştiricinin sıfır bütçeli lansmanı için **hedeftir, tahmi
 - Kota sağlığı (NBA ≤ 94/gün; futbol 7.500 sınırının altında) teknik izleme olarak kalır.
 - Gerçek sayılar paylaşılırken yuvarlama ve şişirme yok.
 
+### 10.3 Ücretli verinin ilk 30 günü (futbol, Pro veri başlangıcı = G0)
+Bu dönemde kullanıcı tabanı büyük olasılıkla hâlâ 1.0.0 APK kullanıcılarıdır; ölçümler sunucu tarafıdır. Amaç: tazelik iddiasına kanıt, ücretli verinin maliyetini gerekçelendirmek, lansmana temiz bir başlangıç. Hedefler hedeftir, tahmin değildir.
+
+| # | KPI | Tanım | Kaynak | G0+30 hedefi |
+|---|---|---|---|---|
+| P1 | Plan kesintisizliği | `football_plan_state` = paid olan gün oranı | `app_config`, `docs/ucretli-gecis.md` bölüm D sorgusu | %100 (0 gün `degraded`) |
+| P2 | Futbol tazeliği | Canlı maçlarda ardışık "Son güncelleme" aralığının medyanı / %90'lık dilimi | `matches.updated_at` + loglar | Medyan ≤ 2 dk, %90 ≤ 5 dk (ölçülür; ilan için §7 aşama kuralları) |
+| P3 | Örneklem | Ölçüme giren canlı futbol maçı | Supabase | ≥ 100 maç |
+| P4 | Kota kullanımı | Günlük API isteği / 7.500 | `sync_state`, `/status` | Ortalama ≤ %60, hiçbir gün ≥ %90 değil |
+| P5 | Devre arası raporu zamanlaması | Takip edilen maçta HT'den sonra rapor kuyruğa girme süresi | Job tabloları | %90 ≤ 6 dk |
+| P6 | Akıllı Alarm gürültüsü | Takip edilen maç başına alarm sayısı ve alarm türü kapatma oranı | `match_alerts`, `notification_prefs` | Maç başına ortalama ≤ 2; kapatma oranı < %10 |
+| P7 | Puan durumu tazeliği ve kapsamı | Fikstürde maçı olan izlenen liglerde son 12 saatte güncellenmiş tablo oranı | `standings`, `standings_fetches` | ≥ %90 (0024 kurulduktan sonra) |
+| P8 | Futbol kullanıcısı D7 | G0'dan önceki 30 güne göre futbol takip eden kullanıcıların D7'si | F4 `user_activity_days` | Ölçülür; artış beklenir, hedef konmaz (dış etkenler) |
+| P9 | AI hata bildirimi oranı | F7 bildirimi / AI rapor görüntülemesi | `admin_ai_report_summary` | < %2 |
+| P10 | Maliyet | Aylık API planı + Gemini maliyeti / aktif kullanıcı | Fatura + token kolonları | Ölçülür; lansman fiyat kararına girdi |
+
+Raporlama: G0+7 (F2 tazelik kararı), G0+14 ve G0+30'da kısa not. P1 bir gün bile başarısızsa §7 geri çekme kuralı uygulanır ve ilgili haftanın P2 değeri ilana kullanılmaz.
+
 ---
 
 ## 11. Reklamcı ajan için özet brief
@@ -364,6 +457,9 @@ Hedefler tek geliştiricinin sıfır bütçeli lansmanı için **hedeftir, tahmi
 **Yasaklı iddialar ve ifadeler:**
 - "Anlık", "gerçek zamanlı", "en hızlı"; §7 aşamasında izin verilmeyen hiçbir dakika rakamı. Futbol ve NBA tazeliği tek cümlede birleştirilmez. "En geç X dk" garantisi yok.
 - "Canlı box score" (NBA box score yalnız biten maçta), "NBA seri alarmı" (kapalı).
+- Puan durumu için "canlı", "anlık", "tüm ligler", "NBA puan durumu", "Pro ile puan durumu" (§7.1).
+- Ücretli plan `degraded` iken herhangi bir futbol tazelik iddiası (§7 geri çekme kuralı).
+- §8.1 kapısı geçilmeden "Pro'ya geç", "abone ol", "7 gün ücretsiz dene".
 - "Gol bildirimi" (uygulamada ayrı bir gol bildirimi doğrulanmadı ⚠); "gol tahmin eder", "gol geliyor". Baskı alarmı için doğru dil: "baskıyı veriyle gösterir".
 - "Kesin", "garanti", "kazandırır", "kupon", "oran", "iddaa", "bahis", "tahmin", "kim kazanır".
 - "Resmî uygulama", "NBA/TFF/UEFA/kulüp onaylı" ve ortaklık imaları.
@@ -391,6 +487,7 @@ Hedefler tek geliştiricinin sıfır bütçeli lansmanı için **hedeftir, tahmi
 ---
 
 ## Ek: Doğrulanması gereken açık konular
+0. (3.1) 0020 (AI hata bildirimi) ve 0024 (puan durumu) SQL'lerinin üretimde uygulanıp uygulanmadığı; `api_paid`'in plan bitişinde elle false yapılacağının geliştirici ile teyidi; puan durumu verisinin uygulama dışında yeniden yayımlanma koşulları.
 1. Play App Signing'de mevcut EAS anahtarının kullanımı (APK → Play güncelleme yolu). **Kritik.**
 2. Ön kaydın yeni kişisel hesapta üretim erişiminden önce açılıp açılamadığı (üçüncü taraf kaynak "kapalı" diyor).
 3. Play AI içerik politikasının Skor+ türü analiz uygulamasına kapsamı (F7 lansman şartı olarak ele alınıyor).
