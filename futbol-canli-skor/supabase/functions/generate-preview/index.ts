@@ -11,7 +11,7 @@ import {
   hasQuotaForOptional,
   lastQuotaRemaining,
   mapPlayerMatchRows,
-  PAID,
+  paidActive,
   primeQuota,
   type PlayerMatchRow,
 } from '../_shared/apiFootball.ts';
@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
     }
 
     let usedApi = false;
-    if (PAID && (samples.home.size < 5 || samples.away.size < 5) && hasQuotaForOptional()) {
+    if (paidActive() && (samples.home.size < 5 || samples.away.size < 5) && hasQuotaForOptional()) {
       const ids = new Set<number>();
       for (const side of ['home', 'away'] as const) {
         if (samples[side].size >= 5) continue;

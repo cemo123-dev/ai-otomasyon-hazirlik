@@ -4,6 +4,19 @@ Sürüm: Döngü 9 (test ajanının doğruladığı sıra + 0019 + Döngü 9 dü
 
 Kapsam: yalnız **futbol** ücretli plana geçer (7.500 istek/gün). **NBA ücretsiz kalır** (100/gün).
 
+## 0. Satın almadan önce
+
+Ayrıntı ve kaynaklar: `docs/rakip-arastirmasi.md` bölüm 13. Saat saat akış: bölüm 13.7 ("Ödeme günü").
+
+- [ ] **Doğrudan panodan alın: dashboard.api-football.com.** RapidAPI'den **almayın**. RapidAPI başka host (`api-football-v1.p.rapidapi.com`) ve başlık (`x-rapidapi-key`) ister; kod değişmeden çalışmaz.
+- [ ] Mevcut hesapla giriş yapın; yeni hesap açmayın. Yükseltmeyi profil sayfasından yapın. Anahtarı **yeniden üretmeyin** (`sync-nba` de aynı `API_FOOTBALL_KEY`'i kullanır).
+- [ ] Pano aboneliği **otomatik yenilenmez**; dönem sonunda biter. Ödeme günü `/status` → `subscription.end` tarihini not edin ve 2 gün öncesine hatırlatma kurun. Yenilemeyecekseniz bitişten önce bölüm C'yi uygulayın. Otomatik emniyet ve kontrol sorgusu: bölüm D (0022).
+- [ ] Ödeme ekranındaki fiyatı ve fatura e-postasını saklayın (pano fiyatı ve iade koşulları doğrulanamadı).
+- [ ] A1–A5 bitmiş olmalı. A4 çıktısı not edilmiş olmalı.
+- [ ] Gün ve saat: hafta içi, büyük maç akşamı olmayan bir gün; **09:00–12:00 UTC (12:00–15:00 TSİ)** arasında satın alın. B5–B11 aynı pencerede (Kural 3) biter ve akşam maçlarından önce geri dönüş için zaman kalır.
+- [ ] Yalnız futbol (API-Football) Pro alınır. API-NBA ayrı üründür; NBA için bir şey satın almayın.
+- [ ] Oran (`/odds`) ve tahmin (`/predictions`) uç noktalarını Pro'da da kullanmayın.
+
 ## Kurallar (okumadan başlamayın)
 
 1. Hiçbir an **DB ücretli + secret kapalı** durumunda kalmayın. Bu durumda Döngü 8 kodu fikstürü yine çeker, ama canlı veri 30 dakikada bir gelir.
@@ -197,6 +210,19 @@ Sıra önemlidir: önce DB, sonra secret.
   ```
   Uygulama `api_paid()` yedeğine düşer (3 gün). Bu sıra PGlite testinde hatasız çalışır.
 - Uygulamalar planı ön plana dönüşte yeniden okur. +2…+7 günlerde eski fikstür kalabilir; bu günler ücretsiz planda şeritte görünmez.
+
+## D. Bakım (abonelik bitişi — GELISTIRMELER 3.39)
+
+Pano aboneliği otomatik yenilenmez. `API_FOOTBALL_PAID=1` iken `sync-matches` en çok 10 dakikada bir `/status` okur (günlük kotaya sayılmaz):
+
+- Plan `Free`, `active=false`, `end` geçmiş ya da `limit_day` ≤ 100 ise Edge **kendiliğinden ücretsiz moda düşer**: canlı iş yalnız :00/:30 (12–22 UTC) API'ye gider, fikstür −1…+1 gün, ücretsiz rezerv. Logda `[quota] ÜCRETLİ PLAN AKTİF DEĞİL — ücretsiz moda düşüldü` görünür. Plan yenilenince sonraki kontrolde ücretli moda döner.
+- `end`'e 3 gün ya da daha az kaldıysa logda günde bir `[quota] ÜCRETLİ PLAN … GÜN İÇİNDE BİTİYOR` uyarısı çıkar.
+- `api_paid` **otomatik değişmez**. Yenilemeyecekseniz bölüm C'yi (R1–R3) yine elle uygulayın; emniyet yalnız kotayı korur.
+- Durum `app_config`'e yazılır (0022 uygulanmışsa). Kontrol sorgusu (tek satır):
+  ```sql
+  select (select value from public.app_config where key = 'api_paid') as api_paid, (select value ->> 'state' from public.app_config where key = 'football_plan_state') as plan_durumu, (select value -> 'reasons' from public.app_config where key = 'football_plan_state') as sebepler, (select value #>> '{}' from public.app_config where key = 'football_plan_end') as plan_bitis, (select round((extract(epoch from ((value #>> '{}')::timestamptz - now())) / 86400)::numeric, 1) from public.app_config where key = 'football_plan_end') as kalan_gun, (select updated_at from public.app_config where key = 'football_plan_state') as son_kontrol;
+  ```
+  Beklenen (ücretli, geçerli): `plan_durumu = paid`, `sebepler = []`, `kalan_gun` > 3. `plan_durumu = degraded` ise abonelik bitmiştir: yenileyin ya da bölüm C'yi uygulayın. Satır yoksa (`null`) secret kapalıdır ya da 0022 uygulanmamıştır.
 
 ## Notlar
 

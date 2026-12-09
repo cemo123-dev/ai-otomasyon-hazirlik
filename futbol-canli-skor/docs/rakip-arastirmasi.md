@@ -383,6 +383,103 @@ Tahmini başlangıç maliyeti (doğrulanmış kalemler): şahıs şirketi kurulu
 
 ---
 
+## 13. API-Football Pro geçiş hazırlığı (2026-12-09)
+
+Bağlam: Pro (7.500 istek/gün) gelecek hafta alınacak. Kod `https://v3.football.api-sports.io` adresini `x-apisports-key` başlığıyla çağırıyor (`supabase/functions/_shared/apiFootball.ts`). Kalan kotayı `x-ratelimit-requests-remaining` başlığından ve `/status`'tan okuyor. `sync-nba` de **aynı** `API_FOOTBALL_KEY` secret'ını kullanıyor. Geçiş adımları `docs/ucretli-gecis.md`'de.
+
+Kaynak notu: api-football.com ve api-sports.io sayfaları (pricing, terms, faq, documentation, ratelimit yazısı) bu turda da otomatik okumaya **403** döndü. Aşağıdaki resmî alıntılar arama motoru özetlerinden alındı. "Doğrulanamadı" yazan maddeler satın almadan önce panoda (dashboard.api-football.com) elle kontrol edilmeli.
+
+### 13.1 Nereden alınmalı: doğrudan pano mu, RapidAPI mi?
+
+| | Doğrudan (dashboard.api-football.com) | RapidAPI |
+|---|---|---|
+| Host | `v3.football.api-sports.io` (bugünkü kod) | `api-football-v1.p.rapidapi.com` |
+| Başlık | `x-apisports-key` (bugünkü kod) | `x-rapidapi-key` + `x-rapidapi-host` |
+| Kod değişikliği | **Yok** | **Gerekir**: `BASE`, başlıklar, NBA host'u, kota başlığı okuma. Ayrıca yeni bir anahtar ve secret. |
+| Yenileme | **Otomatik yenilenmez.** Abonelik son gün biter. | Her ay abonelik gününde otomatik yenilenir. |
+| Anahtar | Mevcut hesap anahtarı. Tek hesap/anahtar panodaki tüm sporlarda geçerli. | RapidAPI anahtarı; panodaki anahtarla birbirinin yerine kullanılabildiğine dair kaynak yok. |
+
+Kaynaklar: terms "With us direclty on our dashboard (dashboard.api-football.com) / With RapidApi … the terms of payment, renewal and cancellation are not the same depending on the method of subscription" ([terms](https://www.api-football.com/terms)). Pricing: "in the case of a payment on our dashboard, your subscription ends on the last day, it is not automatically renewed" ([pricing](https://www.api-football.com/pricing)). RapidAPI host/başlık ayrımı: [Educative](https://educative.io/courses/getting-soccer-data-with-api-football-in-javascript/request-and-response-structure), [Alteryx forumu](https://community.alteryx.com/t5/Alteryx-Designer-Desktop-Discussions/Connect-to-the-API-SPORTS-not-working-for-a-missing-API-Key/m-p/804231), [Jentic](https://jentic.com/apis/api-sports.io/api-sports). Tek anahtar tüm sporlar: [API-NBA rehberi](https://www.api-football.com/news/post/how-to-get-started-with-api-nba-the-complete-beginners-guide).
+
+**Öneri: doğrudan panodan alın.** Kod, secret ve `ucretli-gecis.md` olduğu gibi çalışır. RapidAPI kod değişikliği ister; bu turda kapsam dışıdır.
+
+**Operasyonel risk (önemli):** Pano aboneliği **kendiliğinden yenilenmez**. `subscription.end` geçince anahtar büyük ihtimalle ücretsiz plana (100/gün) düşer (düşüş davranışı doğrulanamadı). O an `app_config.api_paid` hâlâ `true` ise canlı iş dakikada bir çalışır ve 100 isteği ~1 saatte bitirir. Ücretsiz planın gün aralığı dışındaki fikstür günleri de reddedilir. Kural: bitişten **en az 2 gün önce** yenileyin. Yenilenmeyecekse bitişten önce `ucretli-gecis.md` bölüm C'yi (R1, R2) uygulayın. Uzun vadede `/status` → `subscription.end` için bir hatırlatma ya da otomatik geri düşüş düşünülebilir (kod işi; bu turda yapılmadı).
+
+### 13.2 Anahtar, etkinleşme, faturalama, sayaç ve hız sınırı
+
+| Soru | Bulgu | Durum |
+|---|---|---|
+| Yükseltmede anahtar değişir mi? | Pano yükseltmesi profil sayfasından yapılıyor ("upgrade your plans directly from the dashboard"). Hesap başına tek anahtar modeli var. Anahtarın aynı kaldığı açıkça yazılmıyor. | **Doğrulanamadı.** B5 bunu doğrular. Anahtar değişirse `API_FOOTBALL_KEY` secret'ı güncellenir; bu NBA'i de etkiler (aynı secret). Panoda anahtarı **yeniden üretmeyin** ("regenerate"). ([Dashboard update](https://www.api-football.com/news/post/dashboard-update), [dashboard etiketi](https://api-football.com/news/tag/dashboard)) |
+| Ne zaman etkinleşir? | Kaynak yok. | **Doğrulanamadı.** Ödemeden sonra `/status` → `plan: "Pro"` görünene kadar B6'ya geçmeyin. |
+| Faturalama dönemi | Pano: dönem sonunda biter, otomatik yenileme yok. RapidAPI: aylık otomatik yenileme. İade ve kısmi ücret (proration) koşulları bulunamadı. | Yenileme **doğrulandı**; dönem uzunluğu (30 gün mü takvim ayı mı) ve iade **doğrulanamadı**. ([pricing](https://www.api-football.com/pricing), [terms](https://www.api-football.com/terms)) |
+| Fiyat | Pano fiyatı okunamadı. RapidAPI'de Pro $19/ay (bölüm 11.1). API-NBA sayfasında Pro "15.00". | **Doğrulanamadı** (pano). Ödeme ekranındaki fiyatı not edin. |
+| Günlük sayaç ne zaman sıfırlanır? | **Çelişkili.** Terms (RapidAPI FAQ ile aynı metin): dönem abonelik saatinde başlar, 24 saat sürer ("your daily quota will reset at 11:30:15 UTC each day"). API-Sports rehberleri: "Daily quotas reset at 00:00 UTC". Ücretsiz planda üretim gözlemi 00:00 UTC ile uyumlu (`quota.ts` buna göre yazıldı). | **Doğrulanamadı** (Pro/pano). Kod iki durumda da güvenli: UTC günü değişince kalan "bilinmiyor" sayılır ve `/status` ile ~10 dakikada bir tazelenir. 7.500'de günlük bütçe ~2.350–3.000 olduğundan pencere kayması risk yaratmaz. ([terms](https://www.api-football.com/terms), [RapidAPI FAQ](https://docs.rapidapi.com/docs/faqs), [API-NFL rehberi](https://www.api-football.com/news/post/how-to-get-started-with-api-nfl-the-complete-beginners-guide), [api-sports NBA](https://api-sports.io/sports/nba)) |
+| Dakika sınırı | Resmî ratelimit yazısının özeti: Pro **300 istek/dk** (5/sn); Free 10/dk. Dakika sayacı ayrı başlıkta: `X-RateLimit-Limit` / `X-RateLimit-Remaining`. `x-ratelimit-requests-remaining` **günlük** kalandır. Aşımda yanıt, aboneliğin dakika sınırını bildiren bir hata döndürür. RapidAPI Mega: 450/dk. | Pro 300/dk yalnız arama özetinden; **pano için doğrulanamadı**. Bizim tepe kullanımımız: cron dakikada 1 tetik × 2–3 istek + isteğe bağlı çekimler (maç detayı, maç önü, devre arası). Gerçekçi tepe 5–10/dk; 300/dk'nın çok altında. ([how-ratelimit-works](https://www.api-football.com/news/post/how-ratelimit-works)) |
+| `/status` kotaya sayılır mı? | Rehberler ve sağlayıcı sayfaları: sayılmaz. | Kısmen doğrulandı (resmî referans okunamadı). ([API-NFL rehberi](https://www.api-football.com/news/post/how-to-get-started-with-api-nfl-the-complete-beginners-guide), [quota rehberi](https://www.api-football.com/news/post/how-to-optimize-api-sports-calls-and-quota-usage)) |
+| `/status` Pro'da ne döner? | `response.account{…}`, `response.subscription{plan, end, active}`, `response.requests{current, limit_day}`. Beklenen: `plan: "Pro"`, `active: true`, `limit_day: 7500`. | Alan adları doğrulandı (rehberler); Pro'daki `plan` metninin tam yazımı ("Pro") **doğrulanamadı**. |
+
+### 13.3 Kapsam farkı: Free ve Pro
+
+| Veri | Free | Pro | Skor+ için |
+|---|---|---|---|
+| Endpoint ve ligler | Resmî metin: "Our Free plan gives you access to the entire API"; "all our plans include all competitions and endpoints". | Aynı | Fark kota ve tarih/sezon aralığında. |
+| Fikstür tarih aralığı | **Üretim gözlemi:** ücretsiz planda yalnız dün…yarın kabul ediliyor; dışı reddediliyor (`ucretli-gecis.md` B10, "ücretsiz plan takvimi dışında"). Resmî belgede bulunamadı. | Kısıt yok (beklenen) | Pro ile `fixture_days_ahead` = 7 gün (0019). B10 bunu doğrular. |
+| Sezon aralığı | Resmî: "recent seasons". Üçüncü taraf: Free yalnız 2022–2024. | Tüm sezonlar | Ücretsiz planda güncel sezon zaten çalıştığı için üçüncü taraf iddiası bizde geçersiz görünüyor. **Doğrulanamadı.** |
+| Canlı kadro, olay, istatistik | Var | Var | Fark yalnız tazelik: Pro ile dakikalık çekim. API kendi tazeleme sıklığını "bilgi amaçlı, lige göre değişebilir" diye veriyor; saniye cinsinden değer **doğrulanamadı**. |
+| Puan durumu, sakatlıklar | Var | Var | Kullanılabilir; kota yeterli. |
+| Tahminler (`/predictions`) | Var | Var | Kullanmıyoruz. |
+| Oranlar (`/odds`, canlı oranlar) | "pre-match odds and live odds available in all our plans" | Aynı | **Kullanmayın.** Türkiye'de yasa dışı bahis riski (bölüm 8) ve Play Store kumar politikası. Kodda `/odds` çağrısı olmamalı. |
+
+Kaynaklar: [api-football.com](https://api-football.com), [pricing](https://www.api-football.com/pricing), [başlangıç rehberi](https://www.api-football.com/news/post/how-to-get-started-with-api-football-the-complete-beginners-guide), [Activepieces 2026 (üçüncü taraf)](https://www.activepieces.com/blog/free-sports-api-4-options-and-their-limits-2026.md), [dokümantasyon kopyası (gist)](https://gist.github.com/sandalsoft/f210944efd03750e3c40a43d3d3888fa).
+
+### 13.4 Kullanım şartları ve Play Store uygulaması
+
+| Konu | Bulgu | Skor+ etkisi |
+|---|---|---|
+| Ticari kullanım | Yasaklayan ifade bulunamadı. Şartlar, verinin ürünlerde kullanılması için gereken izin ve lisansları **kullanıcının sorumluluğu** sayıyor ve yarışmalar üzerinde ticari hak vermiyor (bölüm 11.1). | Ücretli Pro aboneliği olan bir uygulamada veri göstermek mümkün görünüyor. Lig ve kulüp hakları API-Sports tarafından lisanslanmıyor. |
+| Yeniden satış / yeniden dağıtım | "it is prohibited to resell this data to third parties"; "The resale of our data without permission is not permitted." | Uygulama içinde son kullanıcıya göstermek yeniden satış değil (çıkarım). Ham veriyi API, dışa aktarma ya da toplu indirme olarak sunmayın. AI analizi türetilmiş içerik; ham tabloları kopyalamıyor. |
+| Önbellekleme / saklama | Şart metninde önbellek kuralı bulunamadı. API-Sports'un kendi yazıları önbelleğe almayı **öneriyor** (kota tasarrufu). | Supabase'de saklamamız resmî önerilerle uyumlu. Abonelik bitince saklanan verinin durumu **doğrulanamadı**. ([how-to-save-calls](https://www.api-football.com/news/post/how-to-save-calls-to-the-api)) |
+| Atıf (attribution) | Zorunlu atıf maddesi bulunamadı (football-data.org'un aksine). | **Doğrulanamadı.** Hakkında ekranında "Veri: API-Football" yazmak düşük maliyetli ve önerilir. |
+| Logo ve görseller | Görsel/logo lisansı bulunamadı. Sektörde veri lisansı logoları kapsamıyor (Sportradar, TheRundown). | Bölüm 9 #4 riski sürüyor. Play Store'da marka şikâyeti (logo) olası risk. **Doğrulanamadı.** |
+| Hesap | "it is forbidden to have multiple accounts to increase the limit of the free plan" | Tek hesap. Free'de kalan NBA ile futbol Pro aynı hesapta olmalı. |
+| İade / iptal | Pano için açık iade metni bulunamadı. | **Doğrulanamadı.** Satın alma onay e-postasını saklayın. |
+
+Kaynaklar: [terms](https://www.api-football.com/terms), [Sportradar görsel eki](https://developer.sportradar.com/Third_Party_Images_Addendum), [TheRundown lisans](https://docs.therundown.io/licensing-and-attribution), [football-data.org şartları](https://api.football-data.org/register).
+
+### 13.5 NBA
+
+- API-NBA ayrı bir üründür, kendi host'u (`v2.nba.api-sports.io`), kendi planları (Free 100/gün, Pro 7.500/gün "15.00") ve kendi `/status`'u vardır. ([api-sports NBA](https://api-sports.io/sports/nba), [API-NBA rehberi](https://www.api-football.com/news/post/how-to-get-started-with-api-nba-the-complete-beginners-guide))
+- Kotalar ürün başına ayrı: **doğrulandı** (2026-11-17 üretim logu, bölüm 11.1).
+- Futbol Pro'nun NBA'i Pro yapmadığı: ayrı ürün/ayrı plan yapısından çıkarım; açık metin **doğrulanamadı**. B11'deki NBA sorgusu ve `v2.nba.api-sports.io/status` → `limit_day: 100` ile doğrulanır.
+- Anahtar **ortak**: `sync-nba` de `API_FOOTBALL_KEY`'i okur. Anahtar değişirse NBA de aynı secret güncellemesiyle düzelir; ayrı işlem gerekmez.
+
+### 13.6 Koda etki eden engel var mı?
+
+- Doğrudan panodan alınırsa: **yok.** Host, başlık ve `/status` alanları aynı kalır.
+- RapidAPI'den alınırsa: **engel.** `apiFootball.ts`, `nbaApi.ts` ve kota başlığı okuma değişir. Bu yüzden RapidAPI önerilmez.
+- Kod dışı risk: pano aboneliği **otomatik yenilenmez** (13.1). Takvime hatırlatma koyun.
+
+### 13.7 Ödeme günü (tek sayfa)
+
+Gün seçimi: hafta içi, büyük maç akşamı olmayan bir gün. Tüm adımlar **09:00–19:30 UTC (12:00–22:30 TSİ)** penceresinde yapılır (`ucretli-gecis.md` Kural 3). En güvenli başlangıç **09:00–12:00 UTC**: hata çıkarsa akşam maçlarından (≈16:00–20:00 UTC) önce geri dönüş için zaman kalır. Komutları :00 ve :30'dan uzak bir dakikada çalıştırın.
+
+| Saat (UTC) | Adım | Geçme ölçütü |
+|---|---|---|
+| Önceki gün | `ucretli-gecis.md` A1–A5 tamam ve A4 çıktısı not edildi. Bölüm 0 kontrol listesi işaretlendi. | A4 beklenen tablo |
+| 09:00 | dashboard.api-football.com → giriş → profil → Pro'ya yükselt. **RapidAPI'den almayın.** Fiyatı, dönem bitişini ve fatura e-postasını not edin. Anahtarı yeniden üretmeyin. | Ödeme onayı |
+| 09:05 | **B5**: `/status`. | `"plan":"Pro"`, `"active":true`, `"limit_day":7500`. `Free`/`100` görünürse 10–15 dk bekleyip tekrarlayın; 1 saatte değişmezse destekle yazışın, **B6'ya geçmeyin**. `errors.token` görünürse anahtar değişmiş olabilir: panodaki yeni anahtarı `API_FOOTBALL_KEY` secret'ına yazın, B5'i tekrarlayın. |
+| 09:10 | `subscription.end` tarihinden **2 gün öncesine** takvim hatırlatması kurun (yenileme otomatik değil). | Hatırlatma var |
+| 09:12 | **B6**: yalnız `API_FOOTBALL_PAID=1`. | Secret listesinde görünür |
+| 09:13 | **B7**: `npm run deploy:functions`, hemen ardından **B8** (`api_paid` = `'true'::jsonb`). | 7 fonksiyon "Deployed"; SQL 1 satır günceller |
+| 09:15 | **B9**: takvim sorgusu. | 5 satır, `skor-sync-live` = `* 9-23 * * *` |
+| 09:17 | **B10**: `schedule ok` logu + gün farkı sorgusu. | `scheduled` > 0, `skipped` boş, `quota` ≈ 7.4xx, `gun_farki` 2…7 satırları |
+| 09:25 | **B11**: 10 dakikalık kontrol + NBA sorgusu. | ~10 `live ok`; NBA `*/30 23,0-6 * * *`, `0 20 * * *`, `false` |
+| 09:30 | Uygulamayı arka plana alıp öne getirin. | 9 günlük şerit, "sık güncellenir" notu |
+| Akşam maçlarında | `/status` ile `requests.current`'a bir kez bakın. | Gün sonu tahmini ≤ 3.000 |
+| Herhangi bir adımda DURUN | `ucretli-gecis.md` bölüm C: önce R1 (DB), sonra R2 (secret). | B9 sorgusu 0004 takvimini gösterir |
+
+---
+
 ## Kaynaklar
 - https://unstar.app/blog/fotmob-onefootball-espn-365scores-sofascore-football-score-apps-ranked-2026
 - https://www.fotmob.com/topnews/3627-live-xg-data-is-now-fotmob
@@ -544,3 +641,19 @@ Tahmini başlangıç maliyeti (doğrulanmış kalemler): şahıs şirketi kurulu
 - https://www.lexpera.com.tr/mevzuat/kanunlar/yardim-toplama-kanunu-2860/11
 - https://tusev.org.tr/wp-content/uploads/2024/02/YardimToplamaBilgiNotu_Ulusal.pdf
 - https://www.hukukihaber.net/toplumsal-fayda-veya-sorun-olarak-internet-sosyal-medyada-yardim-toplama-sorulu-ve-cevapli
+
+### Bölüm 13'te (2026-12-09) eklenen kaynaklar
+- https://www.api-football.com/news/post/how-ratelimit-works
+- https://www.api-football.com/news/post/dashboard-update
+- https://api-football.com/news/tag/dashboard
+- https://www.api-football.com/news/post/how-to-get-started-with-api-nfl-the-complete-beginners-guide
+- https://www.api-football.com/news/post/how-to-save-calls-to-the-api
+- https://docs.rapidapi.com/docs/faqs
+- https://educative.io/courses/getting-soccer-data-with-api-football-in-javascript/request-and-response-structure
+- https://community.alteryx.com/t5/Alteryx-Designer-Desktop-Discussions/Connect-to-the-API-SPORTS-not-working-for-a-missing-API-Key/m-p/804231
+- https://jentic.com/apis/api-sports.io/api-sports
+- https://www.activepieces.com/blog/free-sports-api-4-options-and-their-limits-2026.md
+- https://gist.github.com/sandalsoft/f210944efd03750e3c40a43d3d3888fa
+- https://developer.sportradar.com/Third_Party_Images_Addendum
+- https://docs.therundown.io/licensing-and-attribution
+- https://api.football-data.org/register

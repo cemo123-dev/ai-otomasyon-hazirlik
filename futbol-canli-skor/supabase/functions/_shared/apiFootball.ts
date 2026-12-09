@@ -1,5 +1,16 @@
 import { FOOTBALL_PAID } from './paidFlags.ts';
-import { createQuotaGuard, DEFAULT_RESERVES, envNumber, footballOptionalReserve, remainingFromHeader } from './quota.ts';
+import {
+  createQuotaGuard,
+  DEFAULT_RESERVES,
+  envNumber,
+  type FootballPlanStatus,
+  footballOptionalReserve,
+  paidPlanVerdict,
+  parsePlanStatus,
+  type PlanVerdict,
+  QUOTA_TTL_MS,
+  remainingFromHeader,
+} from './quota.ts';
 import { remainingFromStatus } from './syncUtils.ts';
 import type { MatchEvent, MatchRow, MatchStats, TeamStats, TopPlayer } from './types.ts';
 
@@ -46,8 +57,16 @@ type Json = any;
 
 // Ücretsiz plan: dakikada en fazla 10 istek → istekler arası ~6,5 sn bekle (ücretli planda bekleme yok)
 // Bayrak YALNIZ futbolun (API_FOOTBALL_PAID); NBA kendi bayrağını okur (bkz. paidFlags.ts)
+// PAID = secret (API_FOOTBALL_PAID). Gerçek mod paidActive(): secret açık VE /status planı ücretli (3.39).
 export const PAID = FOOTBALL_PAID;
-const MIN_GAP_MS = PAID ? 0 : 6500;
+/**
+ * 3.39 Ücretli plan sona erme emniyeti: secret açıkken /status "ücretli değil" derse (Free, active=false, end geçti,
+ * limit_day ≤ 100) bu instance ücretsiz moda düşer: 6,5 sn aralık, ücretsiz rezerv, ids= yok, ücretsiz takvim.
+ * Plan yeniden ücretli görünürse kendiliğinden geri döner. Yalnız futbol; NBA (nbaApi.ts) bunu okumaz.
+ */
+let planDegraded = false;
+export const paidActive = () => PAID && !planDegraded;
+const minGapMs = () => (paidActive() ? 0 : 6500);
 let lastCallAt = 0;
 
 /**
@@ -56,14 +75,13 @@ let lastCallAt = 0;
  * Döngü 9: plana göre seçilir — ücretsiz FOOTBALL_QUOTA_RESERVE (varsayılan 6, en fazla 50),
  * ücretli FOOTBALL_QUOTA_RESERVE_PAID (varsayılan 500). Geçişte/geri dönüşte rezerv secret'ı değiştirilmez.
  */
-const QUOTA_RESERVE = footballOptionalReserve(
-  PAID,
-  Deno.env.get('FOOTBALL_QUOTA_RESERVE'),
-  Deno.env.get('FOOTBALL_QUOTA_RESERVE_PAID'),
-);
+const reserveFor = (paid: boolean) =>
+  footballOptionalReserve(paid, Deno.env.get('FOOTBALL_QUOTA_RESERVE'), Deno.env.get('FOOTBALL_QUOTA_RESERVE_PAID'));
+// 3.39: ücretsiz moda düşülünce ücretsiz rezerv (en fazla 50) kullanılır
+const quotaReserve = () => reserveFor(paidActive());
 const quota = createQuotaGuard({ paid: PAID });
 /** `needed`: bu çağrıdan sonra atılacak istek sayısı (ör. aynı döngüde kuyruğa alınan devre arası işleri + 1) */
-export const hasQuotaForOptional = (needed = 1) => quota.allows(QUOTA_RESERVE, needed);
+export const hasQuotaForOptional = (needed = 1) => quota.allows(quotaReserve(), needed);
 export const lastQuotaRemaining = () => quota.remaining();
 /**
  * Biten maçların DURUMUNU (canlı → MS) düzeltmek isteğe bağlı detaydan önemlidir: tarih başına
@@ -78,7 +96,12 @@ export const hasQuotaForStatus = () => quota.allows(STATUS_QUOTA_FLOOR);
  * UTC gününe aitse (gece yarısı sıfırlama) ya da ~10 dk'dan eskiyse yeniden sorulur. Hata akışı durdurmaz.
  */
 export async function primeQuota(key: string): Promise<void> {
-  if (PAID || !quota.stale()) return;
+  // Ücretli secret: /status zaten plan kontrolünde okunur (kalan kotayı da tazeler)
+  if (PAID) {
+    await checkPaidPlan(key);
+    return;
+  }
+  if (!quota.stale()) return;
   try {
     const sentAt = Date.now();
     const res = await fetch(`${BASE}/status`, { headers: { 'x-apisports-key': key } });
@@ -89,8 +112,46 @@ export async function primeQuota(key: string): Promise<void> {
   }
 }
 
+export type PlanCheck = { status: FootballPlanStatus | null; verdict: PlanVerdict; at: number };
+let planCheckedAt = 0;
+
+/**
+ * 3.39: secret açıkken /status ile planı doğrular (en çok QUOTA_TTL_MS'de bir; /status günlük kotaya sayılmaz).
+ * Yeni bilgi yoksa (secret kapalı ya da TTL dolmadı) null döner. Ağ/biçim hatasında mod DEĞİŞMEZ (unknown).
+ * Kararlar saf fonksiyonlardadır (quota.ts: parsePlanStatus, paidPlanVerdict; Deno testli).
+ */
+export async function checkPaidPlan(key: string, now = Date.now()): Promise<PlanCheck | null> {
+  if (!PAID) return null;
+  if (planCheckedAt && now - planCheckedAt < QUOTA_TTL_MS) return null;
+  planCheckedAt = now;
+  let status: FootballPlanStatus | null = null;
+  try {
+    const res = await fetch(`${BASE}/status`, { headers: { 'x-apisports-key': key }, signal: AbortSignal.timeout(8000) });
+    const body = await res.json();
+    const rem = remainingFromStatus(body);
+    if (rem !== null) quota.set(rem, now);
+    status = parsePlanStatus(body);
+  } catch (e) {
+    console.warn('[quota] /status okunamadı; plan modu korunuyor:', e instanceof Error ? e.message : e);
+  }
+  const verdict = paidPlanVerdict(status, now);
+  if (verdict.state === 'degraded') {
+    // Yüksek sesli: her kontrolde (≤ 10 dk'da bir) tekrarlanır ki loglarda kaçmasın
+    console.error(`[quota] ÜCRETLİ PLAN AKTİF DEĞİL — ücretsiz moda düşüldü (${verdict.reasons.join(', ')})`);
+    planDegraded = true;
+    idsParamBlocked = true; // ücretsiz plan ids= kabul etmez; boşa istek harcanmasın
+  } else if (verdict.state === 'paid') {
+    if (planDegraded) console.warn('[quota] ücretli plan yeniden aktif — ücretli moda dönüldü');
+    planDegraded = false;
+    idsParamBlocked = idsRejected;
+  } else {
+    console.warn(`[quota] plan bilgisi okunamadı; mod korunuyor (${planDegraded ? 'ücretsiz' : 'ücretli'})`);
+  }
+  return { status, verdict, at: now };
+}
+
 export async function apiGet(path: string, key: string): Promise<Json[]> {
-  const wait = lastCallAt + MIN_GAP_MS - Date.now();
+  const wait = lastCallAt + minGapMs() - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastCallAt = Date.now();
   // Gönderim anı: gece yarısını geçen yanıttaki dünkü kalan bugüne yazılmasın (bkz. remainingFromHeader)
@@ -109,6 +170,8 @@ export async function apiGet(path: string, key: string): Promise<Json[]> {
 export const MAX_SINGLE_FETCH = Number(Deno.env.get('API_FOOTBALL_MAX_SINGLE_FETCH') ?? 3);
 // Ücretli plana geçince Edge Function secret'ı API_FOOTBALL_PAID=1 yapın (toplu ids= çekimi açılır)
 let idsParamBlocked = !PAID;
+/** API ids= parametresini gerçekten reddetti mi (plan ücretliye dönünce yeniden denenmesin) */
+let idsRejected = !PAID;
 
 /**
  * Olay, istatistik, kadro ve oyuncu verisiyle maç detayı.
@@ -126,11 +189,12 @@ export async function getFixturesByIds(ids: number[], key: string): Promise<Json
     } catch (e) {
       if (!(e instanceof Error && /ids parameter/i.test(e.message))) throw e;
       idsParamBlocked = true; // aynı instance'ta tekrar denenmez
+      idsRejected = true;
     }
   }
   for (const id of ids.slice(0, MAX_SINGLE_FETCH)) {
     if (!hasQuotaForOptional()) {
-      console.warn(`[api-football] kota rezervi (${QUOTA_RESERVE}) korunuyor; kalan detaylar sonraki çalıştırmaya kaldı`);
+      console.warn(`[api-football] kota rezervi (${quotaReserve()}) korunuyor; kalan detaylar sonraki çalıştırmaya kaldı`);
       break;
     }
     try {
@@ -372,6 +436,6 @@ export const getInjuries = (fixtureId: number, key: string) => apiGet(`/injuries
 
 /** Takımın son N bitmiş maçının id'leri — "last" parametresi yalnızca ÜCRETLİ planda */
 export async function getTeamLastFixtureIds(teamId: number, n: number, key: string): Promise<number[]> {
-  if (!PAID) return [];
+  if (!paidActive()) return [];
   return (await apiGet(`/fixtures?team=${teamId}&last=${n}&status=FT`, key)).map((f) => f.fixture.id as number);
 }

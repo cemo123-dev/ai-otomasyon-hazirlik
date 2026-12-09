@@ -34,6 +34,8 @@ const B = {
   r3b: blk('drop trigger if exists app_config_api_paid_schedule'),
   r3c: blk('drop function if exists public.invite_try_activate(uuid)'),
   note: blk("set value = '5'::jsonb"),
+  // 3.39: bölüm D bakım sorgusu (0022 olmadan da hatasız; satırlar yoksa null)
+  d1: blk('football_plan_state', 'kalan_gun'),
 };
 let fails = 0;
 function expect(label, got, test) {
@@ -64,7 +66,7 @@ insert into vault.secrets values ('project_url', 'https://x.supabase.co'), ('int
 // Üretim durumu: 0001–0018
 for (const f of files.filter((f) => f < '0019')) await db.exec(read(f));
 const f19 = files.find((f) => f.startsWith('0019_'));
-expect('doküman: 12 sql bloğu bulundu', blocks.length, (n) => n === 12);
+expect('doküman: 13 sql bloğu bulundu (3.39: + bölüm D)', blocks.length, (n) => n === 13);
 expect('doküman: her sql bloğu tek ifade (Editor yalnız son sonucu gösterir) — R3 hariç', Object.entries(B)
   .filter(([k]) => !k.startsWith('r3'))
   .map(([k, s]) => [k, s.split(';').filter((x) => x.trim()).length]), (g) => g.every(([, n]) => n === 1));
@@ -72,6 +74,11 @@ expect('doküman: B6 yalnız API_FOOTBALL_PAID ayarlar (FOOTBALL_QUOTA_RESERVE=5
 expect('doküman: R2 eski FOOTBALL_QUOTA_RESERVE secret\'ını sildirir', /R2\.[\s\S]*?FOOTBALL_QUOTA_RESERVE` secret'ı tanımlıysa[\s\S]*?silin/.test(doc), (v) => v);
 expect('doküman: B5 PowerShell için curl.exe, anahtar dosyada değil', doc.includes('curl.exe -s https://v3.football.api-sports.io/status') && !doc.includes('$API_FOOTBALL_KEY'), (v) => v);
 expect('doküman: Kural 3 penceresi 09:00–19:30 UTC', doc.includes('09:00–19:30 UTC') && !doc.includes('07:00–19:30'), (v) => v);
+
+// D (3.39): bakım sorgusu üretim durumunda (0022 yok) hatasız, tek satır, plan alanları null
+const d1 = await runBlock(B.d1);
+expect('D: bakım sorgusu tek satır, api_paid false, plan null', Array.isArray(d1) ? d1[0] : d1, (g) =>
+  Array.isArray(g) && g.length === 1 && g[0].api_paid === false && g[0].plan_durumu === null && g[0].kalan_gun === null);
 
 // A3: 0019 dosyasının tamamı (iki kez: idempotent)
 expect('A3: 0019 ilk çalıştırma hatasız', await runBlock(read(f19)), (g) => Array.isArray(g));

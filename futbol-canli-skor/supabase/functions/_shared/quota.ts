@@ -110,3 +110,94 @@ export function envNumber(raw: string | undefined, fallback: number): number {
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
+
+/**
+ * ÜCRETLİ PLAN EMNİYETİ (GELISTIRMELER 3.39). Pano (dashboard.api-football.com) aboneliği otomatik YENİLENMEZ
+ * (docs/rakip-arastirmasi.md §13). Abonelik biterken API_FOOTBALL_PAID=1 ve app_config.api_paid=true kalırsa
+ * dakikalık canlı cron ücretsiz 100/gün kotayı ~1 saatte bitirir. Bu yüzden ücretli bayrak açıkken /status
+ * (günlük kotaya sayılmaz) okunur; plan gerçekten ücretli değilse Edge ücretsiz moda düşer (bkz. apiFootball.checkPaidPlan).
+ */
+export const FREE_FOOTBALL_DAILY_LIMIT = 100;
+/** subscription.end bu kadar gün içindeyse günlük uyarı loglanır */
+export const PLAN_EXPIRY_WARN_DAYS = 3;
+
+/** /status yanıtının plan ve kota alanları (okunamayan alan null) */
+export type FootballPlanStatus = {
+  plan: string | null;
+  /** subscription.end (API'nin döndürdüğü metin, ör. "2027-01-09T09:15:00+00:00") */
+  end: string | null;
+  endMs: number | null;
+  active: boolean | null;
+  limitDay: number | null;
+  current: number | null;
+};
+
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * API-Football /status gövdesi → plan durumu (saf). `response` nesne ya da (hata durumunda) dizi gelebilir.
+ * Hiçbir alan okunamazsa null (ör. `{"errors":{"token":…},"response":[]}`).
+ */
+// deno-lint-ignore no-explicit-any
+export function parsePlanStatus(body: any): FootballPlanStatus | null {
+  const r = Array.isArray(body?.response) ? body.response[0] : body?.response;
+  if (!r || typeof r !== 'object') return null;
+  const s = r.subscription && typeof r.subscription === 'object' ? r.subscription : {};
+  const plan = typeof s.plan === 'string' && s.plan.trim() ? s.plan.trim() : null;
+  const endMs = typeof s.end === 'string' && s.end.trim() ? Date.parse(s.end) : NaN;
+  const end = Number.isFinite(endMs) ? (s.end as string) : null;
+  const active = typeof s.active === 'boolean' ? s.active : null;
+  const limitDay = numOrNull(r.requests?.limit_day);
+  const current = numOrNull(r.requests?.current);
+  if (plan === null && end === null && active === null && limitDay === null) return null;
+  return { plan, end, endMs: end === null ? null : endMs, active, limitDay, current };
+}
+
+/**
+ * - `paid`: plan ücretli ve geçerli → ücretli mod.
+ * - `degraded`: plan "Free", active=false, end geçmiş ya da limit_day ≤ 100 → ücretsiz moda düşülür.
+ * - `unknown`: /status okunamadı → mevcut mod KORUNUR (bir ağ hatası prod planını değiştirmesin).
+ */
+export type PlanVerdict = {
+  state: 'paid' | 'degraded' | 'unknown';
+  reasons: string[];
+  /** subscription.end'e kalan gün (kesirli; geçmişse negatif), bilinmiyorsa null */
+  daysLeft: number | null;
+  /** plan geçerli ama PLAN_EXPIRY_WARN_DAYS gün içinde bitiyor */
+  expiringSoon: boolean;
+};
+
+export function paidPlanVerdict(st: FootballPlanStatus | null, now: number): PlanVerdict {
+  if (!st) return { state: 'unknown', reasons: ['status_okunamadi'], daysLeft: null, expiringSoon: false };
+  const reasons: string[] = [];
+  if (st.plan !== null && /^free$/i.test(st.plan)) reasons.push(`plan=${st.plan}`);
+  if (st.active === false) reasons.push('active=false');
+  if (st.endMs !== null && st.endMs <= now) reasons.push(`end=${st.end} (geçti)`);
+  if (st.limitDay !== null && st.limitDay <= FREE_FOOTBALL_DAILY_LIMIT) reasons.push(`limit_day=${st.limitDay}`);
+  const daysLeft = st.endMs === null ? null : (st.endMs - now) / DAY_MS;
+  const state = reasons.length ? 'degraded' : 'paid';
+  return { state, reasons, daysLeft, expiringSoon: state === 'paid' && daysLeft !== null && daysLeft <= PLAN_EXPIRY_WARN_DAYS };
+}
+
+/** Bitiş uyarısı bu UTC gününde loglanmalı mı (instance başına günde bir kez) */
+export const shouldWarnExpiry = (v: PlanVerdict, lastWarnDay: number | null, now: number): boolean =>
+  v.expiringSoon && lastWarnDay !== utcDay(now);
+
+/** app_config.football_plan_state satırına yazılan özet (sırrı/anahtarı içermez) */
+export function planStateRecord(st: FootballPlanStatus | null, v: PlanVerdict, now: number) {
+  return {
+    state: v.state,
+    reasons: v.reasons,
+    plan: st?.plan ?? null,
+    end: st?.end ?? null,
+    active: st?.active ?? null,
+    limit_day: st?.limitDay ?? null,
+    current: st?.current ?? null,
+    days_left: v.daysLeft === null ? null : Math.round(v.daysLeft * 10) / 10,
+    checked_at: new Date(now).toISOString(),
+  };
+}

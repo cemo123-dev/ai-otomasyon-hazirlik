@@ -160,9 +160,31 @@ Deno.test('isMinutelyCadence: yalnız secret açık + cadence paid dakikalıktı
 // Döngü 8 bulgu 6–8: sync-matches kaynağı — pencere tempodan, canlı detay rezervli, gün sayısı app_config'ten
 Deno.test('sync-matches: kickoff penceresi, kota freni ve fikstür gün kaynağı (kaynak tarama)', async () => {
   const src = await Deno.readTextFile(new URL('../sync-matches/index.ts', import.meta.url));
-  assert(src.includes('syncLive(isMinutelyCadence(PAID, cadence))'));
+  // 3.39: secret (PAID) yerine etkin plan (paidActive: secret açık VE /status ücretli)
+  assert(src.includes('syncLive(isMinutelyCadence(paid, cadence))'));
   assert(src.includes('kickoffWindowMinutes(minutely)'));
   assert(!src.includes('kickoffWindowMinutes(PAID)'));
-  assert(/const liveDetail = PAID && liveIds\.size > 0 && hasQuotaForOptional\(/.test(src));
+  assert(/const liveDetail = paidActive\(\) && liveIds\.size > 0 && hasQuotaForOptional\(/.test(src));
   assert(src.includes("admin.rpc('fixture_days_ahead')"));
+});
+
+// 3.39: plan kontrolü shouldRunSync'ten ÖNCE yapılır ve karar etkin plana göre verilir; api_paid'e dokunulmaz
+Deno.test('sync-matches: ücretli plan emniyeti sıralaması (kaynak tarama)', async () => {
+  const src = await Deno.readTextFile(new URL('../sync-matches/index.ts', import.meta.url));
+  const check = src.indexOf('await checkPaidPlan(KEY)');
+  const gate = src.indexOf('if (!shouldRunSync(');
+  assert(check > 0 && gate > check);
+  assert(src.includes("shouldRunSync({ mode: mode === 'schedule' ? 'schedule' : 'live', paid, cadence"));
+  assert(src.includes('fixtureDayOffsets(paid, paid ?'));
+  assert(src.includes("admin.rpc('record_football_plan'"));
+  // Gerçek kod satırlarında (yorumlar hariç) secret bayrağıyla karar kalmadı; api_paid yazılmaz
+  const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  // Yalnız import satırı ve log metnindeki `PAID ?` kalır
+  assertEquals(code.match(/\bPAID\b(?! \?)/g)?.length ?? 0, 1);
+  assert(!/['"]api_paid['"]/.test(code) && !code.includes("from('app_config')"));
+  const af = await Deno.readTextFile(new URL('../_shared/apiFootball.ts', import.meta.url));
+  assert(af.includes("console.error(`[quota] ÜCRETLİ PLAN AKTİF DEĞİL — ücretsiz moda düşüldü"));
+  // NBA bu emniyeti okumaz (ayrı ürün, ayrı bayrak)
+  const nba = await Deno.readTextFile(new URL('../_shared/nbaApi.ts', import.meta.url));
+  assert(!/checkPaidPlan|paidActive|apiFootball/.test(nba));
 });
