@@ -1737,6 +1737,49 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - T9-4: özet metninde rakam-rakam kısa çizgisi U+2011 (bölünmez) ile gösterilir (noBreakRanges; yalnız ekranda).
      - Tümü JS-only (OTA ile 1.1.1'e). Edge deploy gerektirir (YAPILMADI): send-nba-digest.
 
+3.53 Test turu 18 P2 bulguları + tasarım tur 10 özet şartı (Döngü 24)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 24) · Thu Dec 10 2026, başlangıç ~20:40 TSS, bitiş 20:57 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 18" (bulgu 2–5; bulgu 1 P0 hesap askısı operasyonel), tasarım tur 10.
+       Not: prod API-Sports hesabı askıda; elle API çağrısı YAPILMADI (betik sahte fetch ile denendi).
+     - Bulgu 2: Ayarlar "⏸ Devre Arası AI Raporu" satırı paidOnly + usePaidFeature('halftime_auto'); kapalıyken anahtar
+       devre dışı + "Yakında" notu (baskı/kırmızı kart gibi). e2e alerts_ui: ?paid=0, ?paid=1&featoff=halftime_auto, ?paid=1.
+     - Bulgu 3: nbaRecaps yeniden denemesi yalnız şablon satırı ≥ 10 dk eskiyse (RETRY_MIN_AGE_MS; okumada created_at,
+       koşullu güncellemede .lt('created_at', şimdi−10 dk)). İlk sahip Gemini beklerken ikinci çalıştırma çağırmaz.
+       Testler d24 1 (eşzamanlı yavaş sahip), d24 2 (9 dk atlanır / 10 dk denenir); d17/d23 sahte DB created_at + lt.
+     - Bulgu 4: 0028 (henüz prod'da DEĞİL; dosya değişti) football_paid_config.active = api_paid VE football_plan_state
+       'paid' VE kayıt api_paid'in updated_at'inden yeni (yeni alan plan_verified). İstemci Edge'in /status doğrulamasını
+       görmeden ücretli göstermez; eski 'paid' kaydı yetmez. Edge yalnız `paid` okur (değişmedi). Runbook: B8 ön şartı
+       verify:api çıkış 0; B8 sonrası plan durumu kaydı kontrol sorgusu (uygulama_ucretli/plan_durumu). PGlite chain 6p
+       (+3 kontrol), 0019_runbook 18 sql bloğu (B8 bloğu + kayıt kontrolü belgedeki metinle çalıştırılır).
+     - Bulgu 5 + askı tanıma: quota.ts suspendedReason / suspendedLine / createSuspendWarner (saf). apiFootball.apiGet ve
+       nbaApi.nbaGet gövdeyi HTTP kodundan önce okur; askıda tek satır `[api-sports] HESAP ASKIDA (API-Football|API-NBA) …`
+       (instance başına ≤ 10 dk'da bir) + kısa hata `…: HESAP ASKIDA (access suspended)`; /status'ta da tanınır.
+       verify-paid-api.mjs: askıda ayrı mesaj, çıkış kodu 3. Runbook yeni D3 bölümü. Testler suspended_d24.test.ts (5).
+     - Tasarım tur 10: maç ekranında Gemini özeti GÖSTERİLMİYOR (yalnız ana ekran kartı) → kartta numberOfLines 5.
+       Sunucu: prompt "En fazla 2 cümle … Üçüncü cümle yazma"; validateRecap 2 cümleden fazlasını reddeder (recapSentences;
+       "J. Smith" kısaltması sayılmaz) → şablon kalır. Test d24 3.
+     - Deploy gerektirir (YAPILMADI): sync-matches, sync-nba, generate-preview, generate-halftime, send-nba-digest
+       (paylaşılan quota/apiFootball/nbaApi/nbaDigest/nbaRecaps). İstemci kısmı JS-only (OTA).
+
+3.54 Test turu 19 bulguları: cümle sayacı, updated_at tetikleyicisi, NBA askı yedeği (Döngü 25)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 25) · Thu Dec 10 2026, başlangıç ~20:58 TSS, bitiş 21:06 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 19" (bulgu 1–3).
+     - Bulgu 1 (P2 yüksek): nbaDigest.recapSentences yeniden yazıldı. Cümle sonu sayılmayanlar: baş harf ve zincirleri
+       ("J.", "A.J."), Dr./Jr./Sr./Mr./St./vs./No. kısaltmaları, rakam + nokta + küçük harf (Türkçe sıra sayısı "4. çeyrekte",
+       "2. uzatmada"). Rakam + nokta + BÜYÜK harf yine cümle sonu ("Final skoru 112-105. Smith …" = 2). d19 2 etkin;
+       d25 1 eklendi (6 vaka).
+     - Bulgu 2 (P2): 0028'e (prod'da DEĞİL; dosya değişti) app_config BEFORE UPDATE tetikleyicisi
+       app_config_touch_updated_at: value değişince updated_at = now(); value aynıysa dokunmaz (verilen updated_at korunur).
+       0018/0019 AFTER tetikleyicisi etkilenmez. GERİ DÖNÜŞ bloğu tetikleyici + fonksiyonu da siler. Runbook R3'teki
+       0018 geri dönüş satırına `updated_at = now()` ve `[K-API]` bölümüne not eklendi. PGlite chain 6p +5 kontrol
+       (updated_at'siz açılışta eski paid kaydı geçersiz, aynı value dokunmaz, diğer anahtar çalışır, yalnız updated_at
+       güncellemesi korunur, yeni Edge kaydı sonrası active); geri dönüşte tetikleyici yok. 0019_runbook R1 blok seçimi
+       (artık iki blok aynı satırı içeriyor) başlangıca göre.
+     - Bulgu 3 (P3): nbaApi.isNbaSuspended; sync-nba askı hatasında live=all → tarih sorgusu yedeğine geçmez. Takvim
+       (3 tarih), istatistik ve box score geri doldurma döngüleri de askıda ilk hatada durur (her istek aynı yanıtı alır).
+       Test d25 askı (kaynak). Not: sync-matches fikstür döngüsü askıda tarih başına denemeye devam eder (kapsam dışı).
+     - Deploy gerektirir (YAPILMADI): send-nba-digest (recapSentences), sync-nba. İstemci değişikliği yok.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

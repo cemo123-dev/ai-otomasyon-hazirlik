@@ -4,13 +4,15 @@ Sürüm: Döngü 22 (tek anahtar `api_paid` + 0028 + doğrulama betiği; önceki
 
 Kapsam: yalnız **futbol** ücretli plana geçer (7.500 istek/gün). **NBA ücretsiz kalır** (100/gün).
 
-**Döngü 22 özeti: tek anahtar.** Ücretli mod yalnız `app_config.api_paid` ile açılır ve kapanır. Bu satır cron takvimini (0018/0019 tetikleyicisi), Edge modunu (`sync-matches` ve `generate-preview` ≤ 60 sn içinde okur) ve uygulamanın planını (0028 `football_paid_config`, ön plana dönüşte) birlikte değiştirir. `API_FOOTBALL_PAID` secret'ı artık **gerekmez**; tanımlıysa eski davranışla "yapılandırıldı" sayılır. Edge, `/status` planı Pro olarak doğrulamadan ücretli moda girmez: ödeme işlenmeden `api_paid=true` yapılırsa futbol ücretsiz yolda kalır (logda `ÜCRETLİ PLAN AKTİF DEĞİL`). Bu emniyet B5'teki kontrolün yerini tutmaz; B5'i yine yapın.
+**Döngü 22 özeti: tek anahtar.** Ücretli mod yalnız `app_config.api_paid` ile açılır ve kapanır. Bu satır cron takvimini (0018/0019 tetikleyicisi), Edge modunu (`sync-matches` ve `generate-preview` ≤ 60 sn içinde okur) ve uygulamanın planını (0028 `football_paid_config`, ön plana dönüşte) birlikte değiştirir. `API_FOOTBALL_PAID` secret'ı artık **gerekmez**; tanımlıysa eski davranışla "yapılandırıldı" sayılır. Edge, `/status` planı Pro olarak doğrulamadan ücretli moda girmez: ödeme işlenmeden `api_paid=true` yapılırsa futbol ücretsiz yolda kalır (logda `ÜCRETLİ PLAN AKTİF DEĞİL`). Uygulama da yalnız Edge'in bu doğrulamayı kaydetmesinden sonra ücretli görünür (Döngü 24, 0028 `active`). Bu emniyet B5'teki kontrolün yerini tutmaz: B8'den önce `verify:api` çıkış kodu 0 şarttır.
 
 `[K-API]` özellikleri (pazarlama §3.3) ücretli modda varsayılan **açık**tır: `standings` (puan durumu), `smart_alarm` (baskı alarmı), `red_card` (kırmızı kart alarmı + analiz), `halftime_auto` (devre arası raporu otomatik kuyruğu), `live_detail` (canlı maç detayı). Her biri `app_config.football_features` içinde tek tek kapatılır; deploy gerekmez, Edge ≤ 60 sn, uygulama ön plana dönüşte görür:
 ```sql
 update public.app_config set value = value || '{"standings": false}'::jsonb, updated_at = now() where key = 'football_features';
 ```
 Açmak için aynı komutta `true`. Ücretsiz modda bu bayrakların hepsi kapalı sayılır.
+
+`app_config` satırlarına yazarken `updated_at = now()` ekleyin. 0028'den sonra bir tetikleyici bunu `value` değişince kendisi de yazar (Döngü 25). Uygulamanın ücretli görünmesi, plan kaydının `api_paid` değişikliğinden yeni olmasına bağlıdır.
 
 ## 0. Satın almadan önce
 
@@ -130,11 +132,17 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
   `"plan":"Pro"`, `"active":true` ve `"limit_day":7500` görünmeli. `"plan":"Free"` / `"limit_day":100` görünüyorsa ödeme henüz işlenmemiştir. `"errors":{"token":...}` görünüyorsa anahtar yanlış yapıştırılmıştır. Her iki durumda **DURUN**. Anahtarı hiçbir dosyaya kaydetmeyin.
 - [ ] **B6. Secret yok (Döngü 22).** Hiçbir secret ayarlanmaz. `API_FOOTBALL_PAID` tanımsız kalır (A1). `FOOTBALL_QUOTA_RESERVE` ve `FOOTBALL_QUOTA_RESERVE_PAID` ayarlanmaz (Kural 7); ücretli planda rezerv kendiliğinden 500'dür. `API_NBA_PAID` ve `FIXTURE_DAYS_AHEAD` tanımlanmaz.
 - [ ] **B7. Dağıtım yok (Döngü 22).** Kod A2'de dağıtıldı; Edge `api_paid`'i her çağrıda (≤ 60 sn önbellek) okur. A2'yi atladıysanız şimdi `npm run deploy:functions` çalıştırın ve bitmesini bekleyin.
-- [ ] **B8. Planı açın (tek anahtar).**
+- [ ] **B8. Planı açın (tek anahtar).** **Ön şart (Döngü 24):** B5'teki `npm run verify:api` bu pencerede (son 30 dk) çıkış kodu **0** ile bitmiş olmalı. Kod 3 (`HESAP ASKIDA`), 1 ya da 2 ise B8'i **yapmayın**.
   ```sql
   update public.app_config set value = 'true'::jsonb, updated_at = now() where key = 'api_paid';
   ```
   Tetikleyici futbol cron'unu dakikalık takvime geçirir. 0019 ile fikstür senkronunu da **bir kez** kuyruğa alır. Edge ilk çağrıda `api_paid`'i okur, `/status` ile Pro planı doğrular (logda `[quota] ücretli plan doğrulandı — ücretli mod açık`) ve ücretli moda geçer. Doğrulama olmazsa 1 dk sonra yeniden dener; bu arada ücretsiz yolda kalır.
+
+  **Plan durumu kaydı (Döngü 24, şart).** Edge doğrulamayı `football_plan_state` satırına yazar. Uygulama ücretli arayüzü **yalnız** bu kayıt `paid` ise ve B8'den **sonra** yazılmışsa gösterir (0028 `active`). Böylece Edge ücretsiz yoldayken uygulama Pro özelliği vaat etmez. B8'den 2–3 dakika sonra (Kural 3 penceresinde) kontrol edin:
+  ```sql
+  select public.football_paid_config() ->> 'active' as uygulama_ucretli, public.football_paid_config() ->> 'plan_state' as plan_durumu;
+  ```
+  Beklenen: `uygulama_ucretli` = `true`, `plan_durumu` = `paid`. 5 dakika içinde `true` olmazsa `sync-matches` logunda `ÜCRETLİ PLAN AKTİF DEĞİL` ya da `HESAP ASKIDA` satırını arayın ve R1'i uygulayın.
 - [ ] **B9. Takvimi doğrulayın.**
   ```sql
   select jobname, schedule, command from cron.job
@@ -219,7 +227,7 @@ Sıra önemlidir: önce DB, sonra secret.
   Ardından 0018'in sonundaki GERİ DÖNÜŞ bloğunu sırasıyla çalıştırın:
   ```sql
   drop trigger if exists app_config_api_paid_schedule on public.app_config;
-  update public.app_config set value = 'false'::jsonb where key = 'api_paid';
+  update public.app_config set value = 'false'::jsonb, updated_at = now() where key = 'api_paid';
   select public.apply_football_sync_schedule();
   drop function if exists public.on_api_paid_change();
   drop function if exists public.apply_football_sync_schedule();
@@ -248,6 +256,14 @@ Pano aboneliği otomatik yenilenmez. Ücretli mod açıkken (`api_paid=true`; D�
   select (select value from public.app_config where key = 'api_paid') as api_paid, (select value ->> 'state' from public.app_config where key = 'football_plan_state') as plan_durumu, (select value -> 'reasons' from public.app_config where key = 'football_plan_state') as sebepler, (select value #>> '{}' from public.app_config where key = 'football_plan_end') as plan_bitis, (select round((extract(epoch from ((value #>> '{}')::timestamptz - now())) / 86400)::numeric, 1) from public.app_config where key = 'football_plan_end') as kalan_gun, (select updated_at from public.app_config where key = 'football_plan_state') as son_kontrol;
   ```
   Beklenen (ücretli, geçerli): `plan_durumu = paid`, `sebepler = []`, `kalan_gun` > 3. `plan_durumu = degraded` ise abonelik bitmiştir: yenileyin ya da bölüm C'yi uygulayın. Satır yoksa (`null`) secret kapalıdır ya da 0022 uygulanmamıştır.
+
+### D3. Hesap askısı (Döngü 24)
+
+API-Sports hesabı askıya alınırsa (ör. ödeme/kullanım sorunu) **her** istek `{"errors":{"access":"Your account is suspended, check on https://dashboard.api-football.com."}}` alır; futbol ve NBA verisi güncellenmez.
+
+- Loglarda (`sync-matches`, `sync-nba`, `generate-preview`, `generate-halftime`) instance başına 10 dakikada bir tek satır görünür: `[api-sports] HESAP ASKIDA (API-Football) — tüm istekler reddediliyor, veri güncellenmez. …` (NBA için `(API-NBA)`). Ardından gelen `HATA` satırları `API-Football: HESAP ASKIDA (access suspended)` der.
+- `npm run verify:api -- --no-sample` çıkış kodu **3** ve `SONUÇ: HESAP ASKIDA` yazar (0 istek; yine de askı sürerken gereksiz yere çalıştırmayın).
+- Askı sürerken: elle API çağrısı yapmayın, B adımlarına geçmeyin, `api_paid`'i açmayın. Ücretli mod açıksa R1'i uygulayın. Panodan (dashboard.api-football.com) hesabı çözün; askı kalkınca `verify:api` 0 dönmeli.
 
 ### D2. NBA akıllı zamanlayıcı (0026 — GELISTIRMELER 3.45)
 

@@ -12,6 +12,8 @@
 // `model` null → RECAP_RETRY_MARK koşullu güncellemesiyle (compare-and-set) sahiplenir; yalnız güncelleyen çalıştırma
 // Gemini çağırır. İkinci deneme de olmazsa işaret kalır → bir daha denenmez (sınırsız döngü yok). Migration gerekmez
 // (0027 `model text` boş olabilir; şablon satırında başka anlamı yok).
+// Döngü 24 (test-raporu Döngü 18 bulgu 3): yeniden deneme yalnız satır RETRY_MIN_AGE_MS (10 dk) eskiyse. İlk sahip
+// Gemini'yi beklerken (satır template, model null) eşzamanlı ikinci çalıştırma onu "başarısız" sanıp çağrıyı tekrarlamaz.
 import type { GeminiUsage } from './gemini.ts';
 import {
   allowedNumbers,
@@ -28,6 +30,8 @@ import { chunk } from './syncUtils.ts';
 export const RECAP_CAP_DEFAULT = 20;
 /** Şablon satırında "ikinci deneme sahiplenildi" işareti (nba_game_recaps.model). Gemini satırında model adı durur */
 export const RECAP_RETRY_MARK = 'retry';
+/** Şablon satırı bu kadar eski değilse yeniden denenmez (ilk sahip hâlâ çalışıyor olabilir) */
+export const RETRY_MIN_AGE_MS = 10 * 60_000;
 const IN_CHUNK = 100;
 
 // deno-lint-ignore no-explicit-any
@@ -72,19 +76,24 @@ export async function ensureRecaps(db: RecapDb, games: DigestGame[], o: RecapOpt
   const stat: RecapStat = { gemini: 0, template: 0, skipped: 0, failed: 0, retried: 0, input: 0, output: 0 };
   const cands = games.filter(recapReady);
   if (!cands.length) return stat;
+  const nowMs = o.nowMs ?? Date.now();
   const have = new Set<number>();
   /** şablon + henüz yeniden denenmemiş (model null): bir kez daha denenir */
   const retry = new Set<number>();
   for (const part of chunk(cands.map((g) => g.fixture_id), IN_CHUNK)) {
-    const { data, error } = await db.from('nba_game_recaps').select('fixture_id, source, model').in('fixture_id', part);
+    const { data, error } = await db.from('nba_game_recaps').select('fixture_id, source, model, created_at').in('fixture_id', part);
     if (error) {
       console.error(`[${tag}] nba_game_recaps okunamadı:`, error.message);
       return stat;
     }
     for (const r of data ?? []) {
       const id = Number(r.fixture_id);
-      if (r.source === 'template' && r.model === null) retry.add(id);
-      else have.add(id);
+      if (r.source === 'template' && r.model === null) {
+        // Genç satır: ilk sahip hâlâ Gemini bekliyor olabilir → bu geçişte dokunulmaz (sonraki geçiş dener)
+        const age = nowMs - Date.parse(String(r.created_at ?? ''));
+        if (age >= RETRY_MIN_AGE_MS) retry.add(id);
+        else have.add(id);
+      } else have.add(id);
     }
   }
   const todo = cands.filter((g) => !have.has(g.fixture_id));
@@ -114,6 +123,7 @@ export async function ensureRecaps(db: RecapDb, games: DigestGame[], o: RecapOpt
           .eq('fixture_id', g.fixture_id)
           .eq('source', 'template')
           .is('model', null)
+          .lt('created_at', new Date(nowMs - RETRY_MIN_AGE_MS).toISOString())
           .select('fixture_id');
         if (reErr) throw new Error(reErr.message);
         if (!re?.length) {

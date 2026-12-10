@@ -201,3 +201,36 @@ export function planStateRecord(st: FootballPlanStatus | null, v: PlanVerdict, n
     checked_at: new Date(now).toISOString(),
   };
 }
+
+/**
+ * HESAP ASKISI (Döngü 24, test-raporu Döngü 18 bulgu 1/5). Askıdaki API-Sports hesabı her isteğe
+ * `{"errors":{"access":"Your account is suspended, check on https://dashboard.api-football.com."}}` (ya da kökte `access`)
+ * döndürür. Genel hata gibi görünmesin: tanınır, instance başına en çok SUSPEND_WARN_MS'de bir tek satır uyarı basılır.
+ * Ürün başına (futbol / NBA) aynı hesap: ikisi de bu yardımcıyı kullanır. Saf (env/ağ yok).
+ */
+export const SUSPEND_WARN_MS = 10 * 60_000;
+
+// deno-lint-ignore no-explicit-any
+export function suspendedReason(body: any): string | null {
+  const errs = body?.errors;
+  const cands: unknown[] = [body?.access, errs?.access, ...(Array.isArray(errs) ? errs : [])];
+  for (const c of cands) {
+    const s = typeof c === 'string' ? c : c && typeof c === 'object' ? JSON.stringify(c) : '';
+    if (/suspend/i.test(s)) return s.slice(0, 200);
+  }
+  return null;
+}
+
+/** Tek satırlık askı uyarısı (ürün adıyla) */
+export const suspendedLine = (product: string, reason: string) =>
+  `[api-sports] HESAP ASKIDA (${product}) — tüm istekler reddediliyor, veri güncellenmez. dashboard.api-football.com → hesap/abonelik durumunu kontrol edin. API yanıtı: ${reason}`;
+
+/** Instance başına kısıtlı uyarıcı: true dönerse çağıran uyarıyı basar */
+export function createSuspendWarner(intervalMs = SUSPEND_WARN_MS) {
+  let last = -Infinity;
+  return (now = Date.now()): boolean => {
+    if (now - last < intervalMs) return false;
+    last = now;
+    return true;
+  };
+}

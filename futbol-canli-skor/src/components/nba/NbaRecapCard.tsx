@@ -74,7 +74,7 @@ export function NbaRecapCard({ match: m, recap }: { match: Match; recap?: NbaRec
           </View>
         </View>
         {recap?.recap ? (
-          <Text style={styles.recap} {...maxFontScale(FS)} numberOfLines={4}>
+          <Text style={styles.recap} {...maxFontScale(FS)} numberOfLines={5}>
             {noBreakRanges(recap.recap)}
           </Text>
         ) : null}

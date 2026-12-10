@@ -25,7 +25,8 @@ import { colors, hit, radius, space } from '@/theme';
  */
 const ITEMS: { key: keyof NotificationPrefs; title: string; desc: string; paidOnly?: Sport }[] = [
   { key: 'kickoff', title: '⚽ Maç Başladı', desc: 'Takip ettiğin maç veya takımın maçı başlayınca.' },
-  { key: 'halftime', title: '⏸ Devre Arası AI Raporu', desc: 'İlk yarı bitince “İkinci yarıda ne olmalı?” özeti (yalnız futbol).' },
+  // Döngü 24: rapor yalnız [K-API] halftime_auto açıkken otomatik üretilir → ücretsizde "yakında"
+  { key: 'halftime', title: '⏸ Devre Arası AI Raporu', desc: 'İlk yarı bitince “İkinci yarıda ne olmalı?” özeti (yalnız futbol).', paidOnly: 'football' },
   { key: 'pressure', title: '🚨 Baskı Alarmı', desc: 'Bir takım son 10 dakikada net pozisyonlar bulup golü zorladığında.', paidOnly: 'football' },
   { key: 'red_card', title: '⚡ Kırmızı Kart Kırılması', desc: 'Kırmızı kart sonrası dengeler değişince, canlı taktik analizle.', paidOnly: 'football' },
   { key: 'nba_run', title: '🔥 NBA Seri Alarmı', desc: 'Rakip sayı bulamadan 12+ sayılık seri yakalandığında.', paidOnly: 'nba' },
@@ -51,6 +52,7 @@ export default function SettingsScreen() {
   const paidByKey: Partial<Record<keyof NotificationPrefs, boolean | null>> = {
     pressure: usePaidFeature('smart_alarm'),
     red_card: usePaidFeature('red_card'),
+    halftime: usePaidFeature('halftime_auto'),
   };
 
   const load = useCallback(async () => {

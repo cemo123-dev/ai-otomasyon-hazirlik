@@ -14,6 +14,7 @@ import {
   mapGame,
   mapPlayers,
   mapTeamBoxes,
+  isNbaSuspended,
   NBA_PAID,
   nbaGet,
   seedNbaQuota,
@@ -169,6 +170,7 @@ async function syncSchedule() {
       count += rows.length;
       await followTeamFixtures(rows.filter((r) => r.status_short === 'NS').map((r) => r.fixture_id));
     } catch (e) {
+      if (isNbaSuspended(e)) throw e; // Döngü 25: askıda kalan tarihler denenmez
       skipped.push(`${date}: ${e instanceof Error ? e.message : e}`);
     }
   }
@@ -181,6 +183,7 @@ async function syncLive() {
   try {
     games = await nbaGet('/games?live=all', KEY);
   } catch (e) {
+    if (isNbaSuspended(e)) throw e; // Döngü 25 (test-raporu Döngü 19 bulgu 3): askıda tarih sorgusu yedeği yok
     console.warn('[sync-nba] live=all kullanılamadı, tarih sorgusuna geçiliyor:', e instanceof Error ? e.message : e);
     games = (await nbaGet(`/games?date=${utcDate(new Date())}`, KEY)).filter((g) => g.status?.short === 2);
   }
@@ -263,6 +266,7 @@ async function enrichFinished() {
       await storeBoxScore(m.fixture_id, players, false);
       done++;
     } catch (e) {
+      if (isNbaSuspended(e)) throw e; // askıda diğer maçlar ve geri doldurma denenmez
       console.warn(`[sync-nba] ${m.fixture_id} istatistik atlandı:`, e instanceof Error ? e.message : e);
     }
   }
@@ -317,6 +321,7 @@ async function backfillBoxScores(limit: number, skip: Set<number>): Promise<numb
       if (r === 'no-column') break;
       if (r === 'stored') n++;
     } catch (e) {
+      if (isNbaSuspended(e)) throw e;
       console.warn(`[sync-nba] ${m.fixture_id} box score geri doldurma atlandı:`, e instanceof Error ? e.message : e);
     }
   }

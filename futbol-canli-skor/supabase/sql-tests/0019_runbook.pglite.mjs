@@ -30,7 +30,12 @@ const B = {
   b10data: blk('gun_farki', 'public.matches'),
   b10call: blk("call_edge_function('sync-matches'"),
   b11nba: blk('nba_live', 'nba_schedule', 'nba_api_paid'),
-  r1: blk("set value = 'false'::jsonb, updated_at = now() where key = 'api_paid'"),
+  // Döngü 25: R3'teki 0018 geri dönüş satırı da updated_at = now() aldı → R1 yalnız bu satırla BAŞLAYAN blok
+  r1: (() => {
+    const hit = blocks.filter((b) => b.trim().startsWith("update public.app_config set value = 'false'::jsonb, updated_at = now() where key = 'api_paid'"));
+    if (hit.length !== 1) throw new Error(`doküman R1 bloğu: ${hit.length} eşleşme`);
+    return hit[0];
+  })(),
   r3a: blk('drop function if exists public.fixture_days_ahead()'),
   r3b: blk('drop trigger if exists app_config_api_paid_schedule'),
   r3c: blk('drop function if exists public.invite_try_activate(uuid)'),
@@ -40,6 +45,8 @@ const B = {
   // Döngü 22: A3b 0028 kontrolü ve [K-API] bayrak kapatma
   a3b: blk('select public.football_paid_config();'),
   kapi: blk("key = 'football_features'"),
+  // Döngü 24: B8 sonrası plan durumu kaydı kontrolü
+  b8check: blk('uygulama_ucretli', 'plan_durumu'),
   // 3.45: bölüm D2 NBA zamanlayıcı kontrolü (0026 sonrası)
   d2: blk('sync_poll_log', 'en_dusuk_kalan'),
   // 3.46 (Döngü 13 bulgu 1): D2 kurulum sırası — 0026'dan önce elle tick doğrulaması
@@ -74,7 +81,7 @@ insert into vault.secrets values ('project_url', 'https://x.supabase.co'), ('int
 // Üretim durumu: 0001–0018
 for (const f of files.filter((f) => f < '0019')) await db.exec(read(f));
 const f19 = files.find((f) => f.startsWith('0019_'));
-expect('doküman: 17 sql bloğu bulundu (3.39: + bölüm D; 3.45: + D2; 3.46: + D2 tick doğrulaması; 3.51: + A3b, [K-API])', blocks.length, (n) => n === 17);
+expect('doküman: 18 sql bloğu bulundu (3.39: + bölüm D; 3.45: + D2; 3.46: + D2 tick doğrulaması; 3.51: + A3b, [K-API]; 3.53: + B8 kaydı)', blocks.length, (n) => n === 18);
 {
   // D2 tick doğrulaması 0026 olmadan çalışır (0002 call_edge_function) ve yalnız sync-nba'ya mode=tick gönderir
   const before = (await db.query('select count(*)::int n from net.calls')).rows[0].n;
@@ -234,6 +241,13 @@ expect('D2: doküman nba-sync-tick ve skor-poll-log-cleanup takvimleri 0026 ile 
   const v = (await z.query(`select value from public.app_config where key = 'football_features'`)).rows[0]?.value;
   expect('[K-API] kapatma bloğu hatasız, yalnız standings false', [typeof k === 'string' ? k : 'ok', v],
     ([e, x]) => e === 'ok' && x?.standings === false && x?.smart_alarm === true);
+  // Döngü 24: B8 (belgedeki blok) → kayıt yokken uygulama ücretsiz; Edge kaydı sonrası ücretli
+  await z.exec(B.b8);
+  const chk = async () => (await q(B.b8check))[0]?.[0];
+  expect('B8 kontrolü: kayıt yokken uygulama_ucretli false', await chk(), (r) => r?.uygulama_ucretli === 'false' && r?.plan_durumu === null);
+  await z.exec(`select public.record_football_plan('{"state":"paid","reasons":[]}'::jsonb, null)`);
+  expect('B8 kontrolü: Edge kaydı sonrası true / paid', await chk(), (r) => r?.uygulama_ucretli === 'true' && r?.plan_durumu === 'paid');
+  expect('doküman: B8 verify:api çıkış 0 ön şartı, D3 askı bölümü', /B8\.[^\n]*verify:api[^\n]*çıkış kodu \*\*0\*\*/.test(doc) && doc.includes('### D3. Hesap askısı'), (x) => x);
   expect('doküman: B5 tek komut npm run verify:api, anahtar env\'den', doc.includes('npm run verify:api') && doc.includes("$env:API_FOOTBALL_KEY = Read-Host"), (x) => x);
   expect('doküman: B6 secret ayarlatmaz (Döngü 22)', /B6\. Secret yok/.test(doc) && !/B6[^\n]*API_FOOTBALL_PAID=1/.test(doc), (x) => x);
 }

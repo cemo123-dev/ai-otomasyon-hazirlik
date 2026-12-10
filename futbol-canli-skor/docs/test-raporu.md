@@ -1724,3 +1724,68 @@ Yapan / zaman: test ajanı, `date`: Thu Dec 10 16:31 TSS 2026. Derleme: 1.1.1 AA
 | 12.1 | `npx eas-cli@latest update:list` (ya da EAS panosu) | Kanal `production`, runtime `1.1.1`. Derlemenin `expo-updates` kanalı production | |
 | 12.2 | (İsteğe bağlı, zararsız bir metin değişikliğiyle) `npm run update:prod` → uygulamayı iki kez soğuk aç | Yeni JS iner, ikinci açılışta görünür. 1.1.0 cihazlar bu OTA'yı ALMAZ | |
 | 12.3 | 1.1.0'dan Play üzerinden 1.1.1'e güncelle | Takipler, ayarlar ve oturum korunur (aynı anonim hesap) | |
+
+## Döngü 18
+
+Yapan / zaman: test ajanı (kalite döngüsü 18), `date`: Thu Dec 10 20:44 TSS 2026. Kapsam: commit `f130485` (GELISTIRMELER 3.51-3.52, Döngü 22-23): tek anahtarlı ücretli mod (`paidMode.ts`, `apiFootball.refreshPaidConfig`, 0028 `football_paid_config`), [K-API] bayrakları, `footballBudget.ts`, `scripts/verify-paid-api.mjs`, `nbaRecaps` yeniden deneme, T8-1 / T9-1..4. Prod: Edge deploy edildi, 0028 UYGULANMADI. Prod'da yalnız SELECT çalıştırıldı (`net._http_response`, `cron.job`, `app_config`, `matches`, `sync_state`) ve Edge log sorgusu yapıldı. Kota harcayan çağrı yok.
+
+**Kontroller:** `tsc` 0 · `eslint src` 0 · `test:functions` 366 geçti / 0 başarısız · `deno check */index.ts` temiz · PGlite 7/7, 0 FAIL (0028: anon yok, degraded → active false, bozuk features → açık, cron'a dokunmaz, idempotent) · `expo-doctor` 20/20 · e2e `night_recap_ui`, `standings_ui`, `ht_ui`, `alerts_ui`, `settings_error_ui`, `lineup_ui` geçti.
+
+**Doğrulananlar:**
+- **0028 yokken davranış değişmiyor:**
+  - Edge: `football_paid_config` hatasında `api_paid_for('football')` okunuyor, özellikler açık sayılıyor.
+  - İstemci: `isMissingRpc` PGRST202, PGRST205 ve 42883'ü tanıyor; `footballPaidConfig` → `isApiPaid` (prod `api_paid=false`).
+  - `usePaidFeature('standings')` false döndüğü için puan durumu gizli kalıyor.
+- **Anahtar güvenliği:** `verify-paid-api.mjs` anahtarı yalnız env'den okuyor; ekrana, dosyaya ya da hata metnine yazmıyor.
+- **Bütçe tahmini:** `footballBudget` hesabı tutarlı. 9-24 UTC dakikalık liste + canlı detay ⌈n/20⌉ + fikstür + puan durumu + HT + önizleme; ×1,5 + 500 ≤ 7.500.
+- **Prod durumu:** `skor-sync-live` yanıtları 202 `{"accepted":true,"mode":"live"}`. `budget` alanı bu yanıtta HİÇ gelmez: iş `waitUntil` ile yürüyor, `budget` yalnız `schedule` sonucunda ve yalnız ücretli modda log'a yazılıyor. Soruldukta 18:00 UTC cron'u henüz çalışmamıştı (DB saati 17:40Z).
+- **Tasarım:** T8-1 ve T9-1..4 tasarım tur 9'da ONAY; e2e geçiyor.
+
+| # | Önem | Bulgu | Yer / öneri |
+|---|---|---|---|
+| 1 | **P0 (operasyon)** | API-Sports hesabı **askıya alınmış**. Tüm `sync-matches` ve `sync-nba` çağrıları `{"access":"Your account is suspended, check on https://dashboard.api-football.com."}` alıyor. Log penceresinin tamamında (≥ 24 sa) hiç başarılı çağrı yok: 36+ hata, 09:00Z schedule `scheduled:0`. `matches` son güncelleme: futbol `2026-11-24 09:00Z`, NBA `2026-11-24 06:00Z`; bugün 0 maç. NBA tick'i bu yüzden hep `no_window`. Uygulama 16 gündür bayat veri gösteriyor. Sabah özeti, gece kartı ve 1.1.1 cihaz testi (canlı veri) bu durumda çalışamaz. | Kod dışı. Panoda askıya alma nedenini çöz (ödeme / ToS / çoklu hesap). Ücretli geçiş (B adımları) ve `nba_digest_enabled=true` bu çözülene kadar bekletilmeli. Uygulamada "veri güncellenemiyor" bandı var mı, kontrol edilmeli (Son güncelleme etiketi eski tarihi gösterir). |
+| 2 | P2 | Ücretsiz modda devre arası otomatik kuyruğu kapandı (`halftime_auto`). Ama Ayarlar'daki "⏸ Devre Arası AI Raporu" satırı `paidOnly` değil ve hâlâ "İlk yarı bitince … özeti" vaat ediyor (`settings.tsx:28`). Daha önce ücretsizde takipçilere giden HT push'u artık yalnız bir Pro kullanıcı istek atarsa gidiyor (Pro satışta değil → fiilen hiç). FollowBar metni doğru güncellenmiş. Pazarlama metni HT'yi zaten [K-API] sayıyor; çelişki yalnız Ayarlar'da. | Satırı `usePaidFeature('halftime_auto')`'a bağla, kapalıyken SOON metnini göster (pressure/red_card gibi). |
+| 3 | P2 | `nbaRecaps` yeniden deneme yarışı: ilk sahip Gemini'yi beklerken (satır `template`, `model=null`) eşzamanlı ikinci çalıştırma (elle çağrı ya da yavaş arka plan + geçiş 2) satırı "başarısız" sanıp `retry` ile sahipleniyor. Aynı maça ikinci Gemini çağrısı yapılıyor. Satır tek kalıyor (ilk yazan kazanır), yalnız çağrı israfı. | Yeniden denemeyi yaş koşuluna bağla: `created_at < now() - 10 min`. |
+| 4 | P2 | 0028 uygulanıp `api_paid=true` yapıldığında, `plan_state` yokken istemci `active=true` görüyor ve ücretli metinleri gösteriyor. Edge ise `/status` doğrulanana kadar ücretsiz yolda kalıyor (≤ 1 dk; `/status` erişilemezse süresiz). Askıya alınmış hesapta `/status` hata verir → istemci Pro özelliği vaat eder, Edge üretmez. | Runbook: `api_paid=true`'dan ÖNCE `verify:api` + `football_plan_state='paid'` kaydı. Ya da `active`'i `plan_state='paid'` şartına bağla. |
+| 5 | P2 | `verify-paid-api.mjs` hata ipucu yalnız "token"u anlatıyor. "access … suspended" yanıtı genel HTTP hatası gibi görünür. | `access` anahtarı için "hesap askıda: panoyu kontrol edin" mesajı. |
+
+**OTA kararı (production kanalı, runtime 1.1.1): EVET, güvenli.** `67d6d77..f130485` arasında native fark yok: package.json'da yalnız `verify:api` betik satırı var; app.json ve eas.json değişmedi; `expo-doctor` 20/20. OTA yalnız 1.1.1 kurulumlarına gider. Not: bulgu 1 çözülmeden OTA kullanıcıya görünür fayda getirmez.
+**0028 prod'a uygulama güvenli: EVET.** Prod'da `api_paid=false` ve `football_plan_state` yok; 0028 sonrası `active=false` olur ve davranış değişmez. Cron'a dokunmuyor, tek işlem, geri dönüşü var. `api_paid=true` adımı bulgu 1 ve 4 çözülene kadar YAPILMAMALI.
+
+## Döngü 19
+
+Yapan / zaman: test ajanı (kalite döngüsü 19), `date`: Thu Dec 10 21:00 TSS 2026. Kapsam: commitlenmemiş Döngü 24 ağacı (GELISTIRMELER 3.53):
+- 0028 `plan_verified`
+- askı tanıma (`quota.ts` `suspendedReason` / `createSuspendWarner`, `apiFootball`, `nbaApi`, `verify:api` çıkış 3)
+- Ayarlar `halftime_auto`
+- `nbaRecaps` 10 dk kuralı ve 2 cümle sınırı
+- kart `numberOfLines 5`
+
+**Kontroller:**
+- `tsc` 0 · `eslint src` 0 · `deno check */index.ts` temiz · `expo-doctor` 20/20
+- `test:functions` 374 geçti / 0 başarısız
+- Yeni `tests/nbaDigest_d19.test.ts`: 2 geçti + 1 ignored (bulgu 1)
+- PGlite 7/7, 0 FAIL. 0028 D24 vakaları geçti: kayıt yok → false, api_paid'den eski kayıt → false, yeni kayıt → true, degraded → false.
+- e2e `alerts_ui`, `night_recap_ui`, `settings_error_ui`, `standings_ui` geçti.
+
+**Doğrulananlar:**
+- **0028 `plan_verified` mantığı:**
+  - `active` için üç şart: `api_paid`, `plan_state='paid'` ve `plan_at >= paid_at`.
+  - Eşit zaman damgası (aynı işlem) doğrulanmış sayılır. Bu güvenli, çünkü kaydı yalnız Edge `/status` sonrası `record_football_plan` yazar.
+  - `record_football_plan` her `/status` kontrolünde `updated_at`'i yeniler (≤ 10 dk). Kapat/aç sonrası eski kayıt geçersiz kalır, ilk yeni kontrolde yeniden geçerli olur. Runbook'un açma satırında (`ucretli-gecis.md:135`) `updated_at = now()` var.
+- **Askı tanıma:**
+  - Yalnız `access` / `errors.access` / `errors[]` içinde "suspend" geçerse askı sayılıyor. "not subscribed", token, plan hataları ve yanıt verisindeki "Match Suspended" askı sayılmıyor (`d19 3`); yanlış pozitif yok.
+  - 10 dk sınırlayıcı instance başına çalışıyor. Edge instance'ları her çağrıda yeniden başladığı için pratikte cron çağrısı başına 1 satır basılıyor (24 saatte ~36 satırdan daha az gürültü değil, ama tek ve tanınır satır).
+  - `verify:api`: `/status` ya da örnek istek askıdaysa çıkış kodu 3; anahtar hiçbir yere yazılmıyor.
+- **Ayarlar `halftime_auto`:** Satır `paidOnly` + `usePaidFeature('halftime_auto')`. Kapalıyken anahtar `false` görünür ve SOON metni çıkar. Kayıtlı eski `true` tercihi sunucuda korunur ve kaydetmede ezilmez (`value={soon ? false : …}` yalnız gösterim). Özellik açılınca tercih aynen geçerli olur.
+- **Özet yeniden deneme:** 10 dk kuralı hem okumada (yaş) hem CAS'ta (`created_at < now-10dk`) var. `created_at` ayrıştırılamazsa yeniden denenmez (güvenli taraf). Pratikte 06:05 satırı 06:35 geçişinde yeniden denenir; 06:35'te yazılan satır o gün denenmez.
+- **Kart:** `numberOfLines 5` e2e x1.3'te taşmıyor.
+
+| # | Önem | Bulgu | Yer / öneri |
+|---|---|---|---|
+| 1 | P2 (yüksek) | `recapSentences` Türkçe sıra sayılarını cümle sonu sayıyor. "4. çeyrekte", "2. uzatmada", "A.J. Green" fazladan cümle sayılıyor: "Rockets 4. çeyrekte farkı açtı. J. Smith 31 sayı attı." → 3 → reddedilir → şablon. Prompt "çeyrek" ve "uzatma" dilini istediği için sık görülecek; geçerli AI özetleri boşa gider. "Dr." gibi çok harfli kısaltmalar da sayılıyor (seyrek). Mock örneği ("3. çeyrekteki", tek cümle) şans eseri 2 sayılıp geçiyor. | `nbaDigest.ts` `recapSentences`: noktadan önce rakam varsa (`(?<!\d)`) ve `X.Y.` baş harf zincirinde sayma. Test `d19 2` (ignored). |
+| 2 | P2 | `plan_verified` `app_config.updated_at`'e dayanıyor ama bu alanı güncelleyen tetikleyici yok. `api_paid` `updated_at` verilmeden açılırsa (elle ya da eski runbook satırı; `ucretli-gecis.md:228` kapatma satırında da yok) eski bir `paid` kaydı yeniden geçerli sayılır. İstemci Edge doğrulamasından önce ücretli arayüz gösterir. | 0028'e `before update` tetikleyicisi: `value` değişince `new.updated_at = now()`. Ya da `:228`'e `updated_at = now()` ekle ve runbook kuralı yap. |
+| 3 | P3 | `nbaApi` askı hatasında `live=all → tarih sorgusu` yedeği ikinci kez istek atıyor (askıda kota yok; yalnız log). | Askı hatasında yedeğe geçme. |
+
+**5 Edge fonksiyonunu deploy etmek güvenli: EVET.** Askı yalnız daha net loglanıyor; davranış değişmiyor. Bulgu 1 AI özetlerini daha sık şablona düşürür (zarar yok, kalite kaybı); deploy'dan önce düzeltilmesi önerilir.
+**1.1.1 OTA güvenli: EVET.** `f130485`'e göre package.json, app.json ve eas.json değişmedi; `expo-doctor` 20/20. İstemci farkı yalnız `settings.tsx` ve `NbaRecapCard.tsx` (JS).

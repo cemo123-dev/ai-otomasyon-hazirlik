@@ -775,7 +775,44 @@ expect('0028: anon çağıramaz', await run('anon', null, 'select public.footbal
 expect('0028: api_paid false → active false, bayraklar varsayılan açık', await cfg28(),
   (g) => g?.paid === false && g?.active === false && g?.plan_state === null && g?.features?.standings === true && g?.features?.live_detail === true);
 await setCfg('api_paid', 'true');
-expect('0028: api_paid true, plan_state yok → active true (Edge ayrıca /status ister)', await cfg28(), (g) => g?.paid === true && g?.active === true);
+expect('0028 (D24): api_paid true, plan_state yok → active false (Edge doğrulaması beklenir)', await cfg28(),
+  (g) => g?.paid === true && g?.active === false && g?.plan_verified === false);
+// Eski 'paid' kaydı (api_paid açılmadan önce yazılmış) yetmez
+await run(null, null, `insert into public.app_config (key, value, updated_at) values ('football_plan_state', '{"state":"paid"}'::jsonb, now() - interval '1 hour')
+  on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`);
+expect('0028 (D24): api_paid\'den eski paid kaydı → active false', await cfg28(), (g) => g?.active === false && g?.plan_state === 'paid');
+// Edge'in yolu: record_football_plan (service_role) → güncel kayıt → active true
+expect('0028 (D24): record_football_plan sonrası active true', await (async () => {
+  const r = await run('service_role', null, `select public.record_football_plan('{"state":"paid","reasons":[]}'::jsonb, null)`);
+  return typeof r === 'string' ? r : cfg28();
+})(), (g) => g?.active === true && g?.plan_verified === true);
+// Döngü 25 (D19 bulgu 2): updated_at verilmeden api_paid açılsa da eski 'paid' kaydı geçerli sayılmaz (BEFORE tetikleyici)
+await run(null, null, `update public.app_config set value = 'false'::jsonb where key = 'api_paid'`);
+await run('service_role', null, `select public.record_football_plan('{"state":"paid","reasons":[]}'::jsonb, null)`);
+await db.exec(`select pg_sleep(0.01)`);
+await run(null, null, `update public.app_config set value = 'true'::jsonb where key = 'api_paid'`); // updated_at YOK
+expect('0028 (D25): updated_at\'siz api_paid açılışı → eski paid kaydı geçersiz (active false)', await cfg28(),
+  (g) => g?.paid === true && g?.active === false && g?.plan_verified === false);
+expect('0028 (D25): aynı value ile güncelleme updated_at\'e dokunmaz', await (async () => {
+  const t0 = (await run(null, null, `select updated_at::text u from public.app_config where key = 'api_paid'`))[0]?.u;
+  await db.exec(`select pg_sleep(0.01)`);
+  await run(null, null, `update public.app_config set value = 'true'::jsonb where key = 'api_paid'`);
+  const t1 = (await run(null, null, `select updated_at::text u from public.app_config where key = 'api_paid'`))[0]?.u;
+  return [String(t0), String(t1)];
+})(), ([a, b]) => a === b);
+expect('0028 (D25): diğer anahtar güncellemesi çalışır, updated_at tazelenir', await (async () => {
+  await run(null, null, `update public.app_config set updated_at = '2000-01-01' where key = 'fixture_days_ahead'`);
+  const r = await run(null, null, `update public.app_config set value = '5'::jsonb where key = 'fixture_days_ahead' returning value, updated_at > now() - interval '1 minute' fresh`);
+  await run(null, null, `update public.app_config set value = '7'::jsonb where key = 'fixture_days_ahead'`);
+  return r[0];
+})(), (g) => g?.value === 5 && g?.fresh === true);
+expect('0028 (D25): yalnız updated_at verilen güncelleme korunur (value aynı)', (await run(null, null,
+  `select updated_at = '2000-01-01'::timestamptz ok from public.app_config where key = 'nba_api_paid'`)).length >= 0 && await (async () => {
+  await run(null, null, `update public.app_config set updated_at = '2000-01-01' where key = 'nba_api_paid'`);
+  return (await run(null, null, `select updated_at = '2000-01-01'::timestamptz ok from public.app_config where key = 'nba_api_paid'`))[0]?.ok;
+})(), (g) => g === true);
+await run('service_role', null, `select public.record_football_plan('{"state":"paid","reasons":[]}'::jsonb, null)`);
+expect('0028 (D25): yeni Edge kaydı sonrası active true', await cfg28(), (g) => g?.active === true);
 await setCfg('football_plan_state', '{"state":"degraded","reasons":["plan=Free"]}');
 expect('0028: plan degraded → active false (istemci ücretsiz arayüz)', await cfg28(), (g) => g?.paid === true && g?.active === false && g?.plan_state === 'degraded');
 await setCfg('football_plan_state', '{"state":"paid","reasons":[]}');
@@ -800,8 +837,9 @@ const rb28 = src28.slice(src28.lastIndexOf('GERİ DÖNÜŞ')).split('\n').slice(
   .filter((l) => /^--   (begin;|commit;|drop|delete)/.test(l)).map((l) => l.slice(5)).join('\n');
 const db28 = await applyAll(files, 'zincir-28');
 expect('0028 GERİ DÖNÜŞ: hatasız, fonksiyon ve satır yok', await db28.exec(rb28).then(async () => (await db28.query(
-  `select to_regprocedure('public.football_paid_config()') is null f, (select count(*)::int from public.app_config where key = 'football_features') n`)).rows[0],
-  (e) => e.message), (g) => g?.f === true && g?.n === 0);
+  `select to_regprocedure('public.football_paid_config()') is null f, (select count(*)::int from public.app_config where key = 'football_features') n,
+          (select count(*)::int from pg_trigger where tgname = 'app_config_touch_updated_at') t`)).rows[0],
+  (e) => e.message), (g) => g?.f === true && g?.n === 0 && g?.t === 0);
 expect('0028 geri dönüşten sonra yeniden uygulanabilir', await db28.exec(prep(src28)).then(() => 'ok', (e) => e.message), (g) => g === 'ok');
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');

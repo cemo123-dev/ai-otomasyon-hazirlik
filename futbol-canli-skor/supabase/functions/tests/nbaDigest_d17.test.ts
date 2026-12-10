@@ -36,7 +36,10 @@ const game = (id: number): DigestGame => ({
   box_score: [{ name: 'Jalen Smith', team: 'home', minutes: 30, points: 31, rebounds: 8, assists: 4, fgm: 13, fga: 25 }],
   period_scores: { home: [30, 25, 27, 30], away: [28, 26, 24, 27] },
 });
-type Row = { fixture_id: number; recap: string; source: string; model?: string | null };
+type Row = { fixture_id: number; recap: string; source: string; model?: string | null; created_at?: string };
+/** Döngü 24: yeniden deneme yalnız 10 dk'dan eski satırda; sonraki geçiş 11 dk sonra sayılır */
+const LATER = Date.now() + 11 * 60_000;
+const OLD = new Date(Date.now() - 60 * 60_000).toISOString();
 /**
  * Yalnız bu testin kullandığı zincir: select/in, count, upsert+select, update+eq+is(+select).
  * Döngü 23: select satırın source/model alanlarını döndürür; update koşulları (source, model is null) uygular ve
@@ -45,17 +48,19 @@ type Row = { fixture_id: number; recap: string; source: string; model?: string |
 function db(rows: Map<number, Row>, geminiCount: () => number): RecapDb {
   return {
     from() {
-      const st: { op: string; ins: number[]; payload?: Partial<Row>; head?: boolean; eqs: [string, unknown][]; isNull: string[] } = {
+      const st: { op: string; ins: number[]; payload?: Partial<Row>; head?: boolean; eqs: [string, unknown][]; isNull: string[]; lts: [string, string][] } = {
         op: 'select',
         ins: [],
         eqs: [],
         isNull: [],
+        lts: [],
       };
       const q = {
         select: (_c?: string, o?: { head?: boolean }) => ((st.head = st.op === 'select' && !!o?.head), q),
         in: (_c: string, v: number[]) => ((st.ins = v), q),
         eq: (c: string, v: unknown) => (st.eqs.push([c, v]), q),
         is: (c: string, _v: null) => (st.isNull.push(c), q),
+        lt: (c: string, v: string) => (st.lts.push([c, v]), q),
         gte: () => q,
         upsert: (r: Row) => ((st.op = 'upsert'), (st.payload = r), q),
         update: (r: Partial<Row>) => ((st.op = 'update'), (st.payload = r), q),
@@ -65,20 +70,21 @@ function db(rows: Map<number, Row>, geminiCount: () => number): RecapDb {
             if (st.head) return res({ count: geminiCount(), error: null });
             const data = st.ins.filter((id) => rows.has(id)).map((id) => {
               const r = rows.get(id)!;
-              return { fixture_id: id, source: r.source, model: r.model ?? null };
+              return { fixture_id: id, source: r.source, model: r.model ?? null, created_at: r.created_at };
             });
             return res({ data, error: null });
           }
           if (st.op === 'upsert') {
             if (rows.has(st.payload!.fixture_id!)) return res({ data: [], error: null });
-            rows.set(st.payload!.fixture_id!, { model: null, ...(st.payload as Row) });
+            rows.set(st.payload!.fixture_id!, { model: null, created_at: new Date().toISOString(), ...(st.payload as Row) });
             return res({ data: [{ fixture_id: st.payload!.fixture_id }], error: null });
           }
           const id = st.eqs.find(([c]) => c === 'fixture_id')?.[1] as number;
           const cur = rows.get(id);
           const ok = !!cur &&
             st.eqs.every(([c, v]) => (cur as Record<string, unknown>)[c] === v) &&
-            st.isNull.every((c) => ((cur as Record<string, unknown>)[c] ?? null) === null);
+            st.isNull.every((c) => ((cur as Record<string, unknown>)[c] ?? null) === null) &&
+            st.lts.every(([c, v]) => String((cur as Record<string, unknown>)[c] ?? '') < v);
           if (ok) rows.set(id, { ...cur!, ...st.payload });
           return res({ data: ok ? [{ fixture_id: id }] : [], error: null });
         },
@@ -111,7 +117,7 @@ Deno.test({
       return { data: { recap: 'Rockets, Lakers karşısında 112-105 kazandı.' }, usage: { input: 1, output: 1, thought: 0 } };
     };
     await ensureRecaps(db(rows, () => 0), [game(1)], opts(flaky)); // geçiş 1: hata → şablon
-    const r2 = await ensureRecaps(db(rows, () => 0), [game(1)], opts(flaky)); // geçiş 2
+    const r2 = await ensureRecaps(db(rows, () => 0), [game(1)], { ...opts(flaky), nowMs: LATER }); // geçiş 2 (11 dk sonra)
     assertEquals(r2.gemini, 1);
   },
 });
@@ -127,8 +133,8 @@ Deno.test('d23 1: yeniden deneme TEK sefer — hep hata veren Gemini 3 geçişte
     throw new Error('Gemini 503');
   };
   const r1 = await ensureRecaps(db(rows, () => 0), [game(1)], opts(bad));
-  const r2 = await ensureRecaps(db(rows, () => 0), [game(1)], opts(bad));
-  const r3 = await ensureRecaps(db(rows, () => 0), [game(1)], opts(bad));
+  const r2 = await ensureRecaps(db(rows, () => 0), [game(1)], { ...opts(bad), nowMs: LATER });
+  const r3 = await ensureRecaps(db(rows, () => 0), [game(1)], { ...opts(bad), nowMs: LATER + 30 * 60_000 });
   assertEquals(calls, 2);
   assertEquals([r1.retried, r2.retried, r3.retried], [0, 1, 0]);
   assertEquals([rows.get(1)?.source, rows.get(1)?.model], ['template', 'retry']);
@@ -136,14 +142,14 @@ Deno.test('d23 1: yeniden deneme TEK sefer — hep hata veren Gemini 3 geçişte
 });
 
 Deno.test('d23 2: waitUntil ölümü (şablon satırı var, Gemini hiç bitmedi) → sonraki geçiş bir kez dener', async () => {
-  const rows = new Map<number, Row>([[1, { fixture_id: 1, recap: 'şablon', source: 'template', model: null }]]);
+  const rows = new Map<number, Row>([[1, { fixture_id: 1, recap: 'şablon', source: 'template', model: null, created_at: OLD }]]);
   const r = await ensureRecaps(db(rows, () => 0), [game(1)], opts(okRecap));
   assertEquals([r.retried, r.gemini], [1, 1]);
   assertEquals([rows.get(1)?.source, rows.get(1)?.model], ['gemini', 'm']);
 });
 
 Deno.test('d23 3: eşzamanlı iki geçiş aynı yeniden denemeyi TEK çağrıyla yapar (compare-and-set)', async () => {
-  const rows = new Map<number, Row>([[1, { fixture_id: 1, recap: 'şablon', source: 'template', model: null }]]);
+  const rows = new Map<number, Row>([[1, { fixture_id: 1, recap: 'şablon', source: 'template', model: null, created_at: OLD }]]);
   let calls = 0;
   const gen: GenerateFn = async (o) => {
     calls++;
@@ -157,7 +163,7 @@ Deno.test('d23 3: eşzamanlı iki geçiş aynı yeniden denemeyi TEK çağrıyla
 });
 
 Deno.test('d23 4: sınır dolu / anahtar yok → yeniden deneme hakkı harcanmaz (işaret konmaz), sonra denenir', async () => {
-  const rows = new Map<number, Row>([[1, { fixture_id: 1, recap: 'şablon', source: 'template', model: null }]]);
+  const rows = new Map<number, Row>([[1, { fixture_id: 1, recap: 'şablon', source: 'template', model: null, created_at: OLD }]]);
   let calls = 0;
   const gen: GenerateFn = async (o) => (calls++, okRecap(o));
   const full = await ensureRecaps(db(rows, () => 5), [game(1)], opts(gen, 5));
@@ -193,4 +199,47 @@ Deno.test('d23 6 (T8-1, T9-1..4): NbaRecapCard kaynak — tek "Tümünü gör (+
   assert(src.includes('<View style={styles.reportWrap}>') && src.includes('reportWrap: { paddingHorizontal: space(1) }'), 'T9-3');
   const logo = await Deno.readTextFile(new URL('../../../src/components/TeamLogo.tsx', import.meta.url));
   assert(!logo.includes("toLocaleUpperCase('tr')"), 'T9-2: TeamLogo baş harfleri');
+});
+
+// ─────────────────────────────────────────────── Döngü 24 (GELISTIRMELER 3.53)
+Deno.test('d24 1: genç şablon satırı (< 10 dk) yeniden denenmez — ilk sahip Gemini beklerken ikinci çağrı yok', async () => {
+  const rows = new Map<number, Row>();
+  let calls = 0;
+  let release!: () => void;
+  const slow: GenerateFn = async (o) => {
+    calls++;
+    await new Promise<void>((r) => (release = r));
+    return okRecap(o);
+  };
+  const first = ensureRecaps(db(rows, () => 0), [game(1)], opts(slow)); // sahip: satır template, model null
+  while (calls === 0) await new Promise((r) => setTimeout(r, 1));
+  const second = await ensureRecaps(db(rows, () => 0), [game(1)], opts(slow)); // aynı anda ikinci geçiş
+  assertEquals([calls, second.retried, second.gemini], [1, 0, 0]);
+  release();
+  const r1 = await first;
+  assertEquals([r1.gemini, rows.get(1)?.source], [1, 'gemini']);
+});
+
+Deno.test('d24 2: 10 dk sınırı — 9 dk eski satır atlanır, 10 dk eski satır bir kez denenir', async () => {
+  const now = Date.now();
+  const at = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
+  let calls = 0;
+  const gen: GenerateFn = async (o) => (calls++, okRecap(o));
+  const young = new Map<number, Row>([[1, { fixture_id: 1, recap: 'ş', source: 'template', model: null, created_at: at(9) }]]);
+  const a = await ensureRecaps(db(young, () => 0), [game(1)], { ...opts(gen), nowMs: now });
+  assertEquals([calls, a.retried, young.get(1)?.model], [0, 0, null]);
+  const old = new Map<number, Row>([[1, { fixture_id: 1, recap: 'ş', source: 'template', model: null, created_at: at(10.01) }]]);
+  const b = await ensureRecaps(db(old, () => 0), [game(1)], { ...opts(gen), nowMs: now });
+  assertEquals([calls, b.retried, old.get(1)?.source], [1, 1, 'gemini']);
+});
+
+Deno.test('d24 3: özet en çok 2 cümle (tasarım tur 10); "J. Smith" kısaltması cümle sayılmaz', async () => {
+  const { validateRecap, recapSentences, RECAP_SYSTEM } = await import('../_shared/nbaDigest.ts');
+  assertEquals(recapSentences('Rockets 112-105 kazandı.'), 1);
+  assertEquals(recapSentences('Rockets 112-105 kazandı. J. Smith 31 sayı attı.'), 2);
+  assertEquals(recapSentences('A kazandı. B kaybetti. C izledi.'), 3);
+  assertEquals(recapSentences('Rockets kazandı'), 1);
+  assert(validateRecap('Rockets, Lakers karşısında 112-105 kazandı. Jalen Smith 31 sayı attı.', game(1)) !== null);
+  assertEquals(validateRecap('Rockets kazandı. Lakers kaybetti. Jalen Smith 31 sayı attı.', game(1)), null);
+  assert(RECAP_SYSTEM.includes('En fazla 2 cümle'));
 });

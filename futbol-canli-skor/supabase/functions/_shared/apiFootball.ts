@@ -22,6 +22,9 @@ import {
   type PlanVerdict,
   QUOTA_TTL_MS,
   remainingFromHeader,
+  createSuspendWarner,
+  suspendedLine,
+  suspendedReason,
 } from './quota.ts';
 import { remainingFromStatus } from './syncUtils.ts';
 import type { MatchEvent, MatchRow, MatchStats, TeamStats, TopPlayer } from './types.ts';
@@ -183,6 +186,8 @@ export async function checkPaidPlan(key: string, now = Date.now()): Promise<Plan
   try {
     const res = await fetch(`${BASE}/status`, { headers: { 'x-apisports-key': key }, signal: AbortSignal.timeout(8000) });
     const body = await res.json();
+    const why = suspendedReason(body);
+    if (why && warnSuspended(now)) console.error(suspendedLine('API-Football /status', why));
     const rem = remainingFromStatus(body);
     if (rem !== null) quota.set(rem, now);
     status = parsePlanStatus(body);
@@ -204,6 +209,16 @@ export async function checkPaidPlan(key: string, now = Date.now()): Promise<Plan
   return { status, verdict, at: now };
 }
 
+/** Döngü 24: askı tek satırla bildirilir (≤ 10 dk'da bir); fırlatılan hata kısa ve tanınır */
+const warnSuspended = createSuspendWarner();
+export const SUSPENDED_ERROR = 'API-Football: HESAP ASKIDA (access suspended)';
+function checkSuspended(body: Json): void {
+  const why = suspendedReason(body);
+  if (!why) return;
+  if (warnSuspended()) console.error(suspendedLine('API-Football', why));
+  throw new Error(SUSPENDED_ERROR);
+}
+
 export async function apiGet(path: string, key: string): Promise<Json[]> {
   const wait = lastCallAt + minGapMs() - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -213,8 +228,10 @@ export async function apiGet(path: string, key: string): Promise<Json[]> {
   const res = await fetch(`${BASE}${path}`, { headers: { 'x-apisports-key': key } });
   const rem = remainingFromHeader(res.headers.get('x-ratelimit-requests-remaining'));
   if (rem !== null) quota.set(rem, sentAt);
+  const body = await res.json().catch(() => null);
+  checkSuspended(body); // askı HTTP kodundan bağımsız tanınır
   if (!res.ok) throw new Error(`API-Football ${res.status} ${path}`);
-  const body = await res.json();
+  if (!body) throw new Error(`API-Football ${res.status} ${path} (JSON değil)`);
   const errors = body.errors && (Array.isArray(body.errors) ? body.errors : Object.values(body.errors));
   if (errors?.length) throw new Error(`API-Football hata: ${JSON.stringify(body.errors)}`);
   return body.response ?? [];

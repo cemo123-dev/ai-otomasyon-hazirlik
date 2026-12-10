@@ -46,6 +46,19 @@ await p.screenshot({ path: OUT + 'a3-analiz.png', fullPage: true });
   await q.getByRole('switch', { name: '🚨 Baskı Alarmı (yakında)' }).waitFor({ timeout: 60000 });
   await q.getByRole('switch', { name: '🔥 NBA Seri Alarmı (yakında)' }).waitFor({ timeout: 5000 });
   console.log('?paid=0: alarmlar yakında: OK');
+  // Döngü 24 (test-raporu Döngü 18 bulgu 2): Devre Arası AI Raporu [K-API] halftime_auto'ya bağlı
+  const ht = q.getByRole('switch', { name: '⏸ Devre Arası AI Raporu (yakında)' });
+  await ht.waitFor({ timeout: 5000 });
+  if (!(await ht.isDisabled())) throw new Error('?paid=0: devre arası raporu açılabilir görünüyor');
+  console.log('?paid=0: devre arası raporu yakında: OK');
+  await q.goto(`${BASE}/settings?paid=1&featoff=halftime_auto`, { timeout: 180000 });
+  await q.getByRole('switch', { name: '⏸ Devre Arası AI Raporu (yakında)' }).waitFor({ timeout: 60000 });
+  if (await q.getByRole('switch', { name: '🚨 Baskı Alarmı' }).isDisabled()) throw new Error('featoff=halftime_auto baskı alarmını da kapattı');
+  console.log('?paid=1&featoff=halftime_auto: yalnız devre arası raporu yakında: OK');
+  await q.goto(`${BASE}/settings?paid=1`, { timeout: 180000 });
+  await q.getByText('⏸ Devre Arası AI Raporu').waitFor({ timeout: 60000 });
+  if (await q.getByRole('switch', { name: '⏸ Devre Arası AI Raporu' }).isDisabled()) throw new Error('Pro futbolda devre arası raporu kapalı');
+  console.log('?paid=1: devre arası raporu açık: OK');
   await q.close();
 }
 // NBA seri alarmı: nba_ui.mjs

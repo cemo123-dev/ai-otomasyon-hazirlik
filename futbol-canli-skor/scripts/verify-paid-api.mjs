@@ -11,7 +11,8 @@
  * bash / Git Bash:
  *   read -rs -p 'API-Football anahtari: ' API_FOOTBALL_KEY; echo; export API_FOOTBALL_KEY; npm run verify:api; unset API_FOOTBALL_KEY
  *
- * Çıkış kodu: 0 = Pro planı doğrulandı (ve örnek istek başarılı), 1 = plan Pro değil / istek hatası, 2 = anahtar yok.
+ * Çıkış kodu: 0 = Pro planı doğrulandı (ve örnek istek başarılı), 1 = plan Pro değil / istek hatası, 2 = anahtar yok,
+ * 3 = HESAP ASKIDA ("access … suspended"; Döngü 24 — ödeme/plan işlemi yapmadan önce panodan çözülmeli).
  * Karar kuralları Edge ile aynıdır (supabase/functions/_shared/quota.ts paidPlanVerdict): plan "Free",
  * active=false, end geçmiş ya da limit_day ≤ 100 → ücretli değil.
  */
@@ -41,6 +42,24 @@ async function get(path) {
   return { res, body };
 }
 
+/** "Your account is suspended" (errors.access ya da kökte access); supabase/functions/_shared/quota.ts suspendedReason ile aynı */
+function suspendedReason(body) {
+  const errs = body?.errors;
+  for (const c of [body?.access, errs?.access, ...(Array.isArray(errs) ? errs : [])]) {
+    const s = typeof c === 'string' ? c : c && typeof c === 'object' ? JSON.stringify(c) : '';
+    if (/suspend/i.test(s)) return s.slice(0, 200);
+  }
+  return null;
+}
+
+function suspendedExit(why) {
+  console.error('\nSONUÇ: HESAP ASKIDA. API-Sports bu anahtarın tüm isteklerini reddediyor.');
+  console.error(`  API yanıtı: ${why}`);
+  console.error('  dashboard.api-football.com → hesap ve abonelik durumunu kontrol edin; gerekirse destekle yazışın.');
+  console.error('  Askı kalkmadan ödeme/plan adımlarına (B6–B8) GEÇMEYİN; api_paid\'i açmayın.');
+  return 3;
+}
+
 function errorsOf(body) {
   const e = body?.errors;
   if (!e) return [];
@@ -63,6 +82,8 @@ async function main() {
 
   // 1) /status — günlük kotaya sayılmaz
   const { res, body } = await get('/status');
+  const susp = suspendedReason(body);
+  if (susp) return suspendedExit(susp);
   const errs = errorsOf(body);
   if (!res.ok || errs.length) {
     console.error(`/status HATA: HTTP ${res.status}${errs.length ? ` · ${errs.join('; ')}` : ''}`);
@@ -108,6 +129,8 @@ async function main() {
   console.log('\n2) Örnek istek (/fixtures?live=all, 1 istek)');
   const t0 = Date.now();
   const sample = await get('/fixtures?live=all');
+  const sSusp = suspendedReason(sample.body);
+  if (sSusp) return suspendedExit(sSusp);
   const sErrs = errorsOf(sample.body);
   line('HTTP', `${sample.res.status} (${Date.now() - t0} ms)`);
   line('canlı maç (tüm ligler)', Array.isArray(sample.body?.response) ? sample.body.response.length : '?');

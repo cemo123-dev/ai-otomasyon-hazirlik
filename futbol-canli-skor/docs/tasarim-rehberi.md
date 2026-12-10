@@ -1460,3 +1460,18 @@ Yapan: tasarımcı ajanı · Zaman: 2026-12-10 16:30. Piksel doğrulaması: Play
 | Vitrin etiketi (f2-vitrin-etiket) | **ONAY** | Altın (`pro`) başlık 12/16, açıklama textMuted, kutu taşmıyor (28–332 px). AI Taktik sekmesi seçili, kilit yok. |
 
 Eksik çekim durumu (T5-7): `f2-vitrin-etiket-360` ve `f2-ayarlar-liste-360` artık var (yalnız scratchpad'de; repoya `e2e/shots/` altına alınması koordinatöre bırakıldı). Gece kartı çekimleri tamam. Açık: T9-1 düzelmeden mağaza çekimi yapılmasın.
+
+
+## Tasarım incelemesi (tur 10)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-10 17:00, commit `f130485`. Piksel doğrulaması: Playwright, 360 px, x2, `scaleFonts(1.3)`. Görüntüler repo dışında: `scratchpad/shots10/` (gece-kart-360-x1, -x1.3, gece-kart-more3-tam-360-x1/-x1.3, gece-kart-uzun-ozet-360-x1.3, gece-kart-hata-360, gece-kart-bos-360, f2-ayarlar-liste-360, f2-vitrin-etiket-360).
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| T9-1 x1.3 skor çakışması | **ONAY** | Kutular: COM 65–107, skor 123–237, VIP 266–295; kesişme yok, taşma yok, sayfa 360. |
+| T9-2 büyük harf | **ONAY** | Kartta "VIP" (önceden "VİP"). `initials` 'en' kullanıyor; "Indiana" → "I" yalnız kodla doğrulandı (mock'ta tek kelimeli takım yok). |
+| T8-1 "Tümünü gör (+N)" | **ONAY** | `digestmore=3`: tek bağlantı "Tümünü gör (+2)" 44 px; ayrı "+N maç daha" yok. a11y etiketi "Tüm NBA maçlarını gör, 2 maç". Kart x1.3'te 431 px, taşma yok. |
+| Hata / boş / ayarlar / vitrin etiketi | **ONAY** | Tur 9 sonuçlarıyla aynı: Yeniden dene 48 px, boşta kart yok, Sabah NBA Özeti 6. satır ve 360x780'de görünür, vitrin etiketi taşmıyor. |
+| Özet 4 satır kırpma | **KABUL, "devamı" gereksiz** | Uzun özette (x1.3) 4. satır "… " ile kesiliyor. Özet spec gereği tek-iki cümle; asıl sonuç skor satırında ve etikette zaten var. Satır tümüyle dokunulabilir ve maç ekranına gidiyor. Şart: maç ekranında tam metin görünmeli; görünmüyorsa kırpma yerine P3 olarak kartta `numberOfLines` 5 yapılır. "Devamı" bağlantısı iç içe düğme yaratır, eklenmesin. Sunucu prompt'u özeti ≤ 2 cümle (≈220 karakter) ile sınırlasın. |
+
+Mağaza çekimi kararı: **02 ve 07 için HAZIR.** Açık engel yok (T9-1/T9-2/T8-1 düzeldi). 07'de Sabah NBA Özeti satırı görünür kalıyor. Çekim kuralları: 02 için `?digest=1` (tek maç, 3 satır özet, x1); `tester=0` ve hap "✦ Pro · yakında" `check()` ile doğrulansın; "Örnek veri" bandı mağaza karesinde bulunmasın (mağaza modu). Çekimler `store/` altına koordinatörce alınır.

@@ -1,7 +1,15 @@
 import type { NbaPlayerLine, NbaTeamBox } from './nbaMetrics.ts';
 import { normalizeNbaLogo } from './nbaBox.ts';
 import { NBA_PAID } from './paidFlags.ts';
-import { createQuotaGuard, DEFAULT_RESERVES, envNumber, remainingFromHeader } from './quota.ts';
+import {
+  createQuotaGuard,
+  createSuspendWarner,
+  DEFAULT_RESERVES,
+  envNumber,
+  remainingFromHeader,
+  suspendedLine,
+  suspendedReason,
+} from './quota.ts';
 
 /**
  * API-NBA (api-sports.io, API-Football ile aynı anahtar).
@@ -41,6 +49,12 @@ export const lastNbaQuota = () => quota.remaining();
 /** F12b: yeni Edge örneği sync_state'teki bugünkü (UTC) kalanla başlar (bekçi önceki günün değerini zaten yok sayar) */
 export const seedNbaQuota = (rem: number, atMs: number) => quota.set(rem, atMs);
 
+/** Döngü 24: hesap askısı tek satırla bildirilir (≤ 10 dk'da bir; futbolla aynı hesap) */
+const warnSuspended = createSuspendWarner();
+export const NBA_SUSPENDED_ERROR = 'API-NBA: HESAP ASKIDA (access suspended)';
+/** Döngü 25: askı hatası mı (yedek sorgulara düşülmez; askıda her istek aynı yanıtı alır) */
+export const isNbaSuspended = (e: unknown): boolean => e instanceof Error && e.message === NBA_SUSPENDED_ERROR;
+
 export async function nbaGet(path: string, key: string): Promise<Json[]> {
   const wait = lastCallAt + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -50,8 +64,14 @@ export async function nbaGet(path: string, key: string): Promise<Json[]> {
   const res = await fetch(`${BASE}${path}`, { headers: { 'x-apisports-key': key } });
   const rem = remainingFromHeader(res.headers.get('x-ratelimit-requests-remaining'));
   if (rem !== null) quota.set(rem, sentAt);
+  const body = await res.json().catch(() => null);
+  const why = suspendedReason(body);
+  if (why) {
+    if (warnSuspended()) console.error(suspendedLine('API-NBA', why));
+    throw new Error(NBA_SUSPENDED_ERROR);
+  }
   if (!res.ok) throw new Error(`API-NBA ${res.status} ${path}`);
-  const body = await res.json();
+  if (!body) throw new Error(`API-NBA ${res.status} ${path} (JSON değil)`);
   const errors = body.errors && (Array.isArray(body.errors) ? body.errors : Object.values(body.errors));
   if (errors?.length) throw new Error(`API-NBA hata: ${JSON.stringify(body.errors)}`);
   return body.response ?? [];

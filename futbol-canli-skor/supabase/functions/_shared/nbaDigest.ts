@@ -183,7 +183,7 @@ export function buildDigest(
 
 export const RECAP_SYSTEM = [
   'Sen bir NBA maç özeti yazarısın. Türkçe yaz.',
-  'En fazla 2 cümle ve 220 karakter.',
+  'En fazla 2 cümle ve 220 karakter. Üçüncü cümle yazma (fazlası reddedilir, şablon gösterilir).',
   'YALNIZ verilen sayılar: girdide olmayan hiçbir sayı, istatistik, yüzde ya da tarih yazma; hesap yapma.',
   'Basketbol dili kullan (sayı, ribaund, asist, çeyrek, uzatma). Futbol terimi kullanma (gol, kale, forvet, devre arası vb.).',
   'Bahis, oran, tahmin yok. "canlı", "anlık", "hemen" kelimelerini kullanma.',
@@ -268,10 +268,42 @@ const BANNED = /(?<!\p{L})(bahis\p{L}*|iddaa\p{L}*|kupon\p{L}*|oran|oranlar\p{L}
  * "%52" 52); ondalık ("52,4") tabanı ya da yuvarlanmışı izinli olmalı. Türkçe sayı sözcükleri ve atıf hatası
  * yakalanmaz (bilinen sınır: AI etiketi + "Hata bildir").
  */
+export const RECAP_MAX_SENTENCES = 2;
+/** Cümle sonu sayılmayan kısaltmalar (nokta dahil değil; büyük/küçük harf duyarsız) */
+const NON_TERMINAL_ABBR = /(?:^|[\s(])(?:dr|jr|sr|mr|st|vs|no)$/i;
+
+/**
+ * Cümle sayısı (Döngü 24; Döngü 25 / test-raporu Döngü 19 bulgu 1): boşluk ya da metin sonundan önceki . ! ? … sayılır.
+ * Sayılmayanlar: tek büyük harf ve baş harf zincirleri ("J.", "A.J."), "Dr." / "Jr." / "Sr." gibi kısaltmalar ve
+ * önünde rakam olup ardından küçük harf gelen nokta (Türkçe sıra sayısı: "4. çeyrekte", "2. uzatmada").
+ * Ondalık sayı ("34.5") boşluk almadığı için zaten sayılmaz. Hiç işaret yoksa ve metin doluysa 1.
+ */
+export function recapSentences(text: string): number {
+  const t = text.trim();
+  if (!t) return 0;
+  let n = 0;
+  for (const m of t.matchAll(/[.!?…]+(?=\s|$)/gu)) {
+    const i = m.index!;
+    const before = t.slice(0, i);
+    const after = t.slice(i + m[0].length);
+    if (m[0] === '.') {
+      // baş harf ya da baş harf zinciri: "J." / "A.J." (önceki karakter tek büyük harf; onun önü başlangıç, boşluk, "(" ya da ".")
+      if (/(?:^|[\s(.])\p{Lu}$/u.test(before)) continue;
+      if (NON_TERMINAL_ABBR.test(before)) continue;
+      // sıra sayısı: rakam + nokta + küçük harfle devam
+      if (/\d$/.test(before) && /^\s+\p{Ll}/u.test(after)) continue;
+    }
+    n++;
+  }
+  return n || 1;
+}
+
 export function validateRecap(text: unknown, g: DigestGame): string | null {
   if (typeof text !== 'string') return null;
   const t = text.trim().replace(/\s+/g, ' ');
   if (!t || t.length > RECAP_MAX) return null;
+  // Döngü 24 (tasarım tur 10): en çok 2 cümle (kart 5 satır gösterir). "J. Smith" gibi tek harf kısaltması cümle sayılmaz
+  if (recapSentences(t) > RECAP_MAX_SENTENCES) return null;
   if (hasFootballTerm(t)) return null;
   if (BANNED.test(t.toLocaleLowerCase('tr'))) return null;
   const allowed = allowedNumbers(g);
