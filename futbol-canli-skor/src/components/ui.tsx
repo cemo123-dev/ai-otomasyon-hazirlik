@@ -158,6 +158,7 @@ export function InfoStrip({
   onPress,
   onClose,
   pressLabel,
+  testID,
 }: {
   title: string;
   body?: string | null;
@@ -171,11 +172,17 @@ export function InfoStrip({
   onClose?: () => void;
   /** onPress verildiğinde ekran okuyucu etiketi (yoksa başlık + gövde) */
   pressLabel?: string;
+  testID?: string;
 }) {
   const pro = tone === 'pro';
   if (onPress || onClose) {
     return (
-      <View style={[styles.strip, pro && styles.stripPro, styles.stripRow, style]}>
+      <View
+        testID={testID}
+        style={[styles.strip, pro && styles.stripPro, styles.stripRow, style]}
+        // N1 (Döngü 27): kapatılabilir uyarı bandı da ekran okuyucuya uyarı olarak duyurulur (dokunulabilir bant değilse)
+        accessibilityRole={!pro && !onPress ? 'alert' : undefined}
+      >
         <Pressable
           accessibilityRole={onPress ? 'link' : undefined}
           accessibilityLabel={pressLabel ?? `${title}${body ? `. ${body}` : ''}`}
@@ -201,6 +208,7 @@ export function InfoStrip({
   }
   return (
     <View
+      testID={testID}
       style={[styles.strip, pro && styles.stripPro, style]}
       accessibilityRole={pro ? undefined : 'alert'}
       accessibilityLiveRegion="polite"

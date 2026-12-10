@@ -1780,6 +1780,54 @@ google-services.json           Firebase (Android FCM) yapılandırması
        Test d25 askı (kaynak). Not: sync-matches fikstür döngüsü askıda tarih başına denemeye devam eder (kapsam dışı).
      - Deploy gerektirir (YAPILMADI): send-nba-digest (recapSentences), sync-nba. İstemci değişikliği yok.
 
+3.55 sync-matches askı döngüsü, askı durumunun saklanması (değerlendirme), store kare 07 (Döngü 26)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 26) · Thu Dec 10 2026, başlangıç ~21:10 TSS, bitiş 21:28 TSS.
+     - Madde 1: apiFootball.SUSPENDED_ERROR + isFootballSuspended (sync-nba isNbaSuspended deseni). sync-matches takvim
+       (tarih döngüsü) ve durum (tarih döngüsü) catch'leri askı hatasını yeniden fırlatır; getFixturesByIds tekil yedek
+       döngüsü askıda kalan id'leri denemez; syncStandings yeni isteğe bağlı isFatal bağımlılığı ile ilk askı hatasında
+       durur (reason 'suspended', kalan hedefler skipped). Test: standings d26 (isFatal ile 1 istek, yoksa 3), suspended
+       d26 (kaynak: 2 koruma + isFatal + getFixturesByIds).
+     - Madde 2 (yalnız değerlendirme, kod yok): sync_state'te suspended_at sütunu yok (0026 şeması); eklemek migration
+       ister → YAZILMADI. Migration'sız seçenekler: (a) record_sync_state ile last_reason='suspended' (bir sonraki tick
+       ezer, kalıcı değil); (b) önerilen: service-role upsert ile app_config anahtarı 'api_sports_status'
+       {football:{state,at}, nba:{state,at}} (key/value tablo, şema değişmez; 0028 tetikleyicisi updated_at'i tutar).
+     - Ek (tasarım tur 11 P2): e2e/store_shots.mjs kare 07 "🌅 Sabah NBA Özeti" anahtarına kaydırılır (DIGEST_OFFSET 34);
+       karede "Yakında" notu kalmadı. Altyazı "Takımının gece maçı, sabah tek bildirimde" (⚠ öneri), alt metin
+       güncellendi. ONLY=07 ortam değişkeni yalnız seçilen kareleri çeker (öne çıkan grafik yalnız 01 seçiliyse).
+       Yalnız 07 + alt-metinler.txt yazıldı (store/02 değişikliği bu döngüden önce de vardı, dokunulmadı).
+     - Deploy gerektirir (YAPILMADI): sync-matches; paylaşılan apiFootball/standings nedeniyle generate-preview,
+       generate-halftime. Migration yok.
+
+3.56 N1 Veri tazelik bandı: "Skorlar gecikmiş olabilir" (Döngü 27)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 27) · Thu Dec 10 2026, başlangıç ~21:29 TSS, bitiş ~21:42 TSS. Tam e2e zinciri (24 senaryo) geçti.
+     - Kaynak: docs/inovasyon-onerileri.md §0.11 (Sürüm 6).
+     - Risk doğrulaması (§0.11.9, kod okuması): sync-matches her yazımda updated_at'i açıkça verir (apiFootball.mapCore
+       `updated_at: new Date()`; canlı döngü live=all ile her tikte canlı maçları, fikstür döngüsü günlük −1…+1 günü yazar).
+       sync-nba upsert'ü de `updated_at: now` ekler. 0013 tetikleyicisi açık verilen damgayı korur. Sonuç: sağlıklı canlı
+       maç her tikte tazelenir; kaynak = matches.updated_at (ek sunucu alanı gerekmez). Kaynak testi freshness.test.ts'te.
+     - Spesifikasyondan iki sapma (gerekçeli):
+       (1) NS gecikme eşiği plana bağlı: ücretli 20 dk, ücretsiz 45 dk. Ücretsiz canlı döngü :00/:30 (30 dk); kickoff'u
+           geçen NS maç bir sonraki tikte canlıya döner, tek 20 dk eşiği ücretsizde her maçta yanlış alarm verirdi.
+       (2) Boş liste yedeği: askıda fikstür de gelmez, Dün–Yarın listesi boş kalır ve satır kuralı hiçbir şey görmez
+           (bugünkü prod durumu). Liste boşken DataSource.recentPastMatches (kickoff'u geçmiş son 5 satır, yalnız tazelik
+           alanları; tek hafif sorgu, yalnız boş listede) aynı kuralla değerlendirilir; TBD sayılmaz. Sezon arası son
+           maçlar FT olduğundan alarm yok. Veri dolu listede ek sorgu 0.
+     - Yeni: src/lib/freshness.ts (saf; assessFreshness, isMatchStale, assessFallback, shouldShow, freshnessLabel/Body),
+       src/hooks/useFreshness.ts (useNow: odakta 60 sn + öne gelme; oturum içi kapatma, lastSyncMs ilerleyince yeniden),
+       src/components/FreshnessBanner.tsx (InfoStrip warning + onClose). index.tsx: "Liste yenilenemedi" şeridinin
+       hemen altında else-if (ikisi aynı anda görünmez); eşik seçili sporun planı (NBA useApiPaid('nba')).
+       match/[id].tsx: gecikmiş canlı maçta "Son güncelleme HH:MM (gecikmiş)" uyarı renginde (yeni satır yok).
+       ui.tsx InfoStrip: testID; kapatılabilir uyarı bandı da alert rolü.
+     - Önizleme: ?mockStale=1 (son kontrol açılıştan 50 dk önce, sabit; simülasyon damgalamaz) ve ?mockStale=empty
+       (boş liste + 16 gün önce NS kalan maç). __skorMockOk = true → taze. Mock canlı döngüsü değişmeyen canlı maçı da
+       dakikada bir damgalar (sunucu taklidi; normal önizlemede yanlış alarm yok).
+     - Testler: Deno freshness.test.ts 13 (spec 1–9 + yedek + metin + kaynak varsayımı). e2e/stale_banner_ui.mjs (16
+       kontrol: normal mock şeritsiz futbol/NBA, metin/alert, kapat + 2,5 dk, tazelenince kalkma, tek şerit, maç ekranı
+       rengi, boş liste yedeği, x1.3 taşma); package.json e2e zincirine eklendi. Görüntüler e2e/shots/fr1–fr3.
+     - Bilinen davranış: ücretsiz futbolda canlı döngü 15:00–01:30 TSİ; bu pencere dışındaki maçlarda veri gerçekten
+       gecikir ve şerit çıkar (doğru davranış).
+     - Migration yok. Deploy yok (yalnız istemci; OTA ile gider). Commit/OTA yapılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

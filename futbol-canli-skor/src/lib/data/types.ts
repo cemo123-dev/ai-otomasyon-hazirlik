@@ -38,6 +38,11 @@ export interface DataSource {
   /** daysAhead: sorgu penceresi dünün başından bugün+daysAhead gününün sonuna (varsayılan 1 = yarın) */
   listMatches(sport: Sport, daysAhead?: number): Promise<Match[]>;
   getMatch(fixtureId: number): Promise<Match | null>;
+  /**
+   * N1 boş liste yedeği (Döngü 27): sporun kickoff'u geçmiş son `limit` satırı (yeniden eskiye; yalnız tazelik alanları).
+   * Yalnız Dün–Yarın listesi boşken çağrılır (askıda fikstür de gelmez; liste boş kalır). Hata → [] (şerit çıkmaz).
+   */
+  recentPastMatches(sport: Sport, limit?: number): Promise<Pick<Match, 'fixture_id' | 'status_short' | 'kickoff_at' | 'updated_at'>[]>;
   /** matches tablosundaki (seçili spor) INSERT/UPDATE değişikliklerini dinler. Aboneliği iptal eden fonksiyonu döndürür. */
   subscribeMatches(sport: Sport, onChange: (m: Match) => void): () => void;
   subscribeMatch(fixtureId: number, onChange: (m: Match) => void): () => void;

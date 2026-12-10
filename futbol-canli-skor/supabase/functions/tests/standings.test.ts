@@ -210,3 +210,16 @@ Deno.test('syncStandings: hedef yoksa hiçbir bağımlılık çağrılmaz', asyn
   assertEquals(await syncStandings([], deps), { requests: 0, stored: 0, skipped: 0 });
   assert(!log.claim.length && !log.fetch.length);
 });
+
+// Döngü 26: hesap askısı (isFatal) → ilk hatada durur, hak geri verilir, kalan ligler istenmez
+Deno.test('syncStandings d26: isFatal hatası döngüyü durdurur (askı); isFatal yoksa her lig denenir', async () => {
+  const SUSP = 'API-Football: HESAP ASKIDA (access suspended)';
+  const failing = () => Promise.reject(new Error(SUSP));
+  const a = fakeDeps({ fetch: (t) => (a.log.fetch.push(`${t.league_id}/${t.season}`), failing()), isFatal: (e) => e instanceof Error && e.message === SUSP });
+  const r = await syncStandings(T(203, 39, 140), a.deps);
+  assertEquals(r, { requests: 1, stored: 0, skipped: 2, reason: 'suspended' });
+  assertEquals([a.log.fetch.length, a.log.release], [1, ['203/2026']]);
+  const b = fakeDeps({ fetch: (t) => (b.log.fetch.push(`${t.league_id}/${t.season}`), failing()) });
+  const r2 = await syncStandings(T(203, 39, 140), b.deps);
+  assertEquals([r2.requests, b.log.fetch.length, r2.reason], [3, 3, undefined]);
+});

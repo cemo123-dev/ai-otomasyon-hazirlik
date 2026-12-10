@@ -5,6 +5,7 @@
 // "Önizleme modundasın" yanıtı ve gerçek milli takım / UEFA maçları görünmez.
 // Ortam: BASE_URL (varsayılan http://localhost:8084), PRO_PILL ("PRO · YAKINDA" varsayılan; satış açılınca "PRO"),
 // HONESTY_NOTE=0 → "Örnek verilerle gösterilmiştir." notu basılmaz (karar: tasarım §7 madde 2).
+// ONLY=07 (virgüllü, ör. ONLY=02,07) → yalnız bu kareler yeniden çekilir; öne çıkan grafik yalnız 01 seçiliyse yazılır.
 // Pro simülasyonu olmayan karelerde tester=0: başlıktaki hap gerçek kullanıcıdaki gibi "✦ Pro · yakında" (satın alma çağrısı yok).
 import { chromium } from 'playwright-core';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,6 +18,7 @@ const PRO_PILL = process.env.PRO_PILL ?? 'PRO · YAKINDA';
 const NOTE = process.env.HONESTY_NOTE === '0' ? '' : 'Örnek verilerle gösterilmiştir.';
 const FIXED = new Date('2026-11-18T21:47:00+03:00');
 const errs = [];
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',').map((x) => x.trim().padStart(2, '0')) : null;
 
 // §3 tablo: dosya, altyazı (pazarlama §3.5), Pro hapı, alt metin (≤ 140)
 const FRAMES = [
@@ -32,11 +34,12 @@ const FRAMES = [
     alt: 'Maç ekranında takım takibi açık; maç başlayınca bildirim gelecek.' },
   { file: '06-kadro.png', caption: 'Kadro, diziliş, oyuncu puanları', pro: false,
     alt: 'Futbol maçı kadrosu: saha üzerinde diziliş ve maç sonu oyuncu puanları.' },
-  { file: '07-bildirim-ayarlari.png', caption: 'Bildirimleri sen seç', pro: false, pending: true,
-    alt: 'Bildirim ayarları: maç başladı bildirimi açık; diğer alarmlar yakında.' },
+  { file: '07-bildirim-ayarlari.png', caption: 'Takımının gece maçı, sabah tek bildirimde', pro: false, pending: true,
+    alt: 'Bildirim ayarları: Sabah NBA Özeti açık; takip edilen NBA takımının gece maçı sabah tek bildirimle gelir.' },
   { file: '08-taktik-asistan.png', caption: 'Maça özel sor: 3 soru, Türkçe cevap', pro: true,
     alt: 'Maça özel Taktik Asistan: Türkçe soru ve yapay zekâ yanıtı, kalan soru hakkı.' },
 ];
+const want = (i) => !ONLY || ONLY.includes(FRAMES[i].file.slice(0, 2));
 const FEATURE_ALT = 'Skor+ uygulama adı ve Türkçe AI maç analizi kartı; futbol ve NBA için.';
 
 // ─────────────────────────────────────────────── tarayıcı
@@ -70,6 +73,7 @@ async function proSim(p) {
   if (await p.getByText('Aboneliği Başlat (Simülasyon)').count()) await p.goBack();
 }
 /** Öğeyi kaydırılabilir kabın üstüne getirir, sonra `offset` px aşağı bırakır (üstte bağlam kalsın) */
+const DIGEST_OFFSET = Number(process.env.DIGEST_OFFSET ?? 34);
 async function scrollTo(loc, offset = 0) {
   await loc.waitFor({ timeout: 30000 });
   await loc.evaluate((el, off) => {
@@ -93,7 +97,7 @@ async function shoot(p, i) {
 const shots = [];
 let featureCrop = null;
 
-{ // 1) Maç sonu AI raporu (futbol): xG kicker'ı üst 1/3'te, altında momentum
+if (want(0)) { // 1) Maç sonu AI raporu (futbol): xG kicker'ı üst 1/3'te, altında momentum
   const p = await open('/match/9004?store=1&tester=1');
   await proSim(p);
   // Öne çıkan grafik için yalnız kart bölümü (skor başlığı / takım rozetleri yok): manşet + xG kartı
@@ -106,7 +110,7 @@ let featureCrop = null;
   await scrollTo(vis(p.getByText('XG & ŞUT KALİTESİ DENETİMİ', { exact: true })), 24);
   shots[0] = await shoot(p, 0);
 }
-{ // 2) Ana liste, Takip filtresi (Ege Yıldızı)
+if (want(1)) { // 2) Ana liste, Takip filtresi (Ege Yıldızı)
   const p = await open('/match/9001?store=1&tester=0');
   await vis(p.getByLabel('Ege Yıldızı takımını takip et')).click();
   await vis(p.getByLabel('Ege Yıldızı takibini bırak')).waitFor({ timeout: 10000 });
@@ -118,20 +122,20 @@ let featureCrop = null;
       && (await p.getByText("Pro'ya geç", { exact: true }).locator('visible=true').count()) === 0);
   shots[1] = await shoot(p, 1);
 }
-{ // 3) NBA Box Score: tablo başlığı üst 1/4'te
+if (want(2)) { // 3) NBA Box Score: tablo başlığı üst 1/4'te
   const p = await open('/match/9000009101?store=1&tester=0');
   await vis(p.getByRole('tab', { name: 'Box Score' })).click();
   await scrollTo(vis(p.getByText('TOPLAM')), 0); // tablo yüklendi
   await scrollTo(vis(p.getByText('PTS', { exact: true })), 70);
   shots[2] = await shoot(p, 2);
 }
-{ // 4) NBA AI analizi: TS% kartı görünür
+if (want(3)) { // 4) NBA AI analizi: TS% kartı görünür
   const p = await open('/match/9000009101?store=1&tester=1');
   await proSim(p);
   await scrollTo(vis(p.getByText('TS% & HÜCUM VERİMLİLİĞİ', { exact: true })), 24);
   shots[3] = await shoot(p, 3);
 }
-{ // 5) Varsayılan (ücretsiz API): takım takibi + takip bandı
+if (want(4)) { // 5) Varsayılan (ücretsiz API): takım takibi + takip bandı
   const p = await open('/match/9006?store=1&paid=0&tester=0');
   await vis(p.getByLabel('Anadolu Gücü takımını takip et')).click();
   await vis(p.getByLabel('Anadolu Gücü takibini bırak')).waitFor({ timeout: 10000 });
@@ -142,18 +146,22 @@ let featureCrop = null;
   await vis(p.getByText('🔔 Takip ediliyor · maç başlayınca bildirim gelir', { exact: true })).waitFor({ timeout: 10000 });
   shots[4] = await shoot(p, 4);
 }
-{ // 6) Futbol kadro: saha üst kenarı ekranın üstünde
+if (want(5)) { // 6) Futbol kadro: saha üst kenarı ekranın üstünde
   const p = await open('/match/9001?store=1&tester=0');
   await vis(p.getByRole('tab', { name: 'Kadro' })).click();
   await scrollTo(vis(p.getByLabel('Saha dizilişi')), 12);
   shots[5] = await shoot(p, 5);
 }
-{ // 7) Varsayılan: bildirim ayarları (yakında olanlar pasif ve etiketli)
+if (want(6)) { // 7) Varsayılan: bildirim ayarları; tur 11 P2: Sabah NBA Özeti anahtarına kaydır, "Yakında" notu az kalsın
   const p = await open('/settings?store=1&paid=0&tester=0');
   await vis(p.getByText('⚽ Maç Başladı')).waitFor({ timeout: 60000 });
+  const digest = vis(p.getByRole('switch', { name: '🌅 Sabah NBA Özeti' }));
+  await scrollTo(digest, DIGEST_OFFSET);
+  check('kare 7: "🌅 Sabah NBA Özeti" anahtarı ekranda', await digest.isVisible()
+    && ((await digest.boundingBox())?.y ?? -1) >= 0 && ((await digest.boundingBox())?.y ?? 999) < 607);
   shots[6] = await shoot(p, 6);
 }
-{ // 8) Taktik Asistan: 1 soru + yanıt, "Kalan: 2/3"
+if (want(7)) { // 8) Taktik Asistan: 1 soru + yanıt, "Kalan: 2/3"
   const p = await open('/match/9004?store=1&tester=1');
   await proSim(p);
   await vis(p.getByText('Maçın kırılma anı neydi?')).click();
@@ -199,10 +207,10 @@ async function render(html, file, w, h) {
   writeFileSync(OUT + file, toRgbPng(png));
 }
 
-for (let i = 0; i < FRAMES.length; i++) await render(frameHtml(FRAMES[i], shots[i]), FRAMES[i].file, 1080, 1920);
+for (let i = 0; i < FRAMES.length; i++) if (want(i)) await render(frameHtml(FRAMES[i], shots[i]), FRAMES[i].file, 1080, 1920);
 
 // ─────────────────────────────────────────────── öne çıkan grafik (§4)
-const featureHtml = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>
+const featureHtml = () => `<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>
   html,body{margin:0;width:1024px;height:500px;overflow:hidden;background:#0A0E14;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .glow{position:absolute;inset:0;background:radial-gradient(circle 420px at 760px 250px,rgba(245,196,81,0.10),rgba(10,14,20,0))}
   .left{position:absolute;left:56px;top:0;bottom:0;width:520px;display:flex;flex-direction:column;justify-content:center;gap:18px}
@@ -217,7 +225,7 @@ const featureHtml = `<!doctype html><html lang="tr"><head><meta charset="utf-8">
   <div class="left"><p class="brand">Skor<b>+</b></p><p class="slogan">Skoru herkes görür,<br>nedenini sen gör.</p><p class="sub">Futbol · NBA · Türkçe AI</p></div>
   <div class="phone"><img src="${b64(featureCrop)}"></div>
 </body></html>`;
-await render(featureHtml, 'feature-graphic.png', 1024, 500);
+if (want(0)) await render(featureHtml(), 'feature-graphic.png', 1024, 500);
 await b.close();
 
 writeFileSync(
@@ -239,7 +247,7 @@ for (const f of FRAMES) {
   for (const w of FORBIDDEN_WORDS) if (w.test(f.caption) || w.test(f.alt)) errs.push(`${f.file}: yasaklı ifade ${w}`);
   if (f.alt.length > 140) errs.push(`${f.file}: alt metin ${f.alt.length} > 140`);
 }
-const files = [...FRAMES.map((f) => [f.file, 1080, 1920]), ['feature-graphic.png', 1024, 500]];
+const files = [...FRAMES.filter((_, i) => want(i)).map((f) => [f.file, 1080, 1920]), ...(want(0) ? [['feature-graphic.png', 1024, 500]] : [])];
 for (const [file, w, h] of files) {
   const d = readFileSync(OUT + file);
   const width = d.readUInt32BE(16), height = d.readUInt32BE(20), colorType = d[25], depth = d[24];

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FollowErrorNotice } from '@/components/FollowErrorNotice';
+import { FreshnessBanner } from '@/components/FreshnessBanner';
 import { MatchRow } from '@/components/MatchRow';
 import { NightRecapCard } from '@/components/nba/NbaRecapCard';
 import { ReferrerBanner } from '@/components/ReferrerBanner';
@@ -13,6 +14,7 @@ import { Badge, InfoStrip, maxFontScale, StateMessage } from '@/components/ui';
 import { useApiPaid, useFixtureDaysAhead } from '@/hooks/useApiPaid';
 import { usePremium } from '@/hooks/usePremium';
 import { useFollows } from '@/hooks/useFollows';
+import { useFreshness } from '@/hooks/useFreshness';
 import { useMatches, type MatchFilter } from '@/hooks/useMatches';
 import { useNightRecap } from '@/hooks/useNbaRecaps';
 import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
@@ -74,6 +76,9 @@ export default function MatchesScreen() {
     day,
     offsets[offsets.length - 1],
   );
+  // N1 veri tazelik şeridi: eşik seçili sporun planına göre (NBA ücretsiz; null = bilinmiyor → ücretsiz eşik)
+  const nbaPaid = useApiPaid('nba');
+  const fresh = useFreshness(all, sport, sport === 'football' ? footballPaid : nbaPaid);
   const { isPremium, isTestUser, purchasesEnabled } = usePremium();
   const canBuy = isTestUser || purchasesEnabled;
   // Pro satışta değil: test kullanıcısı dışında hap "yakında" der (fiyat/satın alma vaadi yok)
@@ -228,6 +233,9 @@ export default function MatchesScreen() {
           title="Liste yenilenemedi"
           body="Son yüklenen maçlar gösteriliyor. Aşağı çekerek tekrar dene."
         />
+      ) : fresh.visible && fresh.freshness && !loading ? (
+        // N1 (Döngü 27): kaynak gecikince dürüst durum; yenileme hatası varken görünmez (tek şerit kuralı)
+        <FreshnessBanner style={styles.refreshNotice} freshness={fresh.freshness} nowMs={fresh.nowMs} onClose={fresh.dismiss} />
       ) : null}
 
       {loading ? (

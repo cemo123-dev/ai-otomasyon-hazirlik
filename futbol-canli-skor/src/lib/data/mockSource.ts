@@ -3,6 +3,7 @@ import {
   ASSISTANT_QUESTION_LIMIT,
   DEFAULT_PREFS,
   isFinished,
+  isLive,
   type AiReport,
   type AnyTacticalPayload,
   type HalftimePayload,
@@ -61,6 +62,10 @@ const withTeamIds = (m: Match): Match => ({
 
 /** Veri tazeliği taklidi: ilk açılışta "birkaç dakika önce kontrol edildi" */
 const SYNCED_AGO_MS = 7 * 60_000;
+/** N1 (Döngü 27) ?mockStale=1: senkron durmuş gibi canlı maçların son kontrolü 50 dk önce (ücretsiz eşik 45 dk) */
+const STALE_AGO_MS = 50 * 60_000;
+/** Sunucu canlı döngüsü her tikte canlı maçın updated_at'ini yazar; taklit dakikada bir damgalar */
+const LIVE_STAMP_MS = 60_000;
 
 /**
  * Mağaza görseli (?store=1): gerçek milli takım ve gerçek oyuncu adı içeren Türkiye–İskoçya, İtalya–Portekiz
@@ -118,6 +123,16 @@ export function createMockSource(): DataSource {
     new RegExp(`[?&]mockFail=${what}(?:&|$)`).test(globalThis.location.search ?? '') &&
     !(globalThis as { __skorMockOk?: boolean }).__skorMockOk;
   const failList = failOn('list');
+  // e2e (N1, Döngü 27): ?mockStale=1 → liste/maç satırları bayat (canlı 50 dk önce), simülasyon damgalamaz;
+  // ?mockStale=empty → Dün–Yarın listesi boş, son geçmiş maç 16 gün önce NS kalmış (askı taklidi).
+  // Test globalThis.__skorMockOk = true deyince veri tazelenir (öne gelme / yeniden yükleme şeridi kaldırır).
+  const staleMode = (): '1' | 'empty' | null =>
+    (globalThis as { __skorMockOk?: boolean }).__skorMockOk
+      ? null
+      : ((/[?&]mockStale=(1|empty)(?:&|$)/.exec(globalThis.location?.search ?? '')?.[1] as '1' | 'empty' | undefined) ?? null);
+  // Son kontrol anı sabit (açılıştan 50 dk önce): zaman ilerledikçe "ilerleyen senkron" gibi görünmesin
+  const staleAt = new Date(Date.now() - STALE_AGO_MS).toISOString();
+  const staleRow = (m: Match): Match => (staleMode() === '1' ? { ...m, updated_at: staleAt } : { ...m });
   const failRecaps = failOn('recaps');
   // e2e (Döngü 23, T8-1): ?digestmore=N → senaryo maçının N kopyası daha (toplam N+1 maç) (aynı gece, FT) → kartta "Tümünü gör (+N)"
   const moreM = /[?&]digestmore=(\d)(?:&|$)/.exec(globalThis.location?.search ?? '');
@@ -182,7 +197,7 @@ export function createMockSource(): DataSource {
   let timer: ReturnType<typeof setInterval> | null = null;
   const htTicks = new Map<number, number>();
 
-  const emit = (m: Match) => listeners.forEach((l) => l({ ...m }));
+  const emit = (m: Match) => listeners.forEach((l) => l(staleRow(m)));
 
   const update = (id: number, patch: Partial<Match>) => {
     const cur = matches.get(id);
@@ -191,7 +206,7 @@ export function createMockSource(): DataSource {
     const synced = ['home_score', 'away_score', 'status_short', 'elapsed_minute', 'status_detail', 'events', 'stats'].some(
       (k) => k in patch,
     );
-    const next = { ...cur, ...patch, ...(synced ? { updated_at: new Date().toISOString() } : {}) };
+    const next = { ...cur, ...patch, ...(synced && !staleMode() ? { updated_at: new Date().toISOString() } : {}) };
     matches.set(id, next);
     emit(next);
   };
@@ -243,6 +258,13 @@ export function createMockSource(): DataSource {
   };
 
   const tick = () => {
+    // N1: canlı döngü taklidi — değişmeyen canlı maç da dakikada bir "kontrol edildi" damgası alır
+    const stampBefore = Date.now() - LIVE_STAMP_MS;
+    for (const m of matches.values()) {
+      if (isLive(m.status_short) && !staleMode() && Date.parse(m.updated_at ?? '') < stampBefore) {
+        update(m.fixture_id, { status_short: m.status_short });
+      }
+    }
     for (const m of matches.values()) {
       if (m.sport_type === 'nba') {
         if (m.status_short === 'LIVE') tickNba(m);
@@ -332,11 +354,24 @@ export function createMockSource(): DataSource {
       if (/[?&]mockSlow=list(?:&|$)/.test(globalThis.location?.search ?? '')) {
         while (!(globalThis as { __skorMockOk?: boolean }).__skorMockOk) await new Promise((r) => setTimeout(r, 100));
       }
-      return [...matches.values()].filter((m) => m.sport_type === sport).map((m) => ({ ...m }));
+      if (staleMode() === 'empty') return [];
+      return [...matches.values()].filter((m) => m.sport_type === sport).map(staleRow);
     },
     async getMatch(id) {
       const m = matches.get(id);
-      return m ? { ...m } : null;
+      return m ? staleRow(m) : null;
+    },
+    async recentPastMatches(sport, limit = 5) {
+      if (staleMode() === 'empty') {
+        const ko = Date.now() - 16 * 86_400_000;
+        return [{ fixture_id: 9_900_001, status_short: 'NS', kickoff_at: new Date(ko).toISOString(), updated_at: new Date(ko - 3_600_000).toISOString() }];
+      }
+      const now = Date.now();
+      return [...matches.values()]
+        .filter((m) => m.sport_type === sport && Date.parse(m.kickoff_at) < now)
+        .sort((a, b) => Date.parse(b.kickoff_at) - Date.parse(a.kickoff_at))
+        .slice(0, limit)
+        .map((m) => ({ fixture_id: m.fixture_id, status_short: m.status_short, kickoff_at: m.kickoff_at, updated_at: staleRow(m).updated_at }));
     },
     subscribeMatches: (sport, cb) => subscribe((m) => m.sport_type === sport, cb),
     subscribeMatch: (id, cb) => subscribe((m) => m.fixture_id === id, cb),

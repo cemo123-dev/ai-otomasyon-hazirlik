@@ -1475,3 +1475,15 @@ Yapan: tasarımcı ajanı · Zaman: 2026-12-10 17:00, commit `f130485`. Piksel d
 | Özet 4 satır kırpma | **KABUL, "devamı" gereksiz** | Uzun özette (x1.3) 4. satır "… " ile kesiliyor. Özet spec gereği tek-iki cümle; asıl sonuç skor satırında ve etikette zaten var. Satır tümüyle dokunulabilir ve maç ekranına gidiyor. Şart: maç ekranında tam metin görünmeli; görünmüyorsa kırpma yerine P3 olarak kartta `numberOfLines` 5 yapılır. "Devamı" bağlantısı iç içe düğme yaratır, eklenmesin. Sunucu prompt'u özeti ≤ 2 cümle (≈220 karakter) ile sınırlasın. |
 
 Mağaza çekimi kararı: **02 ve 07 için HAZIR.** Açık engel yok (T9-1/T9-2/T8-1 düzeldi). 07'de Sabah NBA Özeti satırı görünür kalıyor. Çekim kuralları: 02 için `?digest=1` (tek maç, 3 satır özet, x1); `tester=0` ve hap "✦ Pro · yakında" `check()` ile doğrulansın; "Örnek veri" bandı mağaza karesinde bulunmasın (mağaza modu). Çekimler `store/` altına koordinatörce alınır.
+
+
+## Tasarım incelemesi (tur 11)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-10 17:30. `node e2e/store_shots.mjs` çalıştı (hata yok, tüm check() OK, `kare 2 (tester=0)`: hap "✦ Pro · yakında", "Pro'ya geç" yok; `FORBIDDEN_TEXT` kontrolü temiz: ÖNİZLEME / "Örnek veri ·" bandı yok). Betik `?store=1` kullanıyor (`?digest=1` kullanmıyor; 02 ve 07 futbol/ayarlar karesi, gece kartı zaten görünmez). `git status`: yalnız `store/02-takip-listesi.png` ve `store/07-bildirim-ayarlari.png` değişti; başka store dosyası değişmedi, geri alma gerekmedi.
+
+| Görsel | Sonuç | Not |
+|---|---|---|
+| 02-takip-listesi | **ONAY (P3 not)** | Başlık hapı "✦ Pro · yakında", bant ve rozet yok, Takip filtresi seçili, tek maç, altyazı okunur, "Örnek verilerle gösterilmiştir." notu var. Alt ~%35 boş (tek maç); P3, istenirse ikinci takım takibi eklenerek doldurulur. |
+| 07-bildirim-ayarlari | **DÜZELT (P2)** | **Tur 10'daki "07'de Sabah NBA Özeti görünür" iddiam yanlıştı**: kare 607 px yüksekliğinde, yalnız ilk 4 satır (Maç Başladı, Devre Arası, Baskı Alarmı, Kırmızı Kart) görünüyor; Sabah NBA Özeti 6. satır, karede yok. Üstelik 3 satır turuncu "Yakında: canlı veri altyapısı genişleyince açılacak." diyor; "Bildirimleri sen seç" altyazısıyla çelişen zayıf bir kare. Öneri (kod değişikliği ayrı iş): `store_shots.mjs` 07'de `paid=1` ile ya da "Yakında" notu olmayan satırları üste getirerek, `scrollTo(vis(getByRole('switch', { name: '🌅 Sabah NBA Özeti' })), 300)` ile kaydır; alt metin güncellensin ("… sabah NBA özeti açık"). |
+
+Sonuç: 02 mağazaya hazır; 07 mağazaya hazır DEĞİL (içerik açısından yeni satırı göstermiyor, çekim betiği değişikliği gerekiyor). Kod değiştirilmedi.

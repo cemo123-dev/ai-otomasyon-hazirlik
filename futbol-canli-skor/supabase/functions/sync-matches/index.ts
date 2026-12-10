@@ -11,6 +11,7 @@ import {
   apiGet,
   checkPaidPlan,
   footballFeature,
+  isFootballSuspended,
   getFixturesByIds,
   hasQuotaForOptional,
   hasQuotaForStatus,
@@ -90,6 +91,7 @@ async function syncSchedule() {
     try {
       fixtures = (await apiGet(`/fixtures?date=${date}&timezone=${TZ}`, KEY)).filter(isTracked);
     } catch (e) {
+      if (isFootballSuspended(e)) throw e; // Döngü 26: askıda kalan tarihler denenmez
       skipped.push(`${date}: ${e instanceof Error ? e.message : e}`);
       continue;
     }
@@ -142,6 +144,7 @@ async function syncSchedule() {
     existingRows: existingStandingsRows,
     release: releaseStandings,
     fetch: (t) => apiGet(`/standings?league=${t.league_id}&season=${t.season}`, KEY),
+    isFatal: isFootballSuspended,
     store: storeStandings,
   });
   return { scheduled: count, enriched, skipped, standings, budget, quota: lastQuotaRemaining() };
@@ -317,6 +320,7 @@ async function syncLive(minutely: boolean) {
         if (stErr) throw stErr;
         statusFixed += rows.length;
       } catch (e) {
+        if (isFootballSuspended(e)) throw e; // Döngü 26
         console.warn(`[sync-matches] ${date} durum güncellemesi atlandı:`, e instanceof Error ? e.message : e);
       }
     }

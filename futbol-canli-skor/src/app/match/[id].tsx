@@ -34,7 +34,8 @@ import { TeamLogo } from '@/components/TeamLogo';
 import { Badge, Card, CardTitle, LiveMinute, maxFontScale } from '@/components/ui';
 import { useAlerts } from '@/hooks/useAlerts';
 import { useAnalysis } from '@/hooks/useAnalysis';
-import { usePaidFeature } from '@/hooks/useApiPaid';
+import { useApiPaid, usePaidFeature } from '@/hooks/useApiPaid';
+import { useNow } from '@/hooks/useFreshness';
 import { teamKey, useFollows } from '@/hooks/useFollows';
 import { useHalftime, type HalftimeState } from '@/hooks/useHalftime';
 import { useMatch } from '@/hooks/useMatch';
@@ -43,6 +44,7 @@ import { useShowcase } from '@/hooks/useShowcase';
 import { usePreview, type PreviewState } from '@/hooks/usePreview';
 import { enterLiveScreen } from '@/lib/appSignals';
 import { clockTime } from '@/lib/days';
+import { isMatchStale } from '@/lib/freshness';
 import { isMeaningfulContentView } from '@/lib/reviewPolicy';
 import { noteContentViewed } from '@/lib/reviewPrompt';
 import { getNbaStats, isFinished, isLive, isNbaPayload, isOff, offLabel, type Match } from '@/lib/types';
@@ -366,6 +368,10 @@ function ScoreHeader({ m }: { m: Match }) {
   const big = (m.home_score ?? 0) >= 100 || (m.away_score ?? 0) >= 100;
   // İki ad aynı puntoda yazılır (tasarım B-1): boyut iki takım için birlikte hesaplanır
   const nameSize = Math.min(teamNameSize(m.home_team), teamNameSize(m.away_team));
+  // N1 (Döngü 27): kaynak gecikmişse güncelleme satırı uyarı renginde ve "(gecikmiş)" ekli (yeni satır yok)
+  const paid = useApiPaid(m.sport_type);
+  const nowMs = useNow();
+  const stale = live && isMatchStale(m, nowMs, paid);
   return (
     <View style={styles.scoreCard}>
       {/* Tasarım tur 3 T3-1: iki katman. (1) üç sütunlu satır; (2) altta tam genişlikte "Son güncelleme" */}
@@ -394,8 +400,9 @@ function ScoreHeader({ m }: { m: Match }) {
       {/* Veri tazeliği: gecikme gizlenmez. Orta sütunda büyük yazıda takip haplarının üstüne biniyordu
           (lf1-mac-buyukyazi); artık kendi tam genişlikteki satırında, tek satır. */}
       {(live || done) && m.updated_at ? (
-        <Text style={styles.fresh} numberOfLines={1} {...maxFontScale(1.3)}>
+        <Text style={[styles.fresh, stale && styles.freshStale]} numberOfLines={1} {...maxFontScale(1.3)}>
           Son güncelleme {clockTime(m.updated_at)}
+          {stale ? ' (gecikmiş)' : ''}
         </Text>
       ) : null}
     </View>
@@ -537,6 +544,7 @@ const styles = StyleSheet.create({
     marginTop: space(3),
     fontVariant: ['tabular-nums'],
   },
+  freshStale: { color: colors.warning },
   muted: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
   cardTitle: { color: colors.text, fontWeight: '800', fontSize: 16 },
   retry: {

@@ -63,3 +63,15 @@ Deno.test('d25 askı (D19 bulgu 3): sync-nba askıda tarih sorgusu yedeğine ve 
   const nba = await Deno.readTextFile(new URL('../_shared/nbaApi.ts', import.meta.url));
   assert(nba.includes('export const isNbaSuspended = (e: unknown): boolean => e instanceof Error && e.message === NBA_SUSPENDED_ERROR;'));
 });
+
+Deno.test('d26 askı: sync-matches fikstür / durum / detay / puan durumu döngüleri ilk askı hatasında durur (kaynak)', async () => {
+  const src = await Deno.readTextFile(new URL('../sync-matches/index.ts', import.meta.url));
+  assertEquals((src.match(/if \(isFootballSuspended\(e\)\) throw e;/g) ?? []).length, 2, 'fikstür + durum tarih döngüleri');
+  const sched = src.slice(src.indexOf('async function syncSchedule'));
+  assert(sched.indexOf('if (isFootballSuspended(e)) throw e;') < sched.indexOf('skipped.push('));
+  assert(src.includes('isFatal: isFootballSuspended,'), 'puan durumu');
+  const af = await Deno.readTextFile(new URL('../_shared/apiFootball.ts', import.meta.url));
+  assert(af.includes('export const isFootballSuspended = (e: unknown): boolean => e instanceof Error && e.message === SUSPENDED_ERROR;'));
+  const byIds = af.slice(af.indexOf('export async function getFixturesByIds'), af.indexOf('export function isTracked'));
+  assert(byIds.indexOf('if (isFootballSuspended(e)) throw e;') < byIds.indexOf("atlandı:"), 'tek tek detay (kadro) döngüsü');
+});

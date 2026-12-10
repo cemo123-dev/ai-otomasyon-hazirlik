@@ -212,6 +212,8 @@ export async function checkPaidPlan(key: string, now = Date.now()): Promise<Plan
 /** Döngü 24: askı tek satırla bildirilir (≤ 10 dk'da bir); fırlatılan hata kısa ve tanınır */
 const warnSuspended = createSuspendWarner();
 export const SUSPENDED_ERROR = 'API-Football: HESAP ASKIDA (access suspended)';
+/** Döngü 26: askı hatası mı (döngüler ilk askı hatasında durur; askıda her istek aynı yanıtı alır) */
+export const isFootballSuspended = (e: unknown): boolean => e instanceof Error && e.message === SUSPENDED_ERROR;
 function checkSuspended(body: Json): void {
   const why = suspendedReason(body);
   if (!why) return;
@@ -270,6 +272,7 @@ export async function getFixturesByIds(ids: number[], key: string): Promise<Json
     try {
       out.push(...(await apiGet(`/fixtures?id=${id}`, key)));
     } catch (e) {
+      if (isFootballSuspended(e)) throw e; // Döngü 26: askıda kalan maçlar denenmez
       // Bir maçın detayı alınamazsa diğerleri yine yazılsın; bir sonraki çalıştırmada tekrar denenir
       console.warn(`[api-football] fixture ${id} atlandı:`, e instanceof Error ? e.message : e);
     }

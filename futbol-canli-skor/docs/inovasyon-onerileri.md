@@ -6,6 +6,11 @@
 > **Sürüm 4 (2026-11-18, yön değişikliği):** Google Play yayını (~2-3 hafta) ve API-Football Pro (7.500/gün; NBA ücretsiz 100/gün). Yeni §0 "Play + Pro API yol haritası" önceki sıralamanın yerine geçer; migration numaraları §0.6 sonundaki tabloya göre değişti; F6 iptal; F12b yalnız NBA. Aşağıdaki Sürüm 2-3 notları tarihsel kayıttır.
 > **Sürüm 5 (2026-12-10, inovasyon ajanı):** F12b kodda tamam (GELISTIRMELER 3.45; 0026 prod'da, `nba-sync-tick` deploy bekliyor). Sıradaki iş **F1 Sabah NBA özeti uygulamaya hazır: yeni §0.9** (0027 son taslağı, iki geçiş 09:05/09:35 TSİ, maç başına 1 Gemini özeti yalnız uygulama içinde, push deterministik, cron `skor-nba-digest`, 24 Deno vakası, geri dönüş, risk, KPI). §4.1'deki eski taslak §0.9'a yönlendirildi.
 > **Sürüm 3 (Döngü 3):** F12a kodda tamam (3.31). F3+F4 (0017) geliştirmede. F12b (§4.4) mevcut koda göre uygulamaya hazır: son 0026 SQL'i (geri dönüş bloğuyla), `_shared/scheduler.ts` API'si, 20 Deno vakası, entegrasyon noktaları, log kontrol planı ve pazarlama §4.9'a uygun metin değişikliği.
+> **Sürüm 6 (2026-12-10, inovasyon ajanı) — durum özeti.**
+> **Yapıldı:** §0.6'daki ilk 8 iş tamam (P0 Pro API hazırlığı, P1 1.1.1 AAB build'i, P2 RevenueCat, F5, F10, P3, F2, F12b). F1 Sabah NBA özeti yapıldı ve deploy edildi, **kapalı** (`nba_digest_enabled=false`). F7 "Hata bildir" yapıldı.
+> **Bloklu:** (1) API-Sports hesabı askıda; veri 24.11'den beri güncel değil. (2) Play hesabı açılmadı: kapalı test saati başlamadı, P1 build'i mağazaya gidemiyor. (3) API-Football Pro ödemesi gelecek hafta: P0 bayrağı, F10 tabloları, F1 canlı değeri ödeme + askı kalkınca açılır.
+> **Yeni yön:** Askı ve Play beklenirken veri gerektirmeyen, önizleme (`EXPO_PUBLIC_PREVIEW_MODE=1`) ile test edilebilen işler öne alındı: yeni **§0.10 sıralama** ve **§0.11 spesifikasyon (N1 Veri tazelik bandı)**. Bu bölümlerde çelişki olursa §0.10-0.11 geçerlidir.
+
 > **Kurallar:** Her öneri ücretsiz API-Sports planında (futbol 100 istek/gün ve NBA 100 istek/gün, **ayrı kotalar**) çalışır. Çalışmıyorsa açıkça "ücretli plan gerekir" yazar. Bahis, yayın, lisanssız veri, resmî lig/kulüp markası, uydurma sosyal kanıt yok. Kişisel veri en azda tutulur (KVKK).
 > "⚠ doğrulanmalı" işareti, uygulamadan önce kontrol edilmesi gereken bilgiyi gösterir.
 
@@ -540,6 +545,131 @@ select cron.schedule('skor-nba-digest-cleanup', '57 4 * * *',
 5. Elle uçtan uca test (§0.9.8), sonra `nba_digest_enabled` → `true`.
 6. Ertesi sabah: `cron.job_run_details` (`skor-nba-digest`), fonksiyon logu, `nba_digest_log`, `nba_game_recaps`.
 7. (İsteğe bağlı) `nba_featured_players` listesini doldur ⚠ güncel kadro.
+
+---
+
+## 0.10 Sıralama, Sürüm 6 (askı ve Play beklerken) — devam: §0.6'nın sonrası
+
+> Yapan / zaman: inovasyon ajanı, 2026-12-10 21:23
+> Ölçüt: **veri gerektirmeyen + önizlemeyle test edilebilen + OTA ile gidebilen** iş önce. Veri hattı (askı) ve Play (hesap yok) kapalıyken kullanıcıya değer veren ve mağaza öncesi güveni koruyan işler. ICE = I x C x E (1-10). "Veri" sütunu: iş taze veri olmadan doğrulanabilir mi.
+
+| # | İş | I | C | E | ICE | Efor | Migration | Veri/Play bağımlılığı | Neden bu sırada |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | **N1 Veri tazelik bandı** (yeni): kaynak gecikince "Skorlar gecikmiş olabilir, en son HH:MM" şeridi | 7 | 8 | 9 | **504** | S | Yok | Veri gerekmez; mock ile test; OTA | Askı sürerken kullanıcıya yanlış skor yerine dürüst durum; Play incelemesinde "bozuk uygulama" algısını azaltır. Sonuç: askıda yaşanan en görünür sorunu doğrudan karşılar. |
+| 2 | **F8 Takvime ekle** | 5 | 8 | 9 | 360 | S | Yok | Veri gerekmez (fikstür satırı yeter); OTA | Native modül yok (`Linking.openURL` ile Google Takvim şablonu); Pro ile fikstür ufku +7 gün olunca değeri artar. |
+| 3 | **N3 Son listeyi önbellekten göster** (yeni): açılışta son başarılı liste anında, üstte "çevrimdışı/eski" notu | 6 | 7 | 7 | 294 | M | Yok | Veri gerekmez; OTA | Soğuk açılış ve zayıf ağ hissi; N1 ile aynı "tazelik" dilini paylaşır. |
+| 4 | **N2 Sessiz saatler** (yeni): bildirim ayarına "00:00-08:00 sessiz" | 6 | 7 | 7 | 294 | M | 0029 (`notification_prefs.quiet_hours`) | Veri gerekmez; sunucu tarafı gönderimde süzme | NBA sabah özeti (F1) açılınca gece bildirimi şikâyeti riskini önceden kapatır. ⚠ Gönderim yolu (`notify_users`) henüz bu iş için incelenmedi. |
+| 5 | **F14 Takip yedeği / taşıma kodu** | 6 | 7 | 6 | 252 | S-M | 0029 (N2 seçilmezse) / 0030 | Veri gerekmez; RPC testi | Play'e geçişte ve telefon değişiminde birikimi korur; imza anahtarı doğru yüklenirse APK -> Play geçişi zaten korunur, bu yüzden 4. sırada değil. |
+| 6 | **F15 Haftalık "Takımının haftası"** | 6 | 6 | 5 | 180 | M | 0030 | **Taze veri ister**; askı kalkmadan doğrulanamaz | Pazarlama 4 haftalık pencerenin dışına ertelemişti; veri dönünce. |
+| 7 | **F9 NBA/Türk oyuncu takibi** | 6 | 6 | 5 | 180 | M | 0031 | **Taze box score ister** (ücretsiz NBA 100/gün) | F1 açıldıktan ve veri dönünce. |
+| 8 | **F11 Ana ekran widget'ı** | 6 | 6 | 2 | 72 | L | Yok | Native build; Play hesabı sonrası | Yeni native build gerekir; P1 sonrası bir sonraki 1.x. |
+
+**Numara notu:** Bir sonraki boş migration **0029**. N1 ve F8 migration istemez. 0029 önce N2'ye (seçilirse) verilir; N2 yapılmazsa F14'e. F15/F9 sonraki numaraları alır.
+**Not (kesilen/ertelenen):** F13 web önizleme sayfası Play bağlantısı ve hesap belli olunca (bağlantı yapısı Play'e göre değişir). F6 iptal kalır.
+**Sıra gerekçesi (ICE dışı kural):** 1-4 taze veri istemez; 6-7 veri ister, askı kalkmadan "çalışıyor" denemez; 8 Play'e bağlı.
+
+---
+
+## 0.11 Spesifikasyon — N1 Veri tazelik bandı ("Skorlar gecikmiş olabilir") — uygulamaya hazır
+
+> Yapan / zaman: inovasyon ajanı, 2026-12-10 21:23
+> Durum: yalnız spesifikasyon. Kod, migration, deploy yok. Migration **gerekmez** (client taraflı; veri zaten `matches.updated_at` ile geliyor).
+
+### 0.11.1 Sorun
+`matches.updated_at` "veri kaynağının bu maç için son kontrol edildiği an"dır (`src/lib/types.ts:74-75`). Şu an yalnız canlı veya biten maçta küçük "Son güncelleme HH:MM" yazısı var (`src/components/MatchRow.tsx:113` yalnız `live`; `src/app/match/[id].tsx:396-399` canlı veya bitmiş). Senkron durunca (API-Sports askısı, kota, ağ) **liste yine normal görünür**: kickoff saati geçmiş ama durumu hâlâ `NS` olan maç, veya 40 dakikadır dakikası değişmeyen "canlı" maç. Kullanıcı yanlış skor görüp güvenini kaybeder, mağaza yorumunda "skorlar yanlış" yazar. Bugün (24.11'den beri askı) bu durum fiilen yaşanıyor.
+
+### 0.11.2 Kullanıcı hikâyeleri
+1. Kullanıcı olarak ana ekranda **veri gecikmişken** kısa bir şerit görürüm: "Skorlar gecikmiş olabilir. Veri kaynağı en son 19:42'de güncellendi." Böylece listeye körü körüne güvenmem.
+2. Kullanıcı olarak veri tekrar akmaya başlayınca şerit **kendiliğinden kalkar**; elle bir şey yapmam.
+3. Kullanıcı olarak şeridi kapatabilirim; veri aynı kaldıkça tekrar sormaz, **yeni bir gecikme** başlarsa tekrar çıkar.
+4. Kullanıcı olarak gecikmiş maçın ekranında "Son güncelleme" satırının **uyarı renginde** ve "(gecikmiş)" ekiyle yazıldığını görürüm.
+5. Maçsız gün/saatte (boş liste, hepsi `NS` ve kickoff gelecekte) **şerit çıkmaz** (yanlış alarm yok).
+6. Ekran okuyucu kullanıcısı şeridi "uyarı" olarak duyar; büyük yazıda şerit taşmaz.
+7. Geliştirici olarak şerit eşiği **plana göre** ayarlanır: ücretli plan dakikalık senkron (eşik kısa), ücretsiz 30 dk (eşik uzun).
+
+### 0.11.3 Kural (saf modül `src/lib/freshness.ts`)
+```ts
+export const STALE_LIVE_MS_PAID = 10 * 60_000;   // canlı maç, dakikalık senkron varken
+export const STALE_LIVE_MS_FREE = 45 * 60_000;   // 30 dk cron + pay
+export const OVERDUE_NS_MS      = 20 * 60_000;   // kickoff geçti, hâlâ NS/TBD ve kickoff'tan sonra hiç kontrol edilmedi
+export type Freshness = { stale: boolean; lastSyncMs: number | null; staleCount: number };
+export function assessFreshness(matches: Match[], nowMs: number, paid: boolean | null): Freshness
+```
+- `staleCount`: (a) `isLive(status_short)` ve `nowMs - updated_at > eşik(paid)`; (b) `status_short` `NS` veya `TBD`, `nowMs - kickoff_at > OVERDUE_NS_MS` ve `updated_at < kickoff_at` (ya da `updated_at` yok). `paid === null` (plan bilinmiyor) iken ücretsiz eşik (daha az alarm).
+- `lastSyncMs`: dizideki en büyük `updated_at` (yoksa `null`).
+- `stale = staleCount >= 1`. Ertelenen/iptal (`isOff`) ve bitmiş maç sayılmaz. Girdi: seçili sporun **tüm** satırları (`useMatches` dönüşündeki `all`; gün filtresi uygulanmaz).
+- Tek maç için `isMatchStale(m, nowMs, paid)` (aynı kural), maç ekranı kullanır.
+- Saf modül: React Native içe aktarması yok; `status.ts` desenini izler (Deno testiyle doğrulanır).
+
+### 0.11.4 Dayanılan kod noktaları (okundu)
+| Nokta | Dosya:satır | Ne yapılır |
+|---|---|---|
+| `Match.updated_at` alanı | `src/lib/types.ts:74-75` | Okunur, değişmez. |
+| Canlı/bitmiş durum yardımcıları, `isOff`, `isTimeTbd` | `src/lib/status.ts:5-25`, `:50` | `freshness.ts` içinden kullanılır (`isLive`, `isOff`). |
+| `useMatches(...)` ve `all` dönüşü; öne gelince yeniden yükleme, Realtime birleştirme (`mergeMatch`) | `src/hooks/useMatches.ts:29-104`, `src/app/index.tsx:70-76` | Hook değişmez; `all` (Map) şeride beslenir. |
+| `updated_at` kolonu liste sorgusunda geliyor | `src/lib/data/supabaseSource.ts:35` (`LIST_COLUMNS`), `:82` | Ek sorgu yok, ek kota yok. |
+| Plan bilgisi `useApiPaid('football'|'nba')` (`true/false/null`) | `src/app/index.tsx:63`, `src/hooks/useApiPaid.ts:71` | Eşik seçimi. NBA ücretsiz kalır: `useApiPaid('nba')`. |
+| Mevcut üst uyarı şeritleri (yenileme hatası) ve `InfoStrip` | `src/app/index.tsx:224-231`, `src/components/ui.tsx:149-170` (`tone`, `onClose`, `pressLabel`) | Yeni şerit `refreshError` şeridinin hemen altında; aynı `styles.refreshNotice` (`index.tsx:468`). Aynı anda ikisi gerekiyorsa yalnız `refreshError` görünür (tek şerit kuralı). |
+| `clockTime(iso)` (cihaz saati, tr-TR) | `src/lib/days.ts:54-55` | "en son HH:MM". Gün farkı varsa tarih de (`dd.MM HH:mm`, küçük yardımcı `freshnessLabel`). |
+| Maç ekranı güncelleme satırı | `src/app/match/[id].tsx:396-399`, stil `styles.fresh` | Gecikmişse uyarı rengi + "(gecikmiş)". Yeni satır eklenmez. |
+| Liste satırındaki güncelleme yazısı | `src/components/MatchRow.tsx:113` | **Değişmez** (satır kalabalığı; şerit yeter). |
+| Önizleme/mock veri tazeliği | `src/lib/data/mockSource.ts:63` (`SYNCED_AGO_MS`), `:89` (`updated_at` ataması), `:114-119` (`?mockFail=` kalıbı) | `?mockStale=1` eklenir (aşağıda). |
+| e2e kalıbı ve toplu script | `e2e/refresh_error_ui.mjs`, `package.json:44` (`e2e`) | Yeni e2e eklenir. |
+
+### 0.11.5 Arayüz
+- Konum: `index.tsx`'te `refreshError` şeridinin altında (satır 231'den sonra), `ReferrerBanner`'ın altında değil; sıra: `PreviewBanner` -> `FollowErrorNotice` -> `ReferrerBanner` -> **yenileme hatası** -> **N1 şeridi**.
+- Bileşen: `src/components/FreshnessBanner.tsx` (yeni, ~40 satır): `InfoStrip` `tone="warning"`, başlık **"Skorlar gecikmiş olabilir"**, gövde **"Veri kaynağı en son {HH:MM} güncellendi. Düzelince liste kendiliğinden yenilenir."**; `lastSyncMs` yoksa gövde **"Veri kaynağından yanıt alınamıyor."** `onClose` ile kapatılır. Nedeni (askı, kota) kullanıcıya söylenmez; suçlama ve teknik ayrıntı yok.
+- Kapatma: bellekte `dismissedAtSync = lastSyncMs`; `lastSyncMs` ilerlemedikçe gizli; ilerleyip tekrar bayatlarsa yeniden görünür. Kalıcı saklama yok (oturum içi, `appSignals.ts` deseni).
+- Yenileme: `useFreshness(all, paid)` hook'u 60 sn'lik zamanlayıcıyla `nowMs` günceller (veri değişmese de şerit zamanla çıksın) ve `AppState` `active` olunca hemen yeniden hesaplar. Zamanlayıcı yalnız ekran odaktayken çalışır (`useFocusEffect`).
+- Erişilebilirlik: `accessibilityRole="alert"` (ilk görünüşte bir kez okunur), büyük yazıda tam genişlik ve satır kaydırma (`maxFontScale` kullanımı `match/[id].tsx` ile uyumlu).
+- Pazarlama: şerit tazelik iddiası değildir, aksine güven mesajıdır; "anlık/canlı garanti" metni eklenmez (pazarlama §4.9 ile uyumlu).
+
+### 0.11.6 Migration
+**Yok.** (0029 bu iş için ayrılmaz.) İleride sunucu tarafı "sistem durumu" gerekirse: `app_config.sync_status` satırı + tek satırlık RPC düşünülebilir, ama bu spesifikasyonun kapsamı dışında; istemci hesabı sunucu mesajına bağımlı olmadan çalışır (askıda sunucu da cevap vermeyebilir).
+
+### 0.11.7 Testler
+**Deno (`supabase/functions/tests/freshness.test.ts`, `import '../../../src/lib/freshness.ts'`, `paidFeatures` testindeki desen; ⚠ Deno içe aktarma uzantısı `status.ts` ile aynı biçimde doğrulanmalı):**
+1. Taze canlı maç (updated_at 2 dk önce, ücretli) -> `stale=false`.
+2. Canlı maç 11 dk önce, ücretli -> `stale=true`; aynı maç ücretsiz/null -> `false`; 46 dk -> ücretsizde `true`.
+3. `NS`, kickoff 25 dk önce, `updated_at` kickoff'tan önce -> `true`; `updated_at` kickoff'tan sonra -> `false`; kickoff 10 dk önce -> `false`; kickoff gelecekte -> `false`.
+4. `PST`/`CANC`/`FT`/`AET` hiçbir zaman sayılmaz (eski `updated_at` olsa bile).
+5. Boş liste -> `stale=false`, `lastSyncMs=null`.
+6. `updated_at` `null`/geçersiz tarih + canlı -> `stale=true` (güvenli taraf: bilinmeyen = gecikmiş), çökmez.
+7. `lastSyncMs` en büyük `updated_at`; `staleCount` doğru sayılır.
+8. Saat dilimi: `kickoff_at` ISO `+00:00` ve `+03:00` aynı sonucu verir (Date.parse).
+9. Kapatma mantığı (saf yardımcı `shouldShow(f, dismissedAtSync)`): kapatılmış + `lastSyncMs` aynı -> gizli; `lastSyncMs` ilerledi ama stale -> görünür.
+10. Tür testi: `npm run typecheck`, `npm run lint`.
+
+**e2e (`e2e/stale_banner_ui.mjs`, `?mockStale=1`; `package.json` `e2e` zincirine eklenir):**
+- `?mockStale=1` ile açılış: şerit "Skorlar gecikmiş olabilir" görünür; ekran görüntüsü `e2e/shots/fr1-stale.png` (390x844 ve büyük yazı).
+- Kapat -> şerit kalkar; sayfa yeniden yüklenmeden 60 sn+ sonra geri gelmez.
+- `__skorMockOk`/`mockStale` kapatılıp `visibilitychange` ile yeniden yükleme -> şerit kalkar (tazelendi).
+- `?mockStale=1&mockFail=list` (refreshError ile birlikte): yalnız "Liste yenilenemedi" görünür (tek şerit kuralı).
+- Normal mock (`SYNCED_AGO_MS=7 dk`): şerit **görünmez** (yanlış alarm yok), mevcut 23 e2e'nin görüntüleri değişmez.
+- Maç ekranı: `?mockStale=1` ile canlı maç aç -> "Son güncelleme HH:MM (gecikmiş)" uyarı renginde.
+
+### 0.11.8 Kabul kriterleri
+1. `freshness.ts` saf, RN içe aktarması yok; Deno testlerinin tamamı yeşil; `typecheck` ve `lint` temiz.
+2. Taze veride (varsayılan mock) şerit hiç görünmez; mevcut e2e zinciri (23 senaryo) değişmeden geçer.
+3. `?mockStale=1` ile şerit, kapatma ve tazelenince kalkma uçtan uca doğrulanır; ekran görüntüleri 390 px ve büyük yazıda taşmadan.
+4. Ek sunucu isteği ve ek veritabanı sorgusu **0** (yalnız mevcut liste verisi kullanılır). Kota etkisi yok.
+5. Şerit metni neden belirtmez, "garanti/anlık" iddiası içermez; Türkçe karakterler (ı, ş, ğ) doğru.
+6. Yenileme hatası şeridi ile aynı anda ikisi görünmez.
+7. OTA ile gidebilir: native bağımlılık yok (`expo-updates` kanalı `production`; `update:prod`).
+
+### 0.11.9 Riskler ve önlemler
+| Risk | Etki | Önlem |
+|---|---|---|
+| **Yanlış alarm:** `updated_at` yalnız veri değişince güncelleniyorsa (kontrol edilip değişmeyen satır güncellenmiyorsa) sağlıklı canlı maç da bayat görünür | Sürekli şerit, kullanıcı alışır/güveni düşer | ⚠ **Uygulamadan önce doğrula:** `sync-matches` canlı döngüsünün her kontrolde `updated_at`'i yazıp yazmadığına bak (0013 yorumu "son kontrol edildiği an" diyor; upsert değişmeyen satırda tetikleyiciyi çalıştırır mı). Yazmıyorsa eşiği canlı için `45/90 dk`'ya çek veya şeridi yalnız (b) kuralına (NS overdue) ve `lastSyncMs` genel bayatlığına (örn. canlı maç var ve **hiçbir** satır 15 dk içinde güncellenmedi) bağla. |
+| Askı sırasında şerit **sürekli** görünür (bugünkü gerçek durum) | Şerit kalıcı, bilgi değeri düşer | Bu doğru davranıştır; kapatma özelliği ve "lastSyncMs ilerlemedikçe gizli" bunu hafifletir. |
+| Cihaz saati yanlış | Yanlış alarm/alarmsızlık | Eşikler dakika mertebesi; saat sapması çok büyükse şerit görünebilir. Kabul edilebilir; sunucu saati getirme kapsam dışı. |
+| Ücretsiz->ücretli plan geçişinde eşikler değişir | Kısa süreli yanlış alarm | Plan, `useApiPaid` ile canlı okunur (`null` iken ücretsiz eşik). Pro açılışı sonrası ilk senkron beklenir. |
+| Şerit tazelik pazarlama iddiasıyla çelişir mi | İtibar | Çelişmez: dürüstlük göstergesidir. Mağaza açıklamasında "gerçek zamanlı" ifadesi yasak listesindedir (pazarlama §8). |
+| Kapalı test kullanıcıları şeridi "uygulama bozuk" diye yorumlar | Play puanı | Metin sakin ve eylemsiz ("düzelince kendiliğinden yenilenir"); Pro bağlantısı yok. |
+| Performans | Düşük | Hesap O(n), n ~ 100 satır, 60 sn'de bir; `useMemo` ile yalnız `all`/`nowMs` değişince. |
+
+### 0.11.10 Uygulama sırası (tahmini 0,5-1 gün)
+1. `freshness.ts` + Deno testleri (önce, kırmızı). 2. `FreshnessBanner` + `index.tsx` entegrasyonu + `match/[id].tsx` uyarı rengi. 3. `mockSource` `?mockStale=1`. 4. `e2e/stale_banner_ui.mjs` ve `package.json` zinciri. 5. Risk 1'in doğrulaması (sunucu kodu okuması) **adım 1'den önce** yapılmalı; sonucuna göre eşik tablosu kesinleşir. 6. `npm run update:prod` ile OTA (kullanıcı OTA'yı onaysız yayınlama iznine sahip; hafıza notu).
 
 ---
 

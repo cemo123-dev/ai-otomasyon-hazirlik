@@ -173,6 +173,11 @@ export type StandingsDeps = {
   /** API isteği (1 istek) */
   fetch: (t: StandingsTarget) => Promise<Json[]>;
   /**
+   * Döngü 26: bu hata döngüyü durdurur mu (ör. hesap askısı: kalan ligler aynı yanıtı alır). true → hak geri verilir,
+   * kalan ligler atlanır, reason 'suspended'. Verilmezse her lig ayrı denenir (eski davranış).
+   */
+  isFatal?: (e: unknown) => boolean;
+  /**
    * Satırları yazar; `prune` true ise bu lig+sezonun eski (bu çekimde gelmeyen) satırlarını da siler.
    * prune false: kısmi yanıt şüphesi (atlanan satır / keskin düşüş) ya da mevcut satır sayısı bilinmiyor.
    */
@@ -239,6 +244,11 @@ export async function syncStandings(targets: StandingsTarget[], deps: StandingsD
     } catch (e) {
       warn(`[standings] ${t.league_id}/${t.season} atlandı: ${e instanceof Error ? e.message : e}`);
       await deps.release(t);
+      if (deps.isFatal?.(e)) {
+        res.reason = 'suspended';
+        res.skipped += targets.length - targets.indexOf(t) - 1;
+        break;
+      }
     }
   }
   return res;

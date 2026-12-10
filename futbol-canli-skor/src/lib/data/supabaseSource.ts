@@ -90,6 +90,18 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       return ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
     },
 
+    async recentPastMatches(sport, limit = 5) {
+      const { data, error } = await sb
+        .from('matches')
+        .select('fixture_id, status_short, kickoff_at, updated_at')
+        .eq('sport_type', sport)
+        .lt('kickoff_at', new Date().toISOString())
+        .order('kickoff_at', { ascending: false })
+        .limit(limit);
+      if (error) return [];
+      return (data ?? []) as Pick<Match, 'fixture_id' | 'status_short' | 'kickoff_at' | 'updated_at'>[];
+    },
+
     async getMatch(fixtureId) {
       const query = (cols: string) => sb.from('matches').select(cols).eq('fixture_id', fixtureId).maybeSingle();
       let { data, error } = await query(FULL_COLUMNS);

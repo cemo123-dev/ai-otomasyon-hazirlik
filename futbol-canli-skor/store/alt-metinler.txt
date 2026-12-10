@@ -21,8 +21,8 @@
   altyazı: Kadro, diziliş, oyuncu puanları
   alt metin: Futbol maçı kadrosu: saha üzerinde diziliş ve maç sonu oyuncu puanları.
 07-bildirim-ayarlari.png
-  altyazı: Bildirimleri sen seç (⚠ öneri)
-  alt metin: Bildirim ayarları: maç başladı bildirimi açık; diğer alarmlar yakında.
+  altyazı: Takımının gece maçı, sabah tek bildirimde (⚠ öneri)
+  alt metin: Bildirim ayarları: Sabah NBA Özeti açık; takip edilen NBA takımının gece maçı sabah tek bildirimle gelir.
 08-taktik-asistan.png
   altyazı: Maça özel sor: 3 soru, Türkçe cevap  [PRO · YAKINDA]
   alt metin: Maça özel Taktik Asistan: Türkçe soru ve yapay zekâ yanıtı, kalan soru hakkı.
