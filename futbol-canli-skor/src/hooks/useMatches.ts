@@ -154,5 +154,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     [matches, day, dayKey],
   );
 
-  return { groups, liveCount, loading, error, refreshError, reload: load };
+  // all: seçili sporun yüklü maçları (F1 kartı NBA'dayken ayrı sorgu atmadan kullanır; Döngü 16 bulgu 3)
+  const all = hasData ? matches : null;
+  return { groups, liveCount, loading, error, refreshError, reload: load, all };
 }

@@ -3,6 +3,7 @@
 // yatay taşma yok, davet kodu satırı kırpılmıyor, "Kaydet" ve "Davetiye gönder" metni kutusuna sığıyor,
 // başlıkta "‹ Maçlar" ile "Paylaş" çakışmıyor.
 import { chromium } from 'playwright-core';
+import { scaleFonts } from './lib/fontScale.mjs';
 const BASE = process.env.BASE_URL ?? 'http://localhost:8084';
 const SCALE = Number(process.env.FONT_SCALE ?? 1.3);
 const b = await chromium.launch();
@@ -11,14 +12,7 @@ const errs = [];
 p.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
 
 const scale = () =>
-  p.evaluate((s) => {
-    for (const el of document.querySelectorAll('div[dir="auto"], span, input')) {
-      if (el.dataset.scaled) continue;
-      const fs = parseFloat(getComputedStyle(el).fontSize);
-      const cap = Number(el.closest('[data-maxfontscale]')?.dataset.maxfontscale ?? Infinity);
-      if (fs) { el.style.fontSize = `${fs * Math.min(s, cap)}px`; el.dataset.scaled = '1'; }
-    }
-  }, SCALE);
+  scaleFonts(p, SCALE, { inputs: true });
 // Metin kutusundan taşan (yatay) öğe
 const overflowing = (texts) =>
   p.evaluate((ts) => {

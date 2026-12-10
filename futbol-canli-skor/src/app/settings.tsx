@@ -32,7 +32,7 @@ const ITEMS: { key: keyof NotificationPrefs; title: string; desc: string; paidOn
   {
     key: 'nba_digest',
     title: '🌅 Sabah NBA Özeti',
-    desc: 'Takip ettiğin NBA takımı gece oynadıysa sabah 09:00-09:35 arası tek bildirim.',
+    desc: 'Takip ettiğin NBA takımının gece maçı olduysa sabah 09:00–09:35 arası tek bildirim.',
   },
 ];
 

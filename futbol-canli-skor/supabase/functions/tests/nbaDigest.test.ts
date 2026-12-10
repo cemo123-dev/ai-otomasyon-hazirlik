@@ -268,4 +268,9 @@ Deno.test('digest 24: send-nba-digest API istemcisini içe aktarmaz (0 API iste�
   // AI metni push'a girmez: push gövdesi yalnız buildDigest'ten
   assert(/body: d\.body/.test(src));
   assert(!/body:\s*recap/.test(src));
+  // Döngü 15 bulgu 2: özetler push gönderiminden SONRA (waitUntil ya da sıralı)
+  const del = src.indexOf('await deliver(admin, messages');
+  const rec = src.indexOf('ensureRecaps(admin, games');
+  assert(del > 0 && rec > del, `${del} ${rec}`);
+  assert(src.includes('edgeRuntime.waitUntil(recapTask)'));
 });

@@ -44,7 +44,7 @@ await p.getByLabel('Not, isteğe bağlı').fill('x'.repeat(250));
 const noteLen = (await p.getByLabel('Not, isteğe bağlı').inputValue()).length;
 check(noteLen === 200, 'not 200 karakterle sınırlı', String(noteLen));
 await p.getByText('200/200', { exact: false }).waitFor({ timeout: 3000 });
-await p.screenshot({ path: OUT + 'r1-hata-bildir.png' });
+await p.screenshot({ path: OUT + 'hb1-hata-bildir.png' });
 await p.getByRole('button', { name: 'Bildirimi gönder' }).click();
 await p.getByText('Teşekkürler. Bildirimin bize ulaştı', { exact: false }).waitFor({ timeout: 5000 });
 await p.getByRole('button', { name: 'Kapat', exact: true }).click();
@@ -69,7 +69,7 @@ await p.getByRole('button', { name: 'Kapat', exact: true }).click();
 r = await reports(p);
 check(r.length === 2 && r[1].surface === 'assistant' && r[1].reason === 'wrong_info' && r[1].note === null && /^\d+$/.test(r[1].itemRef ?? ''),
   'bildirim kaydı (assistant)', JSON.stringify(r[1]));
-await p.screenshot({ path: OUT + 'r2-asistan-bildirildi.png' });
+await p.screenshot({ path: OUT + 'hb2-asistan-bildirildi.png' });
 await p.close();
 
 // 3) Diğer yüzeyler: maç önü, NBA maç sonu, devre arası, kırmızı kart analizi

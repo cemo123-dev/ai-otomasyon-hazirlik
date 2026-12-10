@@ -35,7 +35,7 @@ const p = await page();
 await p.goto(`${BASE}/?referrer=${REF('XYZ789')}`, { timeout: 180000 });
 await waitHome(p);
 await banner(p).waitFor({ timeout: 15000 });
-await p.screenshot({ path: OUT + 'r1-referrer-bant.png' });
+await p.screenshot({ path: OUT + 'ref1-bant.png' });
 // Bant yalnız yönlendirir: sunucuya bir şey gitmez (mock davet durumu değişmedi → Ayarlar'da öneri görünür)
 await p.getByRole('link', { name: "Davet kodun hazır. Ayarlar'da onayla." }).click();
 await suggestion(p).waitFor({ timeout: 30000 });
@@ -43,7 +43,7 @@ const sText = await suggestion(p).innerText();
 must(/XYZ789/.test(sText), 'öneri metninde kod yok: ' + sText);
 must((await p.getByText('Davet kodun var mı?').count()) === 0, 'öneri varken elle giriş satırı da görünüyor');
 await suggestion(p).scrollIntoViewIfNeeded();
-await p.screenshot({ path: OUT + 'r2-referrer-oneri.png' });
+await p.screenshot({ path: OUT + 'ref2-oneri.png' });
 await p.getByRole('button', { name: 'Davet kodu X Y Z 7 8 9 kaydet' }).click();
 await p.getByText('Teşekkürler, davet kaydedildi.').waitFor({ timeout: 10000 });
 must((await suggestion(p).count()) === 0, 'kayıttan sonra öneri kalmadı mı');

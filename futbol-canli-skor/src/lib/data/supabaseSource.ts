@@ -9,6 +9,7 @@ import {
   type HalftimeRequestResult,
   type Match,
   type MatchAlert,
+  type NbaRecap,
   type NotificationPrefs,
   type PreviewPayload,
   type PreviewRequestResult,
@@ -290,6 +291,36 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       // 0027 öncesi / geri dönüş: 6 parametreli fonksiyon yok (PGRST202) → 5 parametreyle yeniden dene
       if (error?.code === 'PGRST202') ({ error } = await sb.rpc('set_notification_prefs', base));
       if (error) throw error;
+    },
+
+    async listNightNba(teamIds, fromMs, toMs) {
+      const ids = [...new Set(teamIds)].filter(Number.isFinite).slice(0, 50);
+      if (!ids.length) return [];
+      const list = ids.join(',');
+      const { data, error } = await sb
+        .from('matches')
+        .select(LIST_COLUMNS)
+        .eq('sport_type', 'nba')
+        .eq('status_short', 'FT')
+        .gte('kickoff_at', new Date(fromMs).toISOString())
+        .lt('kickoff_at', new Date(toMs).toISOString())
+        .or(`home_team_id.in.(${list}),away_team_id.in.(${list})`)
+        .order('kickoff_at')
+        .limit(20);
+      if (error) throw error;
+      return ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
+    },
+
+    async getNbaRecaps(ids) {
+      const out = new Map<number, NbaRecap>();
+      if (!ids.length) return out;
+      if (!(await ensureSession())) throw new Error('Oturum açılamadı');
+      const { data, error } = await sb.from('nba_game_recaps').select('fixture_id, recap, source').in('fixture_id', ids.slice(0, 100));
+      // 0027 kurulmadıysa (tablo yok) kart özetsiz, yalnız skorla çalışır
+      if (error && ['42P01', 'PGRST205'].includes(error.code ?? '')) return out;
+      if (error) throw error;
+      for (const r of (data ?? []) as NbaRecap[]) out.set(Number(r.fixture_id), { ...r, fixture_id: Number(r.fixture_id) });
+      return out;
     },
 
     async markNbaDigestOpened(date) {

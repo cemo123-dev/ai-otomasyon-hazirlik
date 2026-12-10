@@ -5,6 +5,7 @@
 //  - ?paid=0 → futbol da 3 gün ve ~30 dk metni.
 //  - Döngü 8 bulgu 8: ?days=3 (sunucu fixture_days_ahead = 3) → futbol 5 gün (−1…+3), boş gün yok.
 import { chromium } from 'playwright-core';
+import { scaleFonts } from './lib/fontScale.mjs';
 const BASE = process.env.BASE_URL ?? 'http://localhost:8084';
 const SCALE = Number(process.env.FONT_SCALE ?? 1.3);
 const b = await chromium.launch();
@@ -22,14 +23,7 @@ async function open(q = '') {
   return p;
 }
 const scale = (p) =>
-  p.evaluate((s) => {
-    for (const el of document.querySelectorAll('div[dir="auto"], span')) {
-      if (el.dataset.scaled) continue;
-      const fs = parseFloat(getComputedStyle(el).fontSize);
-      const cap = Number(el.closest('[data-maxfontscale]')?.dataset.maxfontscale ?? Infinity);
-      if (fs) { el.style.fontSize = `${fs * Math.min(s, cap)}px`; el.dataset.scaled = '1'; }
-    }
-  }, SCALE);
+  scaleFonts(p, SCALE, { inputs: false });
 const dayTabs = (p) => p.getByRole('tab', { name: /^(Dün|Bugün|Yarın|Paz|Pzt|Sal|Çar|Per|Cum|Cmt), \d+ / });
 // RN-web accessibilityState.selected'ı aria-selected olarak yazmıyor: seçili gün, başlığın "canlı" rengiyle anlaşılır
 const titleColor = (loc) => loc.evaluate((e) => getComputedStyle(e.querySelector('div[dir="auto"]')).color);

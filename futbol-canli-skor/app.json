@@ -2,7 +2,7 @@
   "expo": {
     "name": "Skor+",
     "slug": "futbol-canli-skor",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",

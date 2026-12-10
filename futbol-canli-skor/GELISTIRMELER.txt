@@ -1605,6 +1605,77 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - SIRA (elle): deploy:functions → elle {"pass":2} çağrısı `skipped:"no_schema"` → 0027 → OTA → elle uçtan
        uca test → nba_digest_enabled=true. Deploy / prod SQL / OTA / commit yapılmadı.
 
+3.49 Döngü 15 bulguları + tasarım tur 7 + F1 "Gece ne oldu?" kartı (Döngü 20)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 20) · Thu Dec 10 2026, başlangıç 15:37 TSS,
+       bitiş 15:52 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 15" (bulgu 2–5), tasarim-rehberi.md "Tasarım incelemesi (tur 7)" (T7-1,
+       F1 kart + NbaRecapCard spec), tur 5/6 açıkları (T5-6, T5-8, T6-2).
+     - _shared/nbaDigest.ts: allowedNumbers takım adındaki sayıları da izinli sayar ("76ers" → 76; bulgu 3);
+       periodOf = max(period_scores uzunluğu, status_detail "(UZ)" ? 5 : 0) (bulgu 4); buildDigest tek maçta
+       " +0 maç" eklemez, "…" ile kısaltır (bulgu 5). tests/nbaDigest_d15.test.ts: d15 5/6 açıldı, + d15 9.
+     - send-nba-digest (bulgu 2): Gemini özetleri push GÖNDERİLDİKTEN SONRA. EdgeRuntime.waitUntil varsa arka planda
+       (yanıt `recaps: "background"`), yoksa push'tan sonra sıralı. Push yalnız DB sayılarından; özetten bağımsız.
+       nbaDigest.test.ts 24: deliver → ensureRecaps sırası ve waitUntil denetlenir.
+     - T7-1 settings: "Takip ettiğin NBA takımının gece maçı olduysa sabah 09:00–09:35 arası tek bildirim." (en dash).
+     - F1 istemci (OTA): yeni src/hooks/useNbaRecaps.ts (useNightRecap: takip edilen NBA takımları, FT maçlar
+       [dün 12:00, bugün 12:00) yerel, öğle 12:00'den sonra gizli; önizlemede ?digest=1 kapıyı kaldırır), yeni
+       src/components/nba/NbaRecapCard.tsx (NbaRecapCard satırı: logo 28 + kısaltma, skor 20/24 tabular, kaybeden
+       textMuted, "Dün gece · Final(/UZ)", özet 14/20 en çok 4 satır, minHeight 64, etiket sonuç cümlesi; NightRecapCard:
+       "🌙 Gece ne oldu?", AI hapı yalnız Gemini özeti varken, en çok 2 satır + "+N maç daha", "⚑ Hata bildir"
+       (surface nba_digest, kart başına 1), "Tümünü gör" → NBA sekmesi; yükleniyor iskeleti 72 px, göstergesiz;
+       hata "Gece sonuçları alınamadı." + "Yeniden dene" 48 px; boş → hiç çizilmez). Tüm metin maxFontScale(1.3).
+       index.tsx: SectionList ListHeaderComponent. DataSource.getNbaRecaps (supabase: 42P01/PGRST205 → boş Map;
+       mock: ?digest=1 Desert Vipers takipte + Gemini özeti, ?mockFail=recaps, ?mockSlow=recaps). Bildirim
+       ?tab=box akışı değişmedi (digest_ui geçti).
+     - e2e: yeni e2e/lib/fontScale.mjs (fontSize + lineHeight çarpılır, data-maxfontscale sınırı; T5-6) — standings,
+       showcase, largefont, growth_largefont, daystrip kullanır. T5-8 ad önekleri: hb1/hb2 (ai_report), ref1/ref2
+       (referrer), rs1 (refresh_error), sh1 (share). T6-2 store_shots: check() — kare 2 (tester=0) başlık hapı
+       "✦ Pro · yakında", "Pro'ya geç" yok; başarısızlık errs'e yazılır. Yeni e2e/night_recap_ui.mjs (hazır x1/x1.3
+       360 px taşma + 44 px, yükleniyor, hata → Yeniden dene, boş; gece-kart-360-x1.3.png) npm run e2e'ye eklendi.
+     - Kapılar: tsc 0; eslint src 0; test:functions 340 geçti / 0 başarısız / 0 ignored; deno check */index.ts 9/9;
+       PGlite 0.2.17 7/7 dosya 0 FAIL; e2e :8084: night_recap_ui, digest_ui, standings, showcase, largefont,
+       growth_largefont, daystrip, ai_report, referrer, refresh_error, share, header, home_error, skeleton,
+       settings_error, store_shots — hepsi çıkış 0. store_shots'un yeniden ürettiği store/02 ve store/07 PNG'leri
+       git checkout ile geri alındı (07'de yeni ayar satırı var; mağaza görseli güncellemesi kullanıcı kararı).
+     - Migration YOK (0028 gerekmedi). Deploy / prod SQL / OTA / commit yapılmadı.
+     - Açık: T5-7 (eksik çekimler); kartın gerçek cihazda (Android x1.3) piksel doğrulaması; nba_digest_enabled açılış
+       sırası (Döngü 15 bulgu 1: önce OTA).
+
+3.50 Döngü 16 bulguları: sürüm 1.1.1, kart TSİ/veri/a11y, özet sahiplenmesi (Döngü 21)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 21) · Thu Dec 10 2026, başlangıç 15:57 TSS,
+       bitiş 16:08 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 16" (bulgu 1–7).
+     - P1 app.json version 1.1.0 → 1.1.1. runtimeVersion politikası appVersion (kök + android) → runtime 1.1.1:
+       bu ağaçtan OTA 1.1.0 ikilisine GİTMEZ. versionCode / iOS buildNumber app.json'a YAZILMADI: eas.json
+       appVersionSource "remote" + production autoIncrement → EAS sunucusu bir sonraki build'de bir artırır (yerel alan
+       yok sayılırdı). Ayarlar "Sürüm" satırı Constants.expoConfig.version'dan (kendiliğinden 1.1.1). Build ALINMADI.
+     - P2-1 Kart saati TSİ: yeni src/lib/nightRecap.ts (içe aktarmasız saf kurallar; TSİ gün başı lib/days.ts
+       istanbulDayStartMs parametreyle): nightWindow [dün 12:00 TSİ, bugün 12:00 TSİ), nightCardVisibleAt (TSİ < 12:00),
+       nightGames; önizleme zorlaması dakikaya yuvarlı.
+     - P2-2 useNightRecap(screenNba, refreshKey): ana liste NBA'dayken ekranın verisi (useMatches yeni `all`), ek maç
+       sorgusu yok; futboldayken yalnız takip edilen takımların biten maçları için dar sorgu DataSource.listNightNba
+       (listMatches değil; supabase: FT + pencere + or(home/away_team_id.in)). Odak (useFocusEffect) ve aşağı çekme
+       nightRefresh'i artırır. Maçlar bilinmeden kart çizilmez ('loading'/iskelet kalktı); skor önce, özet sonra.
+     - P2-3 AI hapı `accessible`. P2-4 her Gemini özetinin altında kendi "⚑ Hata bildir"i (satır Pressable'ı dışında;
+       ReportAiButton yeni `subject` → etiket "<Ev>–<Deplasman> özeti: Hata bildir"). P2-5 NightRecapCard React.memo +
+       index.tsx nightHeader useMemo + kararlı onShowAll; hook dönüşü useMemo (gereksiz yeniden çizim yok).
+     - P2-6 send-nba-digest: adım 4-8 pushDigests() fonksiyonuna taşındı; team_follows / nba_digest_log okunamazsa push
+       atlanır ({error}), özet üretimi yine çalışır (yanıt 500 + özet). Özet mantığı yeni _shared/nbaRecaps.ts
+       (DB + Gemini parametreyle): Gemini'den ÖNCE şablon satırı upsert(ignoreDuplicates).select() ile sahiplenilir;
+       satırı alamayan çalıştırma o maç için Gemini çağırmaz; sahip geçerli özeti `source='gemini'` olarak günceller
+       (yalnız hâlâ 'template' ise). Migration YOK (0028 gerekmedi; 0027 kısıtları yeterli).
+     - Testler: yeni tests/nbaDigest_d16.test.ts (8 vaka: sürüm/runtime/EAS remote, TSİ penceresi ve öğlen (cihaz
+       dilimi bağımsız), nightGames, istemci kaynağında listMatches yok + yenileme/odak + memo, a11y/satır başı Hata
+       bildir, eşzamanlı iki çalıştırma → maç başına tek Gemini çağrısı, bekçi/sınır/hata, push hatasında özet);
+       nbaDigest.test.ts 24 güncellendi. e2e/night_recap_ui.mjs: iskelet yok/özet sonradan, NBA sekmesinde
+       listNightNba sayacı artmaz, satır başı Hata bildir etiketi, AI hapı etiketi.
+     - Kapılar: tsc 0; eslint src 0; test:functions 348 geçti / 0 başarısız / 0 ignored; deno check */index.ts 9/9;
+       PGlite 0.2.17 7/7 dosya 0 FAIL; e2e :8084 night_recap_ui (24 kontrol) + digest_ui, ai_report_ui, header_ui,
+       home_error_ui, refresh_error_ui, skeleton_ui, showcase_ui, largefont_ui, nba_ui.
+     - SIRA (elle): yeni AAB (1.1.1, `eas build --profile production`) → Play → SONRA OTA (runtime 1.1.1). 1.1.0
+       kullanıcıları OTA almaz; mağaza güncellemesiyle geçer. send-nba-digest deploy'u bağımsız (nba_digest_enabled=false).
+     - Commit / deploy / OTA / build yapılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

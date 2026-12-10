@@ -4,19 +4,15 @@
 // Native maxFontSizeMultiplier'ın web karşılığı yok: `data-maxfontscale` taşıyan metin (ui.tsx maxFontScale)
 // ve içindekiler en fazla o kadar büyütülür. Kırpılan metin varsa betik hata verir (npm run e2e zincirinde).
 import { chromium } from 'playwright-core';
+import { scaleFonts } from './lib/fontScale.mjs';
 const BASE = process.env.BASE_URL ?? 'http://localhost:8084';
 const SCALE = Number(process.env.FONT_SCALE ?? 1.3);
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2 });
 
-const scaleAndFindClipped = () =>
-  p.evaluate((s) => {
-    for (const el of document.querySelectorAll('div[dir="auto"], span')) {
-      if (el.dataset.scaled) continue;
-      const fs = parseFloat(getComputedStyle(el).fontSize);
-      const cap = Number(el.closest('[data-maxfontscale]')?.dataset.maxfontscale ?? Infinity);
-      if (fs) { el.style.fontSize = `${fs * Math.min(s, cap)}px`; el.dataset.scaled = '1'; }
-    }
+const scaleAndFindClipped = async () => {
+  await scaleFonts(p, SCALE, { inputs: false });
+  return p.evaluate(() => {
     const out = [];
     for (const el of document.querySelectorAll('div[dir="auto"]')) {
       const st = getComputedStyle(el);
@@ -24,7 +20,8 @@ const scaleAndFindClipped = () =>
       if (el.scrollWidth > el.clientWidth + 1) out.push(el.textContent.trim().slice(0, 40));
     }
     return [...new Set(out)];
-  }, SCALE);
+  });
+};
 
 await p.goto(BASE, { timeout: 180000 });
 await p.getByText('Boğaziçi SK').first().waitFor({ timeout: 150000 });

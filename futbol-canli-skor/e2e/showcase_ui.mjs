@@ -7,6 +7,7 @@
 // dene, Ayarlar kartı, 0025 yokken tüm yüzeyler gizli, test hesabında bugünkü düğme, yasaklı ifade yok, taşma yok.
 // Döngü 16: durum okuma hatasında öne gelince yeniden deneme, test hesabında Ayarlar kartı yok, §8.1 ifadeleri.
 import { chromium } from 'playwright-core';
+import { scaleFonts } from './lib/fontScale.mjs';
 const BASE = process.env.BASE_URL ?? 'http://localhost:8084';
 const SCALE = Number(process.env.FONT_SCALE ?? 1.3);
 const W = 360;
@@ -21,14 +22,7 @@ const check = (label, ok, info = '') => {
   if (!ok) fails.push(label);
 };
 const scale = () =>
-  p.evaluate((s) => {
-    for (const el of document.querySelectorAll('div[dir="auto"], span, input')) {
-      if (el.dataset.scaled) continue;
-      const fs = parseFloat(getComputedStyle(el).fontSize);
-      const cap = Number(el.closest('[data-maxfontscale]')?.dataset.maxfontscale ?? Infinity);
-      if (fs) { el.style.fontSize = `${fs * Math.min(s, cap)}px`; el.dataset.scaled = '1'; }
-    }
-  }, SCALE);
+  scaleFonts(p, SCALE, { inputs: true });
 const pageWidth = () => p.evaluate(() => document.documentElement.scrollWidth);
 const overflow = () =>
   p.evaluate((w) => {

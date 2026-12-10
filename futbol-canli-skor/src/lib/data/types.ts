@@ -10,6 +10,7 @@ import type {
   Match,
   MatchAlert,
   FollowedTeam,
+  NbaRecap,
   NotificationPrefs,
   PreviewPayload,
   RedCardAnalysis,
@@ -71,6 +72,13 @@ export interface DataSource {
   setNotificationPrefs(p: NotificationPrefs): Promise<void>;
   /** F1: sabah NBA özeti bildirimine dokunuldu (0027 mark_nba_digest_opened; KPI). Hata yutulur. */
   markNbaDigestOpened(date: string): Promise<void>;
+  /** F1: maç özetleri (nba_game_recaps). 0027 yoksa boş Map; ağ hatasında fırlatır. */
+  getNbaRecaps(fixtureIds: number[]): Promise<Map<number, NbaRecap>>;
+  /**
+   * F1 kartı, ana liste NBA'da DEĞİLKEN: yalnız takip edilen takımların [fromMs, toMs) penceresindeki biten NBA maçları
+   * (dar sorgu; listMatches değil). Ana liste NBA'dayken kart ekranın verisini kullanır, bu çağrılmaz.
+   */
+  listNightNba(teamIds: number[], fromMs: number, toMs: number): Promise<Match[]>;
   /** Taktik Asistana Sor: kullanıcının bu maçtaki soruları, soru gönderme, canlı yanıt */
   listChat(fixtureId: number): Promise<ChatMessage[]>;
   askAssistant(fixtureId: number, question: string): Promise<AskResult>;

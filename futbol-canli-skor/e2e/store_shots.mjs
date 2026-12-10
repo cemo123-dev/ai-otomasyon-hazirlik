@@ -49,6 +49,11 @@ const app = await b.newContext({
   reducedMotion: 'reduce',
 });
 
+// T6-2: satış yokken (tester=0) başlık hapı satın alma çağrısı gibi okunmamalı; başarısız kontrol errs'e yazılır
+const check = (label, ok) => {
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`);
+  if (!ok) errs.push(`check: ${label}`);
+};
 async function open(path) {
   const p = await app.newPage();
   p.on('pageerror', (e) => errs.push(`${path}: PAGEERROR ${e.message}`));
@@ -108,6 +113,9 @@ let featureCrop = null;
   await vis(p.getByText('‹ Maçlar', { exact: false })).click();
   await vis(p.getByText('★ Takip', { exact: true })).click();
   await vis(p.getByText('Ege Yıldızı')).waitFor({ timeout: 10000 });
+  check('kare 2 (tester=0): başlık hapı "✦ Pro · yakında", "Pro\'ya geç" yok',
+    (await p.getByText('✦ Pro · yakında', { exact: true }).locator('visible=true').count()) === 1
+      && (await p.getByText("Pro'ya geç", { exact: true }).locator('visible=true').count()) === 0);
   shots[1] = await shoot(p, 1);
 }
 { // 3) NBA Box Score: tablo başlığı üst 1/4'te

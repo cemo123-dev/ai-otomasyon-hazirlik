@@ -1605,3 +1605,44 @@ Yapan / zaman: test ajanı (kalite döngüsü 14), `date`: Thu Dec 10 05:13 TSS 
 - R-f (BİLGİ): RLS/grant/search_path doğru: tüm RPC'ler `security definer set search_path = ''` + nitelikli adlar; `nba_digest_log` politika yok + anon/authenticated revoke; `nba_game_recaps` yalnız authenticated select; `claim_nba_digest` yalnız service_role. Cron adları `skor-nba-digest(-cleanup)` `skor-sync-%`'e takılmıyor, `57 4` boş. Yeni tercih varsayılan açık: tüm bildirimleri kapatmış kullanıcı da alır (ürün kararı). §0.9 önkoşul notu "tick duraklatılmış" artık güncel değil.
 
 **F1 uygulamaya başlanabilir: EVET** (R-a 0027 yazılırken düzeltilmeli; P0 yok).
+
+## Döngü 15
+
+Yapan / zaman: test ajanı (kalite döngüsü 15, F1 sabah NBA özeti), `date`: Thu Dec 10 15:36 TSS 2026. Kapsam: commit `92b5e8b` (GELISTIRMELER 3.47-3.48, Döngü 19): `0027_nba_digest.sql` (prod'da, `nba_digest_enabled=false`), `send-nba-digest`, `_shared/nbaDigest.ts`, `_shared/pushUsers.ts` (notify.ts'ten taşındı), `scheduler.ts` enrich toleransı + ücretli `no_window`, istemci ayar anahtarı, 42703/PGRST202 yedekleri, `?tab=box` + `mark_nba_digest_opened`.
+
+**Kontroller:** `tsc` 0 · `eslint src` 0 · `test:functions` 331 geçti / 0 başarısız · yeni `tests/nbaDigest_d15.test.ts` 6 geçti + 2 ignored (bulgu 3, 4) · `deno check */index.ts` temiz · PGlite 7/7, 0 FAIL (chain 438 OK; 0027 bölümü: R-a "5 adlı çağrı mevcut false'u korur", tek 6 parametreli tanım, grant/RLS, geri dönüş) · e2e `digest_ui`, `settings_error_ui`, `alerts_ui` geçti.
+
+**Döngü 14 kapanışı:** R-a (null varsayılan + coalesce, PGlite), R-b (dosya tek `begin…commit`), R-c (tercih + token filtresi claim'den önce, `send-nba-digest/index.ts:223-244`), R-e (TSİ dayKey; 20:59Z/21:00Z sınırı ve 06:05/06:35 aynı gün `d15 1`), bulgu 1 (enrich toleransı) ve Döngü 13 bulgu 8 (ücretli + pencere yok → yoklama yok, `d15 8`), bulgu 3 (formatToParts try/catch), T6-1 kapandı. R-d kısmen (bkz. bulgu 3). `pushUsers.ts` davranışı notify.ts ile aynı (tercih parçası okunamazsa düşür, tablo/kolon yoksa açık, token parça hatası atlanır, geçersiz token silinir); `report_ai_output` 0023 ile birebir, tek fark yüzey listesi.
+
+**İlk sabah senaryosu:** çift gönderim yok (claim `(user_id, digest_date)`, iki geçiş aynı dayKey, eşzamanlı çalıştırma ikinci boş alır); boş gövde yok (skorlu FT yoksa `buildDigest` null); kapalı/token'sız kullanıcı loga yazılmıyor; geçiş 1'de canlı maç varsa beklet, geçiş 2 yalnız FT.
+
+| # | Önem | Bulgu | Yer / öneri |
+|---|---|---|---|
+| 1 | P1 (açma koşulu) | Ayar anahtarı yalnız yeni istemcide (OTA). OTA yayınlanmadan `nba_digest_enabled=true` yapılırsa NBA takımı takip eden kullanıcı her sabah bildirim alır ve uygulama içinden kapatamaz (yalnız sistem bildirim ayarı). Varsayılan açık (`nba_digest default true`). | Sıra: OTA yayında + mağaza/APK kanalı doğrulandı → sonra `true`. |
+| 2 | P2 | Gemini özetleri üretiliyor ama istemcide gösterilmiyor (`NbaRecapCard` / `useNbaRecaps` / ana ekran kartı yok; GELISTIRMELER 3.48). Günde ≤ 20 Gemini çağrısı boşa gider. Ayrıca çağrılar push'tan ÖNCE sırayla yapılıyor (`index.ts:183`; pg_net zaman aşımı 60 sn, `0002:53`; sync-nba'daki `waitUntil` deseni yok). Yoğun gecede (10-15 maç) yavaş Gemini push'u geciktirir ya da istek kesilirse geçiş 1 kaybolur (geçiş 2 kurtarır; çift gönderim yok). | Arayüz gelene kadar `nba_recap_daily_cap = 0` (yalnız şablon, anında). Kalıcı: push'tan sonra özet ya da `EdgeRuntime.waitUntil` + 202. |
+| 3 | P2 | Sayı bekçisi takım adındaki sayıyı tanımıyor: "76ers" → 76 izinli değil → Sixers maçlarında Gemini özeti hep reddedilir (şablona düşer, çağrı harcanır). | `nbaDigest.ts:223` `allowedNumbers`'a `home_team`/`away_team` içindeki sayılar. Test `d15 5`. |
+| 4 | P2 | `periodOf` (`nbaDigest.ts:306-313`) `period_scores` uzunluğunu `status_detail` "(UZ)"'dan önce kullanıyor. API linescore'u uzatmayı ayrı eleman olarak vermezse (4 eleman), uzatmalı maç "(UZ)" eksiz gider ve özet/bekçi uzatmayı bilmez. ⚠ API-NBA linescore biçimi doğrulanmadı. | `Math.max(n, status_detail (UZ) ? 5 : 0)`. Test `d15 6`. |
+| 5 | P2 (kenar) | Tek maçta satır 178'i aşarsa gövde "…" + " +0 maç" ile biter (`nbaDigest.ts:172`). Gerçek takım adlarıyla olası değil. | `lines.length === 1` ise " +0 maç" ekleme. |
+
+**nba_digest_enabled=true güvenli: EVET, KOŞULLU.** Önce OTA yayında olmalı (bulgu 1). Önerilen: `nba_recap_daily_cap=0` ile aç (bulgu 2), önce elle `{"pass":2}` uçtan uca test. P0 yok.
+
+## Döngü 16
+
+Yapan / zaman: test ajanı (kalite döngüsü 16), `date`: Thu Dec 10 15:56 TSS 2026. Kapsam: commitlenmemiş Döngü 20 işi (GELISTIRMELER 3.49): `nbaDigest.ts` (76ers, `periodOf` büyük olan, " +0 maç"), `send-nba-digest` (push özetten önce; `waitUntil` / yedek yol), yeni `src/hooks/useNbaRecaps.ts` + `src/components/nba/NbaRecapCard.tsx` (`NightRecapCard`), `index.tsx` `ListHeaderComponent`, `e2e/lib/fontScale.mjs`, `e2e/night_recap_ui.mjs`.
+
+**Kontroller:** `tsc` 0 · `eslint src` 0 · `test:functions` 340 geçti / 0 başarısız (Döngü 15 `d15 5`/`d15 6` açıldı, geçiyor) · `deno check */index.ts` temiz · PGlite 7/7, 0 FAIL · e2e `night_recap_ui`, `digest_ui`, `largefont_ui`, `standings_ui`, `showcase_ui`, `daystrip_ui`, `growth_largefont_ui`, `ai_report_ui` geçti.
+
+**Doğrulananlar:** Döngü 15 bulgu 2-5 kapandı. Push artık özetten bağımsız: `deliver` (`send-nba-digest/index.ts:261`) özetten önce. Özet `waitUntil` varsa arka planda, yoksa push'tan sonra sıralı çalışıyor; hatası `.catch` ile yutuluyor. Çift özet satırı yok (`upsert ignoreDuplicates`). `?digest=1` hem `PREVIEW_MODE` kapısında (`useNbaRecaps.ts:22`) hem yalnız `mockSource`'ta; prod'a sızmıyor. `nba_game_recaps` `authenticated` okur, istemci `ensureSession` sonrası okuyor; tablo yoksa boş. `report_ai_output` listesinde `nba_digest` var (0027:138). Kartın `hidden` / `loading` / `error` (Yeniden dene) / `ready` durumları e2e'de. `?tab=box` yalnız NBA'da (`match/[id].tsx`). `fontScale.mjs` `data-maxfontscale` sınırını okuyor (`ui.tsx:14`). İç içe span'ler iki kez büyüyebilir; bu test daha sıkı çalışır, gerçek kırpılmayı gizlemez.
+
+| # | Önem | Bulgu | Yer / öneri |
+|---|---|---|---|
+| 1 | P1 (OTA) | `72887a1` (1.1.0 build) sonrası native yama sürümleri değişti: react-native 0.88.1→0.88.2, react-native-screens 4.30→4.31, expo-notifications, expo-updates, expo 58.1. app.json'a `expo-status-bar` eklentisi geldi. `runtimeVersion` politikası `appVersion` (1.1.0) olduğu için OTA eski native ikiliye gider. GELISTIRMELER #9 da aynı uyarıyı veriyor. | 1.1.0 kanalına bu ağaçtan OTA YOK. Önce `version` 1.1.1 + yeni AAB, OTA sonra. Ya da OTA'yı `f2c97aa` öncesi bağımlılıklarla ayrı dalda paketle (önerilmez). |
+| 2 | P2 | Kart saati cihazın yerel saatine göre (`useNbaRecaps.ts:27-33` `setHours`, `getHours`). Spec ve sunucu TSİ kullanıyor; veri katmanı (`istanbulDayStartMs`) da TSİ. Yurt dışındaki kullanıcıda pencere ve öğlen gizleme kayar. | `Europe/Istanbul` saatine göre hesapla (sunucudaki `tsiDay` gibi). |
+| 3 | P2 | `useNightRecap` ayrı bir `listMatches('nba')` sorgusu atıyor. Ana liste NBA'dayken çift sorgu oluyor. Aşağı çekip yenileme ve odak kartı tazelemiyor. Sabah takipçisi her açılışta iskelet görüyor, sonra kart kayboluyor (maç yoksa düzen kayar). | Yenilemeye `retry` bağla. `loading` ilk çizimde `hidden` kalabilir. |
+| 4 | P2 (a11y) | AI hapı `View`'inde `accessibilityLabel` var ama `accessible` yok (`NbaRecapCard.tsx:96`). Native'de etiket okunmaz. | `accessible` ekle. |
+| 5 | P2 | Kartta 2 AI özeti varken "Hata bildir" yalnız ilk maç için (`NbaRecapCard.tsx:146`). İkinci özet bildirilemiyor. | Satır başına buton ya da maç seçimi. |
+| 6 | P2 | `ListHeaderComponent` her render'da yeni JSX (`index.tsx:263`). Canlı güncellemede kart da yeniden çiziliyor. Maliyet düşük. | `useMemo` ya da `React.memo(NightRecapCard)`. |
+| 7 | P2 | Özet hata yollarında hiç üretilmiyor: `team_follows` ya da `nba_digest_log` okunamazsa 500 erken dönüşü özetten önce. Eşzamanlı iki çalıştırma aynı maç için iki Gemini çağrısı yapabilir; satır tek kalır. | Özet görevini erken dönüşlerden önce başlat. Gemini'den önce satırı "pending" olarak sahiplen. |
+
+**send-nba-digest deploy güvenli: EVET.** `nba_digest_enabled=false` iken `disabled` döner. Push özete bağlı değil.
+**1.1.0 istemciye OTA: HAYIR.** Bulgu 1: native yama sürümleri ve eklenti değişti. Önce yeni build (1.1.1) gerekli.

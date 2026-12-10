@@ -82,7 +82,7 @@ must(await p.getByText('Maç başlamadı', { exact: true }).count(), 'NS: "Maç 
 must((await p.getByText('0 kritik olay').count()) === 0, 'NS: "0 kritik olay" yazıyor');
 console.log('Timeline "Maç başlamadı": OK');
 await p.getByText('Maç başlamadı', { exact: true }).scrollIntoViewIfNeeded();
-await p.screenshot({ path: OUT + 'r1-mac-baslamadi.png' });
+await p.screenshot({ path: OUT + 'sh1-mac-baslamadi.png' });
 
 // 5) Ayarlar davet kartı
 await p.goto(`${BASE}/settings`, { timeout: 60000 });

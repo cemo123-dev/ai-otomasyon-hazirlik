@@ -15,7 +15,7 @@ await p.getByLabel('Bildirim ayarları').click({ timeout: 150000 });
 const sw = p.getByRole('switch', { name: '🌅 Sabah NBA Özeti' });
 await sw.waitFor({ timeout: 120000 });
 check('ayarlar: anahtar var, varsayılan açık, etkin (ücretsiz; paidOnly yok)', (await sw.isChecked()) && !(await sw.isDisabled()));
-check('ayarlar: açıklama 09:00-09:35', (await p.getByText('sabah 09:00-09:35 arası tek bildirim', { exact: false }).count()) === 1);
+check('ayarlar: açıklama 09:00–09:35 (T7-1, en dash)', (await p.getByText('gece maçı olduysa sabah 09:00–09:35 arası tek bildirim', { exact: false }).count()) === 1);
 await sw.click();
 await p.waitForTimeout(400);
 check('ayarlar: kapatıldı', !(await sw.isChecked()));

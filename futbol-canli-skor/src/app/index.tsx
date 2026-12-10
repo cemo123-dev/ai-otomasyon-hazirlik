@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { MatchRow } from '@/components/MatchRow';
+import { NightRecapCard } from '@/components/nba/NbaRecapCard';
 import { ReferrerBanner } from '@/components/ReferrerBanner';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { SkeletonList } from '@/components/SkeletonList';
@@ -13,6 +14,7 @@ import { useApiPaid, useFixtureDaysAhead } from '@/hooks/useApiPaid';
 import { usePremium } from '@/hooks/usePremium';
 import { useFollows } from '@/hooks/useFollows';
 import { useMatches, type MatchFilter } from '@/hooks/useMatches';
+import { useNightRecap } from '@/hooks/useNbaRecaps';
 import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
 import { DAY_OFFSETS, dayLabel, dayOffsetsFor, type DayOffset } from '@/lib/days';
 import { shouldShowOnboarding } from '@/lib/onboarding';
@@ -65,7 +67,7 @@ export default function MatchesScreen() {
   const day: DayOffset = offsets.includes(pickedDay) ? pickedDay : 0;
   const { followed, teams } = useFollows();
   const followSets = useMemo(() => ({ fixtures: followed, teams: new Set(teams.keys()) }), [followed, teams]);
-  const { groups, liveCount, loading, error, refreshError, reload } = useMatches(
+  const { groups, liveCount, loading, error, refreshError, reload, all } = useMatches(
     sport,
     filter,
     followSets,
@@ -79,6 +81,7 @@ export default function MatchesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   // F2 AI vitrini: satır rozeti + ana ekran bandı (tasarım tur 4 C-3 / C-4)
   const showcase = useShowcase();
+  // F1 "Gece ne oldu?": takip edilen NBA takımı gece oynadıysa, öğleye kadar listenin üstünde (tasarım tur 7)
   const dismissed = useDismissedShowcases(showcase.items.map((s) => s.fixture_id));
   const banner = pickBannerShowcase(showcase.items, { sport, day, filter, dismissed: dismissed.set, nowMs: showcase.nowMs });
 
@@ -94,15 +97,26 @@ export default function MatchesScreen() {
   }, []);
 
   // P3 uygulama içi değerlendirme: ana ekran odaklanınca kural (reviewPolicy.ts) değerlendirilir; Android dışı / önizleme no-op
+  // F1 "Gece ne oldu?" (Döngü 16 bulgu 3): NBA seçiliyken ekranın yüklü verisi (ek sorgu yok); yenileme ve odak
+  // nightRefresh'i artırır → kart da tazelenir
+  const [nightRefresh, setNightRefresh] = useState(0);
+  const nbaOnScreen = useMemo(() => (sport === 'nba' && all ? [...all.values()] : null), [sport, all]);
+  const night = useNightRecap(nbaOnScreen, nightRefresh);
+  const showAllNba = useCallback(() => setSport('nba'), []);
+  // bulgu 6: başlık öğesi her render'da yeniden kurulmaz; kart yalnız durum değişince çizilir
+  const nightHeader = useMemo(() => <NightRecapCard state={night} onShowAll={showAllNba} />, [night, showAllNba]);
+
   useFocusEffect(
     useCallback(() => {
       void maybeAskForReview();
       refreshShowcase(); // F2: vitrin listesi (en çok 5 dk'da bir)
+      setNightRefresh((n) => n + 1);
     }, []),
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
+    setNightRefresh((n) => n + 1);
     await reload();
     setRefreshing(false);
   };
@@ -256,6 +270,7 @@ export default function MatchesScreen() {
           // Lig grubu kartı alt köşelerde de yuvarlak kapanır
           renderSectionFooter={() => <View style={styles.leagueFooter} />}
           stickySectionHeadersEnabled={false}
+          ListHeaderComponent={nightHeader}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
             filter === 'followed' ? (

@@ -22,7 +22,7 @@ await p.waitForTimeout(3000);
 const errorShown = await p.getByText('Maçlar yüklenemedi', { exact: false }).count();
 const listShown = await p.getByText('İskoçya').count();
 const noticeShown = await p.getByText('Liste yenilenemedi', { exact: false }).count();
-await p.screenshot({ path: OUT + 'r1-arka-plan-hatasi.png' });
+await p.screenshot({ path: OUT + 'rs1-arka-plan-hatasi.png' });
 console.log(`öne gelince yenileme hatası: hata kutusu=${errorShown > 0}, liste görünür=${listShown > 0}, uyarı=${noticeShown > 0}`);
 // Ağ geri gelince çekip yenileme uyarıyı kaldırır
 await p.evaluate(() => {

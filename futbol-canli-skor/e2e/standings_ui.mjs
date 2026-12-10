@@ -3,6 +3,7 @@
 // yatay taşma yok; ?paid=0 → kart hiç yok (Döngü 18, T5-1: istek yok, "ücretli veri" metni yok); tablosuz lig → "Puan durumu yok";
 // NBA maçında bölüm yok. Önizleme verisi: src/lib/data/standingsMockData.ts (Süper Lig 18 takım).
 import { chromium } from 'playwright-core';
+import { scaleFonts } from './lib/fontScale.mjs';
 const BASE = process.env.BASE_URL ?? 'http://localhost:8084';
 const SCALE = Number(process.env.FONT_SCALE ?? 1.3);
 const W = 360;
@@ -17,14 +18,7 @@ const check = (label, ok, info = '') => {
 };
 
 const scale = () =>
-  p.evaluate((s) => {
-    for (const el of document.querySelectorAll('div[dir="auto"], span, input')) {
-      if (el.dataset.scaled) continue;
-      const fs = parseFloat(getComputedStyle(el).fontSize);
-      const cap = Number(el.closest('[data-maxfontscale]')?.dataset.maxfontscale ?? Infinity);
-      if (fs) { el.style.fontSize = `${fs * Math.min(s, cap)}px`; el.dataset.scaled = '1'; }
-    }
-  }, SCALE);
+  scaleFonts(p, SCALE, { inputs: true });
 const pageWidth = () => p.evaluate(() => document.documentElement.scrollWidth);
 // Ekranın sağından taşan görünür metin (yatay kaydırmalı tablonun içi hariç)
 const overflow = () =>

@@ -1331,12 +1331,12 @@ Tanımlar strateji §3.3 ile aynıdır.
 | 2 | Ana liste, Takip filtresi | Aynı | "Takımın, maçların, tek ekranda" (30) | — |
 | 3 | NBA Box Score | Aynı | "Gece maçının tam box score'u" (28) | — |
 | 4 | NBA AI, Pro simülasyonu, hap "PRO · YAKINDA" | Hap "PRO" | "NBA'i Türkçe yorumla oku" (24) | — |
-| 5 | Ücretli: puan durumu / ücretsiz: takım takibi | Aynı | Ücretli: "Maç ekranında puan durumu" (25). Ücretsiz: "Takımını takip et, haber al" (27) ⚠ öneri | Ücretli sütun `[K-API]` |
+| 5 | Ücretli: puan durumu / ücretsiz: takım takibi | Aynı | Ücretli: "Maç ekranında puan durumu" (25). Ücretsiz: "Maç başlayınca bildirim" (23) | Ücretli sütun `[K-API]` |
 | 6 | Futbol Kadro | Aynı | "Kadro, diziliş, oyuncu puanları" (31) | — |
 | 7 | Ücretsiz: F5 takım seçimi / ücretli: devre arası, hap "PRO · YAKINDA" | Ücretli sütunda hap "PRO" | Ücretsiz: "İlk açılışta takımlarını seç" (28). Ücretli: "Devre arasında ikinci yarının reçetesi" (38) | Ücretli sütun `[K-API]` |
 | 8 | Taktik Asistan, Pro simülasyonu, hap "PRO · YAKINDA" | Hap "PRO" | "Maça özel sor: 3 soru, Türkçe cevap" (35) | — |
 
-- Kare 5 ücretsiz altyazısı yeni öneridir. Tasarımın önerisi ("Takımını takip et, maç başlayınca haber al", 42) ≤ 30 tercihini aşıyor. Pazarlama onayı gerekir ⚠.
+- Kare 5 ücretsiz altyazısı karara bağlandı: "Maç başlayınca bildirim" (23). "Haber al" ücretsiz dönemde olmayan Akıllı Alarm'ı ima edebilirdi (strateji Sürüm 3.4 §3.5.1). Yapan / zaman: ana oturum, 10.12.2026 15:40.
 - 30'u aşan altyazılar (kare 1, 6, 7 ücretli, 8) Play sınırını aşmaz: ekran görüntüsü yazısında Play karakter sınırı yoktur. ≤ 30 yalnız okunurluk tercihidir. Hepsi strateji §3.5'te onaylı metindir.
 - Altyazı yasaklı kelime denetimi (tasarım §6): "en iyi", "#1", "yeni", "indir", "hemen", "ücretsiz", "anlık", "₺", "TL". Yukarıdaki 10 altyazının hiçbirinde yok.
 - Öne çıkan grafik: iki sette de "Pro'ya geç" hapı ve fiyat yok. A setinde rozet "PRO · YAKINDA", B setinde "PRO".

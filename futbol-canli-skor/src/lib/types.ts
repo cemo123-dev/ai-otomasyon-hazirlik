@@ -477,6 +477,9 @@ export type FollowedTeam = { sport_type: Sport; team_id: number; team_name: stri
 // ═══════════════════════════════════════════════ F7 AI "HATA BİLDİR" (bkz. 0020_ai_reports.sql)
 
 /** AI çıktısının görüldüğü yüzey (sunucudaki check kısıtıyla aynı liste) */
+/** F1 sabah NBA özeti: maç başına kısa özet (0027 nba_game_recaps; gemini = AI, template = deterministik) */
+export type NbaRecap = { fixture_id: number; recap: string; source: 'gemini' | 'template' };
+
 export type AiSurface = 'analysis' | 'nba_analysis' | 'preview' | 'halftime' | 'assistant' | 'red_card' | 'nba_digest';
 export type AiReportReason = 'wrong_info' | 'inappropriate' | 'sport_mixup' | 'other';
 /** Not alanı üst sınırı (sunucu da 200 karaktere kırpar) */

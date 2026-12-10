@@ -169,7 +169,12 @@ export function buildDigest(
         break;
       }
     }
-    if (!body) body = `${lines[0].slice(0, BODY_MAX - 10)}… +${lines.length - 1} maç`;
+    // Tek maçta " +0 maç" eklenmez (Döngü 15 bulgu 5)
+    if (!body) {
+      body = lines.length === 1
+        ? `${lines[0].slice(0, BODY_MAX - 1)}…`
+        : `${lines[0].slice(0, BODY_MAX - 10)}… +${lines.length - 1} maç`;
+    }
   }
   return { title: DIGEST_TITLE, body, fixtureIds: list.map((g) => g.fixture_id), primaryFixtureId: list[0].fixture_id };
 }
@@ -242,6 +247,8 @@ export function allowedNumbers(g: DigestGame): Set<number> {
   if (Array.isArray(ps?.home) && Array.isArray(ps?.away)) {
     ps!.home.forEach((h, i) => add(Math.abs(num(h) - num(ps!.away[i]))));
   }
+  // Takım adındaki sayılar ("Philadelphia 76ers" → 76; Döngü 15 bulgu 3)
+  for (const name of [g.home_team, g.away_team]) for (const m of String(name ?? '').matchAll(/\d+/g)) add(Number(m[0]));
   const periods = Math.max(4, g.period ?? 0, ps?.home?.length ?? 0);
   for (let i = 1; i <= periods; i++) add(i);
   if (isOt(g)) add(g.period! - 4);
@@ -307,9 +314,10 @@ export function periodOf(r: any): number | null {
   if (typeof r?.period === 'number' && Number.isFinite(r.period)) return r.period;
   const ps = r?.period_scores;
   const n = Math.max(Array.isArray(ps?.home) ? ps.home.length : 0, Array.isArray(ps?.away) ? ps.away.length : 0);
-  if (n > 0) return n;
-  if (typeof r?.status_detail === 'string' && r.status_detail.includes('(UZ)')) return 5;
-  return null;
+  // Döngü 15 bulgu 4: linescore uzatmayı ayrı eleman vermeyebilir → "(UZ)" en az 5 sayılır; büyük olan alınır
+  const ot = typeof r?.status_detail === 'string' && r.status_detail.includes('(UZ)') ? 5 : 0;
+  const p = Math.max(n, ot);
+  return p > 0 ? p : null;
 }
 
 /** DB satırını güvenli DigestGame'e çevirir (sayısal kimlikler string gelebilir) */

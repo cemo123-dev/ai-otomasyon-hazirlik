@@ -45,10 +45,11 @@ const RESULT_TEXT: Record<Exclude<AiReportResult, 'ok'>, string> = {
 const reported = new Set<string>();
 const refKey = (fixtureId: number, surface: AiSurface, itemRef: string | null) => `${fixtureId}:${surface}:${itemRef ?? ''}`;
 
-type Props = { fixtureId: number; surface: AiSurface; itemRef?: string | null; style?: TextStyle };
+/** subject: aynı ekranda birden çok AI metni varsa ekran okuyucu etiketi ("Lakers–Warriors özeti: hata bildir") */
+type Props = { fixtureId: number; surface: AiSurface; itemRef?: string | null; style?: TextStyle; subject?: string };
 
 /** Küçük metin bağlantısı (dokunma alanı 44); gönderildikten sonra "✓ Bildirildi" (pasif) */
-export function ReportAiButton({ fixtureId, surface, itemRef = null, style }: Props) {
+export function ReportAiButton({ fixtureId, surface, itemRef = null, style, subject }: Props) {
   const key = refKey(fixtureId, surface, itemRef);
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(() => reported.has(key));
@@ -56,7 +57,7 @@ export function ReportAiButton({ fixtureId, surface, itemRef = null, style }: Pr
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={done ? 'Hata bildirildi' : 'Hata bildir'}
+        accessibilityLabel={`${subject ? `${subject}: ` : ''}${done ? 'Hata bildirildi' : 'Hata bildir'}`}
         accessibilityHint="Bu yapay zekâ içeriğindeki hatayı veya uygunsuz ifadeyi bildirir"
         accessibilityState={{ disabled: done }}
         disabled={done}

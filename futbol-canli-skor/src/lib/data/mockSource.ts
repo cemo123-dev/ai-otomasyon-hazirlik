@@ -11,6 +11,7 @@ import {
   type FollowedTeam,
   type MatchAlert,
   type MatchEvent,
+  type NbaRecap,
   type NotificationPrefs,
   type PreviewPayload,
 } from '../types';
@@ -101,16 +102,35 @@ export function createMockSource(): DataSource {
   const halftimes = new Map<number, HalftimePayload>();
   const follows = new Set<number>();
   const teamFollows = new Map<string, FollowedTeam>();
+  if (/[?&]digest=1(?:&|$)/.test(globalThis.location?.search ?? '')) {
+    for (const name of ['Desert Vipers']) {
+      teamFollows.set(`nba:${teamId(name)}`, { sport_type: 'nba', team_id: teamId(name), team_name: name, team_logo: null });
+    }
+  }
   // match_follows.source = 'team' ve match_unfollows taklidi (bkz. 0015_quality.sql)
   const autoFollows = new Set<number>();
   const unfollowed = new Set<number>();
   // e2e: ?mockFail=list → liste istekleri, test globalThis.__skorMockOk = true diyene kadar ağ hatası verir
   // (ana ekran "Tekrar dene" testi; uygulama öne gelince yapılan otomatik yenileme de başarısız kalır)
-  const failOn = (what: 'list' | 'prefs' | 'invite' | 'waitlist' | 'waitlistRead') => () =>
+  const failOn = (what: 'list' | 'prefs' | 'invite' | 'waitlist' | 'waitlistRead' | 'recaps') => () =>
     typeof globalThis.location !== 'undefined' &&
     new RegExp(`[?&]mockFail=${what}(?:&|$)`).test(globalThis.location.search ?? '') &&
     !(globalThis as { __skorMockOk?: boolean }).__skorMockOk;
   const failList = failOn('list');
+  const failRecaps = failOn('recaps');
+  // F1 önizlemesi: ?digest=1 → senaryo maçının iki takımı takipte, Gemini özeti hazır ("Gece ne oldu?" kartı;
+  // saat kapısı önizlemede kalkar — bkz. hooks/useNbaRecaps.ts)
+  const DIGEST_ON = /[?&]digest=1(?:&|$)/.test(globalThis.location?.search ?? '');
+  const mockRecaps = new Map<number, NbaRecap>([
+    [
+      NBA_SCENARIO_ID,
+      {
+        fixture_id: NBA_SCENARIO_ID,
+        source: 'gemini',
+        recap: "Desert Vipers, 3. çeyrekteki 34-22'lik üstünlükle Lakeshore Comets karşısında 115-104 kazandı.",
+      },
+    ],
+  ]);
   // e2e: ?mockFail=prefs → ayarlar okunamaz (anahtarlar kilitli + "Tekrar dene"; Döngü 3, bulgu 4)
   const failPrefs = failOn('prefs');
   // e2e: ?mockFail=invite → davet bilgisi okunamaz (kart içinde uyarı bandı + "Tekrar dene")
@@ -587,6 +607,36 @@ export function createMockSource(): DataSource {
     },
 
     async markNbaDigestOpened() {},
+
+    async listNightNba(teamIds, fromMs, toMs) {
+      if (failRecaps()) throw new TypeError('Failed to fetch');
+      const ids = new Set(teamIds);
+      // e2e sayaç: kart ana liste NBA'dayken bu çağrıyı yapmamalı (Döngü 16 bulgu 3)
+      const g = globalThis as { __skorNightNbaCalls?: number };
+      g.__skorNightNbaCalls = (g.__skorNightNbaCalls ?? 0) + 1;
+      return [...matches.values()]
+        .filter((m) => m.sport_type === 'nba' && m.status_short === 'FT')
+        .filter((m) => ids.has(m.home_team_id ?? -1) || ids.has(m.away_team_id ?? -1))
+        .filter((m) => {
+          const t = Date.parse(m.kickoff_at);
+          return t >= fromMs && t < toMs;
+        })
+        .map((m) => ({ ...m }));
+    },
+
+    async getNbaRecaps(ids) {
+      // e2e: ?mockFail=recaps → ağ hatası (kart içi "Yeniden dene"); ?mockSlow=recaps → __skorMockOk'a kadar bekler
+      if (/[?&]mockSlow=recaps(?:&|$)/.test(globalThis.location?.search ?? '')) {
+        while (!(globalThis as { __skorMockOk?: boolean }).__skorMockOk) await new Promise((r) => setTimeout(r, 100));
+      }
+      if (failRecaps()) throw new TypeError('Failed to fetch');
+      const out = new Map<number, NbaRecap>();
+      for (const id of ids) {
+        const r = DIGEST_ON ? mockRecaps.get(id) : undefined;
+        if (r) out.set(id, r);
+      }
+      return out;
+    },
 
     async getPremium() {
       return premium;

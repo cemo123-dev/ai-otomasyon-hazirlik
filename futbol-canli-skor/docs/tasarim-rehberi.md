@@ -1380,3 +1380,39 @@ Yeni düzeltmeler:
 
 - **T6-1 (P2)** `src/components/ai/ReportAi.tsx`, Hata bildir "Gönder" düğmesi: seçim yokken T5-5 öncesi görünümde (koyu yeşil zemin, koyu yazı). T5-5'teki pasif stil buraya da uygulanır: `backgroundColor: colors.surfaceAlt`, `borderWidth: 1`, `borderColor: colors.borderStrong`, yazı `colors.textDim`. Etiket "Gönder" kalır.
 - **T6-2 (P2, mağaza çekimi)** Önizleme varsayılanı test hesabı. Bu yüzden başlık hapı "Pro'ya geç" gösteriyor (`index.tsx:71–73`, `canBuy = isTestUser || purchasesEnabled`). Satış yokken bu bir satın alma çağrısı gibi okunur. `e2e/store_shots.mjs` Pro gerektirmeyen her karede `tester=0` kullanmalı ve hapın "✦ Pro · yakında" olduğunu `check()` ile doğrulamalı. Kod değişikliği gerekmez.
+
+
+## Tasarım incelemesi (tur 7)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-10 15:35, commit `92b5e8b` (GELISTIRMELER 3.47-3.48) sonrası.
+Yöntem: kod incelemesi (`settings.tsx`, `ReportAi.tsx`, `StandingsSection.tsx`). `e2e/digest_ui.mjs` ve `e2e/ai_report_ui.mjs` ekran görüntüleri bu turda yeniden çekilmedi; piksel doğrulaması AÇIK.
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| T6-1 "Gönder" pasif stil | **ONAY** | `primaryOff`: surfaceAlt zemin, borderStrong kenar, textDim yazı (5.08:1). Opacity yerine renk kullanılıyor; `sending` durumunda 0.4 opacity doğru. Hit alanı `minHeight` 48 stilinden geliyor. |
+| T6-2 Önizleme tester=0 | **AÇIK** | Kod değişikliği yok; `store_shots.mjs` kontrolü ayrıca doğrulanmalı. |
+| 3.47 "🌅 Sabah NBA Özeti" anahtarı | **ONAY (küçük not)** | Başlık tonu diğer satırlarla uyumlu (emoji + sentence case). Açıklama "09:00-09:35" tek bildirim sözünü net veriyor. **T7-1 (P3):** açıklamada aralık için tire yerine "09:00–09:35" (en dash) ve "gece oynadıysa" yerine "gece maçı olduysa" daha doğal. Kapalıyken/yüklenemediğinde satır kilidi diğer anahtarlarla aynı olmalı (`loadError` kilidi). |
+| 3.48 "… N takım daha" | **ONAY** | `accessibilityLabel` "N takım daha, gizli", `maxFontSizeMultiplier` 1.3, `numberOfLines` 1. Tipografi `styles.gap` ile textDim; zemin `surface` üstünde AA geçer. |
+
+### F1 spec: "Gece ne oldu?" ana ekran kartı
+
+Amaç: sabah açılışta takip edilen NBA takımının gece sonucunu tek bakışta vermek. Yalnız takip edilen NBA takımı gece oynadıysa görünür.
+
+- **Yerleşim:** Ana ekranda başlığın altında, maç listesinin üstünde. Tek kart: `surface` zemin, `border` 1 px, `radius.lg`, iç boşluk `space(4)`. Kart tam genişlik, yatay kaydırma yok.
+- **Üst satır:** sol "🌙 Gece ne oldu?" (16/22, 800, `text`). Sağ: küçük "AI" etiketi (11/14, 700, `textMuted`, `surfaceAlt` hap, `borderStrong` kenar). AI etiketi her zaman görünür, yalnız özet metni AI ürettiğinde değil kartta AI metni varsa.
+- **Gövde:** en çok 2 NbaRecapCard satırı, aralarında `space(2)`. 3. ve sonrası için "+N maç daha" bağlantısı (textMuted 13/18, `accent` değil; hit alanı 44).
+- **Alt satır:** sol "⚑ Hata bildir" (`ReportAi`, mevcut bileşen, hitSlop + `minHeight` 44), sağ "Tümünü gör" (`accent`, 13/18, 44 hit alanı).
+- **Yükleniyor:** kart iskeleti, aynı yükseklik (satır başına 72); sıçrama yok. Dönen gösterge yok, yalnız `surfaceAlt` bloklar. `accessibilityLabel` "Gece sonuçları yükleniyor".
+- **Boş:** takip edilen takım oynamadıysa kart hiç çizilmez (boşluk da bırakılmaz). Takım hiç seçilmediyse kart yok; boş mesaj gösterme.
+- **Hata:** satır içi, kart içinde: "Gece sonuçları alınamadı." (`textMuted` 14/20) + "Yeniden dene" düğmesi (`secondary` stil, `minHeight` 48). Hata kırmızı panel olmaz; kart tonu değişmez.
+- **Kapatma:** gün içinde tekrar görünmesin diye öğle 12:00'den sonra kart gizlenir (yerel saat).
+- **Kurallar:** 360 px'te tek sütun, taşma yok; her metin `maxFontSizeMultiplier` 1.3, `numberOfLines` yalnız başlıkta 1, gövdede serbest (x1.3'te satır kırılır, kırpılmaz). Kart `accessible` değil; içindeki düğmeler ayrı odaklanır. Renk yalnız mevcut token'lar; yeni renk yok. Ton: kısa, aktif cümle, "yapay zekâ" kelimesi açıklamada, yüzeyde "AI".
+
+### F1 spec: NbaRecapCard (satır bileşeni)
+
+- **Düzen:** sol takım logosu 28 px + kısaltma, orta skor, sağ rakip. Skor 20/24, 800, tabular-nums, kazanan `text`, kaybeden `textMuted`. Altında tek cümle AI özeti: 14/20, `textMuted`, en çok 3 satır (x1.3'te 4), "Devamı" yok; fazlası kırpılırsa bildirimde değil ayrıntı ekranında tam metin.
+- **Üst meta:** "Dün gece · Final" 12/16 `textDim`. Uzatma varsa "Final/UZ".
+- **Etkileşim:** tüm satır basılabilir → maç ayrıntısı; `minHeight` 64, basılı `surfaceAlt`. `accessibilityLabel`: "Lakers Warriors'ı 112-108 yendi, ayrıntı için dokun" (özet metni değil, sonuç).
+- **AI özeti yoksa/geç gelirse:** özet satırı hiç çizilmez; skor tek başına kalır, AI etiketi gösterilmez. Özet yüklenirken iskelet yok (skor önce gelir, metin sonradan gelir, yükseklik sıçraması kabul edilir ama kart `minHeight` ile sabitlenir).
+- **Hata bildir:** özet gösteriliyorsa kartın altında `ReportAi` (tek yer, satır başına değil kart başına).
+- **Kontrol:** 360 px x1.3 ekran görüntüsü (`gece-kart-360-x1.3`), boş/yükleniyor/hata için ayrı üç çekim; taşma ve 44 px hit alanı `check()` ile doğrulanır.
