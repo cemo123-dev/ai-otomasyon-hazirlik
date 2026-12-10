@@ -29,6 +29,11 @@ const ITEMS: { key: keyof NotificationPrefs; title: string; desc: string; paidOn
   { key: 'pressure', title: '🚨 Baskı Alarmı', desc: 'Bir takım son 10 dakikada net pozisyonlar bulup golü zorladığında.', paidOnly: 'football' },
   { key: 'red_card', title: '⚡ Kırmızı Kart Kırılması', desc: 'Kırmızı kart sonrası dengeler değişince, canlı taktik analizle.', paidOnly: 'football' },
   { key: 'nba_run', title: '🔥 NBA Seri Alarmı', desc: 'Rakip sayı bulamadan 12+ sayılık seri yakalandığında.', paidOnly: 'nba' },
+  {
+    key: 'nba_digest',
+    title: '🌅 Sabah NBA Özeti',
+    desc: 'Takip ettiğin NBA takımı gece oynadıysa sabah 09:00-09:35 arası tek bildirim.',
+  },
 ];
 
 /** Ücretsiz planda çalışmayan alarm açılıp kapanabilir gibi görünmesin */

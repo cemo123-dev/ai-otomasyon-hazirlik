@@ -1580,3 +1580,28 @@ Yapan / zaman: test ajanı (kalite döngüsü 13, F12b NBA akıllı zamanlayıc�
 **0026 + sync-nba deploy güvenli: EVET.** Tek koşul var: önce Edge deploy (`sync-nba`), sonra `mode=tick` doğrulaması, en son 0026 (bulgu 1). P0 yok. Bulgu 4–8 kotayı aşmıyor ya da yalnız operatör hatasıyla tetikleniyor.
 
 KRİTİK/YÜKSEK/ORTA SAYISI: 3 (P1: 1, 2, 3)
+
+## Döngü 14
+
+Yapan / zaman: test ajanı (kalite döngüsü 14), `date`: Thu Dec 10 05:13 TSS 2026. Kapsam: commit `7d327a4` (GELISTIRMELER 3.46, Döngü 18): `src/app/index.tsx` iki satırlı başlık, `StandingsSection` `not_paid → null`, `ReportAi.tsx`, `welcome.tsx`, `settings.tsx`, `_shared/scheduler.ts` (tolerans, `parseMilestones`, `candidateHorizon`), `sync-nba` tick; tasarım tur 6 T6-1; `docs/inovasyon-onerileri.md` §0.9 F1 spec ön incelemesi.
+
+**Kontroller:** `npx tsc --noEmit` 0 · `npx eslint src` 0 · `npm run test:functions` 300 geçti / 0 başarısız · yeni `tests/scheduler_d14.test.ts` 2 geçti + 1 ignored (bulgu 1) · `deno check */index.ts` temiz · PGlite 0.2.17: 7/7 dosya, 0 FAIL · e2e (8084 önizleme): `header_ui`, `standings_ui`, `onboarding_ui`, `ai_report_ui` hepsi geçti, hata yok.
+
+**Döngü 13 bulguları:** 2, 3, 4, 5, 7 kapandı (d13 + d14 testleri; 23:57 tick'i 00:02 maçını görüyor; 5 dk cron + 1,5 sn claim gecikmesinde gece simülasyonu ardışık yoklamaları ≥ 4 dk ve rezervi ≥ 11 tutuyor, tolerans çift yoklama üretmiyor). 6 yarım: uyarı yalnız 0004'te, `0003:39-41` de `nba-sync-live` kuruyor, uyarı yok. 8 açık: `scheduler.ts:304` paid yolu pencere yokken de yokluyor (bilinçli, runbook'ta).
+
+| # | Önem | Bulgu | Yer / öneri |
+|---|---|---|---|
+| 1 | P2 | Bulgu 4'ün toleransı `shouldEnrichOnly`'ye uygulanmadı. `claim_sync_enrich` `last_enrich_at`'i DB now() ile yazıyor (tick'in `nowMs`'inden sonra). 6 tick sonra fark 30 dk − gecikme, `>= 30 dk` sağlanmıyor. Yalnız-zenginleştirme fiilen 35 dk'da bir çalışıyor (DB claim 29,5 dk'ya izin veriyor, TS kapısı engelliyor). | `scheduler.ts:370`. Öneri: `+ ELAPSED_TOLERANCE_MIN * MIN_MS`. Test `d14 3` (ignored; düzeltilince açılır). |
+| 2 | P2 | T6-1 açık: Hata bildir "Gönder" seçim yokken hâlâ `primary` + `opacity 0.4` (T5-5 pasif stili yok). | `ReportAi.tsx:210`. Öneri: `!reason && styles.primaryOff` / `primaryTextOff` (welcome.tsx:272-276 ile aynı). |
+| 3 | P2 | `formatToParts` yalnız `PREVIEW_MODE && !STORE_MODE` yolunda (`index.tsx:45`); üretim `toLocaleDateString` kullanıyor, Hermes riski yok. Hermes Intl `formatToParts`'ı destekliyor; ama `PREVIEW_MODE` env eksikliğinde de true (`supabase.ts:13`) ve try/catch yok. | Öneri: `try { … } catch { return d.toLocaleDateString(...) }`. Başlık `headerDate()` gece yarısı yeniden çizilmeden güncellenmez (bilgi). |
+| 4 | P2 (a11y) | Puan durumu kısaltma satırı: görünen "… N takım daha", etiket "N takım gizli" (WCAG 2.5.3 etiket-ad uyumsuzluğu; sesli komut). | `StandingsSection.tsx:136`. Öneri: etiket "N takım daha, gizli". |
+
+**F1 spec (§0.9, 0027 taslağı) riskleri:**
+- R-a (P1, veri): `set_notification_prefs` 6. parametre `default true` ve `on conflict` `nba_digest = excluded.nba_digest`. OTA almamış istemci (5 adla) her kayıtta kullanıcının `nba_digest=false` seçimini `true`'ya çeviriyor; geri dönüşte/çok cihazda da aynı. Öneri: `p_nba_digest boolean default null`; insert'te `coalesce(p_nba_digest, true)`, update'te `coalesce(excluded…, notification_prefs.nba_digest)` (yalnız p_nba_digest null ise eskisi). PGlite'a "5 adlı çağrı mevcut false'u korur" vakası.
+- R-b (P2): PostgREST 5 adlı çağrıyı varsayılanlı 6 parametreli tek fonksiyonla eşleştirir (aşırı yükleme yok, 4 parametreli 0007 sürümü 0010:95'te düşürülmüş). `drop` + `create` SQL Editor'de tek işlemde; ayrı çalıştırılırsa arada PGRST202 penceresi. R6 prod doğrulaması yine gerekli.
+- R-c (P2): Sahiplenme tercih filtresinden önce (adım 9-10): `nba_digest=false` kullanıcılar `nba_digest_log`'a yazılıyor. KPI "açılma oranı" (`count(*)` payda) şişer. Öneri: tercih/token filtresini sahiplenmeden önce uygula ya da logda `sent boolean`.
+- R-d (P2): Sayı bekçisi Türkçe sayı sözcüklerini ("üç sayılık", "iki uzatma") ve atıf hatasını (doğru sayı yanlış oyuncu) yakalamaz; "112-105" ayrıştırmasında eksi işareti, "%52"/"52,4" ondalık ve ilk yarı toplamı (girdide yok → gereksiz şablona düşüş) tanımlı değil. Öneri: regex `\d+` (işaretsiz), FG% ve devre toplamlarını `allowedNumbers`'a ekle, test 17-18'e bu vakalar.
+- R-e (P2): `digestWindow` "bugün 09:00 UTC" hangi güne göre (UTC mi TSİ mi) belirsiz; 21:00-24:00 UTC elle çalıştırmada pencere 24 sa kayar. Test 2 yalnız `dayKey`'i denetliyor; `from/to`'yu da denetlesin.
+- R-f (BİLGİ): RLS/grant/search_path doğru: tüm RPC'ler `security definer set search_path = ''` + nitelikli adlar; `nba_digest_log` politika yok + anon/authenticated revoke; `nba_game_recaps` yalnız authenticated select; `claim_nba_digest` yalnız service_role. Cron adları `skor-nba-digest(-cleanup)` `skor-sync-%`'e takılmıyor, `57 4` boş. Yeni tercih varsayılan açık: tüm bildirimleri kapatmış kullanıcı da alır (ürün kararı). §0.9 önkoşul notu "tick duraklatılmış" artık güncel değil.
+
+**F1 uygulamaya başlanabilir: EVET** (R-a 0027 yazılırken düzeltilmeli; P0 yok).

@@ -1358,3 +1358,25 @@ Kareler 3, 4, 6, 8 değişmez. Kare 4 ve 8 Pro simülasyonu gerektirir. Satış 
 **Kullanıcı ve pazarlama kararı (§7'ye ek):**
 6. Kare 5 ve 7 için iki yeni altyazı önerisi: "Maçın yanında lig tablosu", "Takımlarını seç, maçları tek yerde". Pazarlama onaylamalı.
 7. Kare 1'in vitrin hâli ("Pro (yakında) örneği" etiketiyle) mağazada kullanılsın mı? Önerim evet. Uygulamadaki gerçek ücretsiz deneyimi gösteriyor ve simülasyon gerektirmiyor.
+
+## Tasarım incelemesi (tur 6)
+
+Yapan: tasarım ajanı (UI/UX) · Zaman: 2026-12-10, commit `7d327a4` (Döngü 18, GELISTIRMELER 3.46) sonrası.
+İncelenen: `h1-baslik-onizleme-360-x1/x1.3/x2`, `h1-baslik-magaza-360-x1`, `s4-puan-ucretsiz-360`, `o1-takim-sec`, `r3-hata-bildir-360-buyukyazi` (04:58–05:01) ve ilgili kod farkları.
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| T5-1 Puan durumu ücretsizde gizli | **ONAY** | `state.kind === 'not_paid'` → `return null`. `s4`'te kart da boşluk da yok. "ücretli / plan" metni kaynakta kalmadı. |
+| T5-2 İki satırlı başlık | **ONAY** | 1. satır marka + çark + hap aynı eksende. 2. satır "Per 10 Ara" + ÖNİZLEME, x1.3 ve x2'de tek satır, kırpılma yok. Mağaza modu "10 Aralık Perşembe", rozetsiz. |
+| T5-3 "… N takım daha" | **ONAY** | Erişilebilirlik etiketi "N takım gizli" eklendi. |
+| T5-4 Hata bildir hiyerarşisi | **ONAY** | Başlık 20/26/800, soru 14/20 textMuted, aralık space(1). `r3`'te sıra doğru. |
+| T5-5 Pasif alt düğme | **ONAY** | surfaceAlt zemin, borderStrong kenar, textDim yazı, "Devam için takım seç". |
+| T5-9 Türkçe tırnak | **ONAY** | `welcome.tsx` ve `settings.tsx`. |
+| T5-6 e2e `scale()` lineHeight | **AÇIK** | Beş dosyada `lineHeight` hâlâ çarpılmıyor. `e2e/lib/fontScale.mjs` yok. |
+| T5-7 Eksik çekimler + ⚡ | **AÇIK** | `f2-vitrin-etiket-360` ve `f2-ayarlar-liste-360` yok. Geliştirme düğmesinin gizlenmesi doğrulanmadı. |
+| T5-8 Çakışan dosya adları | **AÇIK** | `r1-hata-bildir`, `r2-asistan-bildirildi`, `r1-referrer-bant`, `r2-referrer-oneri` vb. önekler değişmedi. |
+
+Yeni düzeltmeler:
+
+- **T6-1 (P2)** `src/components/ai/ReportAi.tsx`, Hata bildir "Gönder" düğmesi: seçim yokken T5-5 öncesi görünümde (koyu yeşil zemin, koyu yazı). T5-5'teki pasif stil buraya da uygulanır: `backgroundColor: colors.surfaceAlt`, `borderWidth: 1`, `borderColor: colors.borderStrong`, yazı `colors.textDim`. Etiket "Gönder" kalır.
+- **T6-2 (P2, mağaza çekimi)** Önizleme varsayılanı test hesabı. Bu yüzden başlık hapı "Pro'ya geç" gösteriyor (`index.tsx:71–73`, `canBuy = isTestUser || purchasesEnabled`). Satış yokken bu bir satın alma çağrısı gibi okunur. `e2e/store_shots.mjs` Pro gerektirmeyen her karede `tester=0` kullanmalı ve hapın "✦ Pro · yakında" olduğunu `check()` ile doğrulamalı. Kod değişikliği gerekmez.

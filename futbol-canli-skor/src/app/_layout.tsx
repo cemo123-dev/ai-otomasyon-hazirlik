@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FollowsProvider } from '@/hooks/useFollows';
 import { PremiumProvider } from '@/hooks/usePremium';
+import { dataSource } from '@/lib/data';
 import { useNotificationOpen } from '@/lib/notifications';
 import { startActivityTracking } from '@/lib/growth';
 import { readInstallReferrerOnce } from '@/lib/installReferrer';
@@ -13,9 +14,11 @@ import { colors } from '@/theme';
 
 /** Bildirime dokununca (soğuk açılış dahil) maç ekranı açılır. Yalnız native'de render edilir. */
 function NotificationOpener() {
-  useNotificationOpen((id) => {
+  useNotificationOpen((id, extra) => {
     markUserNavigated(); // OTA güncellemesi bu ekranı sıfırlamasın
-    router.push(`/match/${id}`);
+    // F1 sabah NBA özeti: Box Score sekmesi; açılma KPI'ı arka planda (bekletmez, hata yutulur)
+    router.push(extra.tab === 'box' ? `/match/${id}?tab=box` : `/match/${id}`);
+    if (extra.digestDate) void dataSource.markNbaDigestOpened(extra.digestDate).catch(() => {});
   });
   return null;
 }

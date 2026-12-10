@@ -133,7 +133,7 @@ export function StandingsSection({ match }: { match: Match }) {
               <View
                 key={key(l, i)}
                 accessible
-                accessibilityLabel={`${l.count} takım gizli`}
+                accessibilityLabel={`${l.count} takım daha, gizli`}
                 style={[styles.nameRow, styles.cellRow]}
               >
                 <Text style={styles.gap} maxFontSizeMultiplier={1.3} numberOfLines={1}>

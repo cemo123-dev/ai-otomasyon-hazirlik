@@ -160,11 +160,14 @@ Deno.test('scheduler 17: gece yarısı — NBA 23:30 UTC, şimdi 23:40 → birle
 });
 
 // 18
-Deno.test('scheduler 18: paid → her durumda poll', () => {
-  for (const c of [[], [fb('NS', { kickoffMs: m(600) })], [fb('1H')]]) {
+// Döngü 19 (Döngü 13 bulgu 8): pencere yokken ücretli yol da yoklamaz; pencere içinde her tick yoklar.
+Deno.test('scheduler 18: paid → pencere içinde her durumda poll, pencere yokken no_window', () => {
+  for (const c of [[], [fb('NS', { kickoffMs: m(600) })]]) {
     const d = decidePoll({ sport: 'nba', nowMs: m(0), lastPollMs: m(-0.5), remaining: 0, candidates: c, paid: true });
-    assertEquals([d.poll, d.reason], [true, 'paid']);
+    assertEquals([d.poll, d.reason], [false, 'no_window']);
   }
+  const d = decidePoll({ sport: 'nba', nowMs: m(0), lastPollMs: m(-0.5), remaining: 0, candidates: [fb('LIVE')], paid: true });
+  assertEquals([d.poll, d.reason], [true, 'paid']);
 });
 
 // 19

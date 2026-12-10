@@ -15,7 +15,8 @@
 -- sürüm çalışıyordur: bu dosyayı ÇALIŞTIRMAYIN, önce deploy'u tekrarlayın.
 -- Bu dosyadan sonra 0003/0004'ü yeniden çalıştırmayın: `nba-sync-live` geri gelir, iki NBA canlı işi olur (bulgu 6).
 --
--- Ücretli NBA (API_NBA_PAID=1, bugün KAPALI): tick her çağrıda yoklar (kota bekçisi yine korur). Dakikalık ritim
+-- Ücretli NBA (API_NBA_PAID=1, bugün KAPALI): tick maç penceresinde her çağrıda yoklar; pencere yoksa yoklamaz
+-- (Döngü 19, Döngü 13 bulgu 8: no_window önce gelir; yalnız yorum değişti). Kota bekçisi yine korur. Dakikalık ritim
 -- YALNIZ API-NBA ücretli plana geçtiği gün (ücretsizde ÇALIŞTIRMAYIN):
 --   select cron.alter_job((select jobid from cron.job where jobname = 'nba-sync-tick'), schedule := '* * * * *');
 -- API-Football Pro geçişi (docs/ucretli-gecis.md) bu işe dokunmaz.

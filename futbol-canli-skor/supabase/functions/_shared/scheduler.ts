@@ -300,11 +300,8 @@ export function decidePoll(i: PollInput): PollDecision {
   const active = all.filter((w) => w.startMs <= now && now <= w.endMs);
   const budget = i.remaining === null ? null : i.remaining - cfg.reserve;
 
-  // 1) Ücretli plan (API_NBA_PAID): her tick yoklar (kota bekçisi ayrıca korur)
-  if (i.paid) {
-    return { poll: true, reason: 'paid', gapMin: 1, nextDueMs: now + MIN_MS, activeWindows: active.length, budget };
-  }
-  // 2) Pencere yok → API'ye gidilmez
+  // 1) Pencere yok → API'ye gidilmez. Ücretli planda da önce gelir (Döngü 13 bulgu 8): API_NBA_PAID yanlışlıkla
+  // ücretsiz planda açılırsa pencere dışı tick'ler kotayı harcamasın.
   if (!active.length) {
     const future = all.filter((w) => w.startMs > now).map((w) => w.startMs);
     return {
@@ -315,6 +312,10 @@ export function decidePoll(i: PollInput): PollDecision {
       activeWindows: 0,
       budget,
     };
+  }
+  // 2) Ücretli plan (API_NBA_PAID): pencere içinde her tick yoklar (kota bekçisi ayrıca korur)
+  if (i.paid) {
+    return { poll: true, reason: 'paid', gapMin: 1, nextDueMs: now + MIN_MS, activeWindows: active.length, budget };
   }
   // 3) Rezerv korunur
   if (budget !== null && budget < cfg.costPerPoll) {
@@ -367,5 +368,6 @@ export function shouldEnrichOnly(i: {
   const cfg = cfgFor('nba', i.cfg);
   const pending = i.candidates.some((c) => c.needsDetail && phaseOf('nba', c.status) === 'finished');
   if (!pending) return false;
-  return i.lastEnrichMs === null || i.nowMs - i.lastEnrichMs >= cfg.enrichGapMin * MIN_MS;
+  // Tolerans: last_enrich_at claim anındaki DB now() (decidePoll ile aynı; Döngü 14 bulgu 1)
+  return i.lastEnrichMs === null || i.nowMs - i.lastEnrichMs + ELAPSED_TOLERANCE_MIN * MIN_MS >= cfg.enrichGapMin * MIN_MS;
 }

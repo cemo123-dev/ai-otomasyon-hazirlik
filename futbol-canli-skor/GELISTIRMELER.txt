@@ -1549,6 +1549,62 @@ google-services.json           Firebase (Android FCM) yapılandırması
        Deploy gerektiren: sync-nba (+ _shared/scheduler.ts) — 0026 ile birlikte, D2 sırasıyla.
      - Deploy / prod SQL / OTA / commit yapılmadı.
 
+3.47 Döngü 14 küçük düzeltmeleri + tasarım T6-1 (Döngü 19 / A)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 19) · Thu Dec 10 2026, başlangıç 05:15 TSS,
+       bitiş 15:26 TSS (arada hız sınırı beklemesi; fiili çalışma ~2 sa).
+     - Kaynak: docs/test-raporu.md "Döngü 14" (bulgu 1–4, Döngü 13 bulgu 6/8), tasarim-rehberi.md tur 6 (T6-1).
+     - T6-1 ReportAi "Gönder": seçim yokken welcome.tsx ile aynı pasif stil (primaryOff: surfaceAlt + borderStrong
+       kenar, primaryTextOff: textDim); opacity yalnız gönderim sırasında. Etiket "Gönder" aynen.
+     - scheduler.ts: shouldEnrichOnly'ye ELAPSED_TOLERANCE_MIN (Döngü 14 bulgu 1) — d14 3 açıldı (+ 25 dk'da
+       çalışmaz alt sınırı). Döngü 13 bulgu 8: decidePoll'da no_window artık ücretli yoldan ÖNCE (API_NBA_PAID=1
+       pencere dışında yoklamaz). Yeni d14 4; d13 3 ve scheduler 18 yeni davranışa güncellendi. 0026 başlık
+       yorumu buna göre (SQL değişmedi).
+     - index.tsx headerDate: formatToParts try/catch → toLocaleDateString kısa biçim yedeği (bulgu 3).
+     - StandingsSection kısaltma satırı etiketi "N takım daha, gizli" (WCAG 2.5.3; bulgu 4); standings_ui güncellendi.
+     - 0003_nba.sql NBA cron bloğuna "0026 sonrası yeniden çalıştırmayın" uyarı yorumu (bulgu 6; SQL aynı).
+     - Yapılmadı (vakit): T5-6 (e2e/lib/fontScale.mjs), T5-8 (ekran görüntüsü önekleri), T6-2 check() — store_shots
+       Pro gerektirmeyen karelerde zaten tester=0; hap metni doğrulaması eklenmedi.
+
+3.48 F1 Sabah NBA özeti ("Gece ne oldu?") — migration 0027 (Döngü 19 / B)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 19) · Thu Dec 10 2026, başlangıç 05:15 TSS,
+       bitiş 15:26 TSS (3.47 ile aynı oturum).
+     - Spec: docs/inovasyon-onerileri.md §0.9 (önkoşul notu güncellendi: nba-sync-tick AKTİF; uygulama notu eklendi).
+     - 0027_nba_digest.sql (tek işlem begin…commit; idempotent): notification_prefs.nba_digest (default true);
+       app_config nba_digest_enabled=false (KAPALI), nba_recap_daily_cap=20, nba_featured_players=[];
+       nba_game_recaps (authenticated okur, yazamaz; maç silinince silinir); nba_digest_log (RLS, politika yok);
+       claim_nba_digest (yalnız service_role, distinct kullanıcı, on conflict do nothing → aynı gün tek bildirim);
+       mark_nba_digest_opened (yalnız kendi satırı, bir kez); set_notification_prefs 6 parametre; ai_reports yüzey
+       kısıtı + report_ai_output (0023 gövdesi birebir + 'nba_digest'; ai_reports_daily_cap 2000 paylaşılır);
+       cron skor-nba-digest '5,35 6 * * *' (09:05/09:35 TSİ) ve skor-nba-digest-cleanup '57 4 * * *' (60 gün TSİ);
+       skor-sync-% DEĞİL. GERİ DÖNÜŞ bloğu (yumuşak: bayrak false; tam: begin…commit, 5 parametreli RPC dahil).
+     - Döngü 14 riskleri: R-a p_nba_digest default NULL; insert coalesce(p,true), update null ise eski değer
+       (PGlite: 5 adlı çağrı mevcut false'u korur). R-b drop+create tek işlemde; tek fonksiyon (pronargs 6,
+       1 varsayılan); PGlite 5 ve 6 adlı + 5 konumsal çağrı. R-c sahiplenme tercih + token filtresinden SONRA
+       (kapalı/token'sız kullanıcı loga yazılmaz; Deno test 24 sırayı denetler). R-d sayı bekçisi işaretsiz \d+,
+       skor tireleri, %/ondalık (taban ya da yuvarlanmış), devre (ilk/ikinci yarı) toplamları, çeyrek farkları,
+       toplam skor, FG%; AI metni push'a girmez. R-e digestWindow: gün = TSİ (Europe/Istanbul) takvim günü,
+       pencere [dün 12:00 TSİ, bugün 12:00 TSİ); 20:59Z/21:30Z/23:30Z vakaları test edildi.
+     - Not: matches'te `period` kolonu yok (spec varsayımı); çeyrek sayısı period_scores uzunluğundan, yoksa
+       status_detail "(UZ)" → 5 (periodOf).
+     - Edge: yeni send-nba-digest/index.ts (405/401, no_schema/disabled, yalnız DB — API-NBA isteği 0; özet:
+       FT + box + satırı olmayan maç, 24 sa Gemini sayısı < nba_recap_daily_cap ise generateJson, bekçi/hata/sınır →
+       fallbackRecap 'template'; alıcı team_follows sayfalı; geçiş 1'de hazır olmayan bekletilir).
+       Yeni _shared/nbaDigest.ts (saf), _shared/pushUsers.ts (filterByPref / tokensByUser / deliver / pushToUsers;
+       DB parametreyle gelir). notify.ts bunları kullanır (notifyFollowers davranışı aynı). package.json
+       deploy:functions'a send-nba-digest eklendi.
+     - İstemci (OTA): types (nba_digest, AiSurface 'nba_digest'), supabaseSource (select 42703 → 5 kolon yedeği;
+       RPC PGRST202 → 5 parametre yedeği; markNbaDigestOpened, hata yutulur), mockSource, settings "🌅 Sabah NBA
+       Özeti" (ücretsiz), notifications (tab/digest_date), _layout (?tab=box + açılma KPI'ı), match/[id] ?tab=box
+       yalnız NBA. Ana ekran "Gece ne oldu?" kartı / NbaRecapCard / useNbaRecaps YAPILMADI (sonraki döngü).
+     - Testler: tests/nbaDigest.test.ts 24 vaka; tests/notify_users.test.ts 3 vaka; PGlite chain bölüm 6o (74 OK
+       satırı, tekrar 0015–0027, GERİ DÖNÜŞ bloğu çalıştırılıp yeniden uygulanır); e2e/digest_ui.mjs (npm run
+       e2e'ye eklendi).
+     - Kapılar: tsc 0; eslint src 0; test:functions 331 geçti / 0 başarısız / 0 ignored; deno check */index.ts
+       9/9 temiz; PGlite 0.2.17 7/7 dosya 0 FAIL (chain 438 OK); e2e :8084 (--clear ile yeniden başlatıldı):
+       digest_ui, alerts_ui, settings_error_ui, standings_ui, ai_report_ui, header_ui, nba_ui — hepsi çıkış 0.
+     - SIRA (elle): deploy:functions → elle {"pass":2} çağrısı `skipped:"no_schema"` → 0027 → OTA → elle uçtan
+       uca test → nba_digest_enabled=true. Deploy / prod SQL / OTA / commit yapılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

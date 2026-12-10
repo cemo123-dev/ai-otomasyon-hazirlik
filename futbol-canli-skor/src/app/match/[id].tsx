@@ -81,7 +81,9 @@ export default function MatchDetailScreen() {
   const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
   const fixtureId = Number(id);
   const { match, loading, error, reload } = useMatch(fixtureId);
-  const [tab, setTab] = useState<TabKey>(tabParam === 'ai' ? 'ai' : 'summary');
+  // F1: sabah NBA özeti bildirimi `?tab=box` ile Box Score'u açar (yalnız NBA; futbol maçında Özet gösterilir)
+  const [pickedTab, setTab] = useState<TabKey>(tabParam === 'ai' ? 'ai' : tabParam === 'box' ? 'box' : 'summary');
+  const tab: TabKey = pickedTab === 'box' && match && match.sport_type !== 'nba' ? 'summary' : pickedTab;
   // F2 AI vitrini (0025): son 7 günde vitrine alınmış maçın maç sonu raporu Pro olmayana da açık (RLS)
   const { ids: showcaseIds } = useShowcase();
   const showcase = showcaseIds.has(fixtureId);

@@ -92,7 +92,17 @@ function fixtureIdOf(resp: Notifications.NotificationResponse): number | null {
  * gelen dokunuşu verir; işlenen yanıt temizlenir ki ekran yeniden açılınca tekrar yönlendirmesin.
  * Kaynak: https://docs.expo.dev/versions/v58.0.0/sdk/notifications/
  */
-export function useNotificationOpen(handler: (fixtureId: number) => void): void {
+/** F1 sabah NBA özeti: `tab: 'box'` ve `digest_date` (YYYY-MM-DD) bildirim verisinde gelir */
+export type NotificationExtra = { tab?: 'box'; digestDate?: string };
+function extraOf(resp: Notifications.NotificationResponse): NotificationExtra {
+  const d = resp.notification.request.content.data ?? {};
+  const out: NotificationExtra = {};
+  if (d.tab === 'box') out.tab = 'box';
+  if (typeof d.digest_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.digest_date)) out.digestDate = d.digest_date;
+  return out;
+}
+
+export function useNotificationOpen(handler: (fixtureId: number, extra: NotificationExtra) => void): void {
   const resp = Notifications.useLastNotificationResponse();
   const handlerRef = useRef(handler);
   useEffect(() => {
@@ -101,11 +111,12 @@ export function useNotificationOpen(handler: (fixtureId: number) => void): void 
   useEffect(() => {
     if (!resp || resp.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const id = fixtureIdOf(resp);
+    const extra = extraOf(resp);
     try {
       Notifications.clearLastNotificationResponse();
     } catch {
       // eski native modülde yoksa: yanıt yine yalnız bir kez işlenir (hook aynı kimliği tekrar vermez)
     }
-    if (id != null) handlerRef.current(id);
+    if (id != null) handlerRef.current(id, extra);
   }, [resp]);
 }

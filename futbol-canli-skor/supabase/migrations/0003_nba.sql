@@ -34,6 +34,10 @@ end $$;
 revoke execute on function public.dispatch_analysis_job() from public, anon, authenticated;
 
 -- ─────────────────────────────────────────────── NBA zamanlanmış senkron
+-- ⚠ 0026 SONRASI YENİDEN ÇALIŞTIRMAYIN (Döngü 13 bulgu 6, Döngü 14): aşağıdaki blok `nba-sync-live` işini yeniden
+-- kurar; 0026'nın `nba-sync-tick` işiyle birlikte iki NBA canlı işi çalışır ve NBA kotası iki kat harcanır (0004'teki
+-- uyarının aynısı). Yanlışlıkla çalıştırıldıysa: select cron.unschedule('nba-sync-live');
+-- Prod'da uygulandı; yalnız yorum eklendi (SQL davranışı değişmedi).
 -- Maç saatleri TSİ 02:00-09:30 = UTC 23:00-06:30 (pg_cron UTC çalışır).
 -- API-NBA ücretsiz plan (100 istek/gün) için 15 dakikada bir. Ücretli geçiş: yalnız 0018 prosedürü (docs/ucretli-gecis.md; 0019 gerekir); nba-sync-live'a dokunmayın.
 select cron.unschedule(jobid) from cron.job where jobname in ('nba-sync-live', 'nba-sync-schedule');

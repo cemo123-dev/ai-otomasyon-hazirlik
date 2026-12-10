@@ -1,5 +1,14 @@
 # Skor+ — Reklam ve Kreatif Fikirler (Türkiye, ~0 TL)
 
+> **Değişiklik notu — 10 Aralık 2026, 4. tur (pazarlama Sürüm 3.3, tasarım tur 5–6 uyumu)**
+> - Yapan / zaman: reklam ajanı, 10.12.2026 05:15.
+> - Yeni **10. bölüm "Lansman öncesi uyum (A/B setleri)"**. Çelişkide 10. bölüm, 9. bölümün önüne geçer.
+>   - **A seti:** satış kapalı ("Pro yakında"). **B seti:** satış açık (strateji §8.1 kapısı geçildi).
+>   - `[K-API]` ve `[K-VİTRİN]` koşullu satır işaretleri strateji §3.3'teki tanımla aynıdır. Puan durumu ve Akıllı Alarm yalnız `[K-API]` ile kullanılır.
+>   - Ekran görüntüleri strateji §3.5.1 ile aynıdır. T6-2 kuralı geçerlidir: "Pro'ya geç" hapı hiçbir mağaza ve reklam görselinde görünmez.
+>   - Google Ads uygulama kampanyası metinleri karakter sayılarıyla yeniden yazıldı. F1 için saat sözü verilmez.
+> - 9.0'daki "Pro · yakında etiketi lansman günü (L) emekli olur" kuralı **değişti**. Etiket L'de değil, §8.1 kapısı geçildiği gün emekli olur (10.1).
+
 > **Değişiklik notu — 18 Kasım 2026, 3. tur (Google Play'e geçiş; pazarlama Sürüm 3)**
 > - **Dağıtım değişti: lansman Google Play'de.** APK'ya özgü bütün kreatifler ve "indirme sayfası" CTA'ları emekliye ayrıldı. Yeni ana CTA: **"Google Play'den indir"**. Lansmandan önce: "Test ekibine katıl" veya "Haber ver".
 > - Yeni **9. bölüm**. Çelişkide 9. bölüm, 0–8. bölümlerin önüne geçer:
@@ -972,6 +981,8 @@ Kanal başına APK dosyası (7.7 madde 3) isteğe bağlıdır ve en fazla üç d
 
 ### 9.0 Sürüm 3 ürün ve dil gerçekleri (her kreatifte)
 
+> **10 Aralık 2026 notu:** Bu bölüm, lansman günü Pro'nun satışta olacağını varsayar. Bu varsayım artık geçerli değil. L günü satış kapalı olabilir. Hangi metnin kullanılacağını 10. bölümdeki A/B setleri belirler.
+
 **Ne değişti (7.1 tablosuna göre):**
 - **Pro satışa çıkıyor** (Play Billing). Fiyatlar: aylık 59,99 TL, yıllık 499,99 TL, iki planda da 7 gün ücretsiz deneme (strateji §8, Play fiyat kademesi ⚠).
   - Sosyal içerikte ve reklamda **fiyat yazılmaz**. Fiyat yalnız mağazada ve paywall'da görünür.
@@ -1261,3 +1272,165 @@ https://play.google.com/store/apps/details?id=com.skorplus.app&referrer=utm_sour
 **L'den önce (Play bağlantısı herkese açık değilken):** Test ekibi ve "Haber ver" formları destek sitesindedir. Bunlar Play bağlantısı olmadığı için sitedeki analitikle `?ref=` kullanır. Değerler aynı alt çizgi yazımıyla verilir: `tg_test`, `wa_test`, `rd_test`, `eksi_test`, `apk_banner_test`, `tg_haberver`. L'den sonra bu formlar kapanır ve yerlerine Play bağlantısı gelir.
 
 **8.4'ten geçiş:** Eski `?ref=` bağlantıları (QR çıktıları, bio'lar) L günü destek sitesinde aynı `ref` değerini taşıyan Play bağlantısına yönlenir: `utm_source=site&utm_medium=web&utm_campaign=legacy_<ref>`. Eski değerdeki tireler alt çizgiye çevrilir: `tt-n1` → `legacy_tt_n1`. Basılı QR'lar böylece ölmez.
+
+---
+
+## 10. Lansman öncesi uyum (A/B setleri) — 10 Aralık 2026, 4. tur
+
+Yapan / zaman: reklam ajanı, 10.12.2026 05:15.
+
+> Kaynak: `docs/pazarlama-stratejisi.md` **Sürüm 3.3** (§3.2/§3.3 Sürüm A ve B, `[K-API]`/`[K-VİTRİN]`, §3.5.1, §7.1, §8.1, §11) ve `docs/tasarim-rehberi.md` tasarım incelemesi tur 5 §C ve tur 6 (T6-2).
+> **Öncelik:** Bu bölüm 9. bölümle çelişirse bu bölüm geçerlidir. Strateji belgesiyle çelişirse strateji geçerlidir.
+
+### 10.1 Hangi set, ne zaman?
+
+| Set | Ne zaman | Pro dili | Mağaza metni (strateji) |
+|---|---|---|---|
+| **A — satış kapalı** | Strateji §8.1'deki altı koşuldan biri eksikken. Lansman günü (L) dahil. | "✦ Pro · yakında" rozeti ya da "Skor+ Pro (yakında)". Tarih yok. Fiyat, deneme, "abone ol", "Pro'ya geç" ve "Pro ile …" yok. | §3.2 A + §3.3 A |
+| **B — satış açık** | §8.1'in altı koşulu sağlandığı gün. | "Pro" rozeti. Pro'yu anan her metinde deneme cümlesi bulunur (9.0). | §3.2 B + §3.3 B |
+
+Kurallar:
+- **L ile satış açılışı aynı gün olmak zorunda değil.** "Pro · yakında" etiketi L'de değil, §8.1 kapısı geçildiği gün emekli olur. Bu kural 9.0'daki eski kuralın yerine geçer.
+- **A'dan B'ye geçiş aynı gün yapılır.** Mağaza metni, ekran görüntüleri 1, 4, 8, Telegram sabit mesajı, profil metinleri ve Google Ads varlıkları birlikte değişir (strateji §8.1).
+- **B'den A'ya dönülmez.** Satış koşulu sonradan bozulursa B metni kalır. Yalnız yeni Pro tanıtımı ve ücretli kampanya durur.
+- Reklam, bağlandığı mağaza sayfasıyla aynı durumu anlatır. A mağaza sayfasına B reklamı verilmez. B mağaza sayfasına A reklamı da verilmez ("yakında" yanlış olur).
+- `[K-API]` ve `[K-VİTRİN]` iki sette de geçerlidir. A/B seçimi ile koşullu satır süzgeci birbirinden bağımsızdır.
+
+### 10.2 Koşullu iddialar: `[K-API]` ve `[K-VİTRİN]`
+
+Tanımlar strateji §3.3 ile aynıdır.
+- **`[K-API]`:** Ücretli futbol API'si canlıda ve 1 maç günü doğrulanmış. `football_plan_state` = paid. İlgili ekran 1.1.x üretim build'inde.
+- **`[K-VİTRİN]`:** F2 AI vitrini üretim build'inde açık ve son 7 günde en az bir vitrin raporu görünmüş.
+- Koşul sağlanmıyorsa işaretli satır, sahne veya varlık **tamamen** çıkarılır. Yerine "yakında" yazılmaz.
+- Plan `degraded` olduğu gün tüm `[K-API]` içerikleri durdurulur. Yayında olan reklam varlıkları da kaldırılır (strateji §7 geri çekme kuralı).
+
+| İddia | Etiket | A setinde | B setinde | Doğru dil |
+|---|---|---|---|---|
+| Puan durumu (F10) | `[K-API]` | Ücretsiz özellik olarak | Ücretsiz özellik olarak | "Maç ekranında puan durumu: iki takımın ligdeki yeri." "Günde iki kez güncellenir." Yasak: "canlı/anlık puan durumu", "tüm ligler", "NBA puan durumu", "Pro ile puan durumu". Tablo kart olarak yeniden yayımlanmaz (strateji §7.1). |
+| Akıllı Alarm (futbol) | `[K-API]` | Ücretsiz özellik olarak | Ücretsiz özellik olarak | "Takip ettiğin maçta, veriyle anlamlı anda haber." "Baskıyı veriyle gösterir." Yasak: "gol bildirimi", "gol geliyor", NBA alarmı. |
+| Devre arası raporu | `[K-API]` + Pro | Yalnız "✦ Pro · yakında" rozetiyle, gerçek rapor görüntüsüyle | "Pro" rozeti + deneme cümlesi | "Devre arasında ikinci yarı için hamleler." |
+| Kırmızı kart analizi | `[K-API]` + Pro | Ayrıca anılmaz | "Pro" rozeti + deneme cümlesi | "Kırmızı kart sonrası kısa taktik analiz." |
+| Futbol tazeliği (F1–F3) | `[K-API]` | 9.0 tablosu | 9.0 tablosu | F0'da yalnız "~30 dk aralıkla". |
+| Seçili maçlarda açık AI raporu | `[K-VİTRİN]` | "Seçili maçlarda Türkçe AI maç raporu herkese açık." Görselde "PRO (YAKINDA) ÖRNEĞİ · HERKESE AÇIK" etiketi. | "Seçili maçlarda Pro raporunun örneğini abone olmadan okuyabilirsin." Görselde "PRO ÖRNEĞİ". | Yasak: "her maçta AI ücretsiz". Vitrin haftada en fazla 3 maçtır. |
+| Maç sonu AI analizi (genel) | A: `[K-VİTRİN]` | Yalnız vitrin diliyle | "Pro'da" + deneme cümlesi | A setinde "Türkçe AI maç analizi" tek başına özellik gibi anılmaz (strateji §3.2 A). |
+
+### 10.3 Görsel kuralları (mağaza ve reklam)
+
+**T6-2 (tasarım tur 6):** Başlıktaki "Pro'ya geç" hapı hiçbir mağaza görselinde ve reklam görselinde görünmez.
+- Ekran kaydı ve ekran görüntüsü Pro gerektirmeyen her karede `tester=0` ile alınır. Başlık hapı "✦ Pro · yakında" olmalıdır.
+- Kare 4 ve 8 Pro simülasyonu ister. Bu karelerde başlık hapı kadrajda kalırsa "Pro'ya geç" yazmadığı kontrol edilir. Yazıyorsa başlık kadraj dışında bırakılır.
+- B setinde hap gerçek arayüzde "Pro'ya geç" olabilir. Yine de görselde vurgulanmaz: ok, çember, yakın çekim ya da üst yazı yok. Play ekran görüntülerinde başlık kadraj dışında bırakılır (eylem çağrısı yasağı, tasarım tur 5 §C).
+
+**Diğer çekim yasakları (tasarım tur 5 §C):** Vitrin bandının `×` ve `›` öğeleri, "Pro çıkınca haber al" CTA kartı, paywall, ÖNİZLEME rozeti, Expo "⚡" düğmesi ve "Puan durumu ücretli veri planıyla gelir" kartı görünmez. Gerçek milli takım adı ("İskoçya" vb.) görünmez.
+
+**Play ekran görüntüleri — A/B karşılığı** (strateji §3.5.1 ile birebir; altyazı karakter sayısı Python `len()`):
+
+| Kare | A seti (satış kapalı) | B seti (satış açık) | Altyazı (karakter) | Koşul |
+|---|---|---|---|---|
+| 1 | Vitrin hâli, "PRO (YAKINDA) ÖRNEĞİ · HERKESE AÇIK", hap "PRO · YAKINDA" | Düz rapor, hap "PRO" | "Skoru herkes görür, nedenini sen gör" (36) | — |
+| 2 | Ana liste, Takip filtresi | Aynı | "Takımın, maçların, tek ekranda" (30) | — |
+| 3 | NBA Box Score | Aynı | "Gece maçının tam box score'u" (28) | — |
+| 4 | NBA AI, Pro simülasyonu, hap "PRO · YAKINDA" | Hap "PRO" | "NBA'i Türkçe yorumla oku" (24) | — |
+| 5 | Ücretli: puan durumu / ücretsiz: takım takibi | Aynı | Ücretli: "Maç ekranında puan durumu" (25). Ücretsiz: "Takımını takip et, haber al" (27) ⚠ öneri | Ücretli sütun `[K-API]` |
+| 6 | Futbol Kadro | Aynı | "Kadro, diziliş, oyuncu puanları" (31) | — |
+| 7 | Ücretsiz: F5 takım seçimi / ücretli: devre arası, hap "PRO · YAKINDA" | Ücretli sütunda hap "PRO" | Ücretsiz: "İlk açılışta takımlarını seç" (28). Ücretli: "Devre arasında ikinci yarının reçetesi" (38) | Ücretli sütun `[K-API]` |
+| 8 | Taktik Asistan, Pro simülasyonu, hap "PRO · YAKINDA" | Hap "PRO" | "Maça özel sor: 3 soru, Türkçe cevap" (35) | — |
+
+- Kare 5 ücretsiz altyazısı yeni öneridir. Tasarımın önerisi ("Takımını takip et, maç başlayınca haber al", 42) ≤ 30 tercihini aşıyor. Pazarlama onayı gerekir ⚠.
+- 30'u aşan altyazılar (kare 1, 6, 7 ücretli, 8) Play sınırını aşmaz: ekran görüntüsü yazısında Play karakter sınırı yoktur. ≤ 30 yalnız okunurluk tercihidir. Hepsi strateji §3.5'te onaylı metindir.
+- Altyazı yasaklı kelime denetimi (tasarım §6): "en iyi", "#1", "yeni", "indir", "hemen", "ücretsiz", "anlık", "₺", "TL". Yukarıdaki 10 altyazının hiçbirinde yok.
+- Öne çıkan grafik: iki sette de "Pro'ya geç" hapı ve fiyat yok. A setinde rozet "PRO · YAKINDA", B setinde "PRO".
+
+### 10.4 Sosyal ve lansman kreatifleri: A/B karşılığı
+
+9.3'teki lansman kreatifleri B setini varsayıyordu. L günü satış kapalıysa A metinleri kullanılır. Değişmeyen sahne ve CTA'lar 9.3'teki gibidir.
+
+| Kreatif | A seti (satış kapalı) | B seti (satış açık) | Etiket |
+|---|---|---|---|
+| **Video L1** 8–12 sn | Vitrin raporu, köşede "AI tarafından üretildi" + "Pro (yakında) örneği". Ekran yazısı: "Seçili maçlarda nedenini Türkçe oku." `[K-VİTRİN]` yoksa sahne Kadro → Box Score olur, yazı: "Kadro, diziliş, box score." | 9.3'teki gibi ("Pro" rozeti) | A: `[K-VİTRİN]` |
+| **Video L1** 12–15 sn | "Skoru herkes görür, nedenini sen gör." · Play rozeti. Deneme cümlesi yok. | 9.3'teki gibi (deneme cümlesi) | — |
+| **Video L2** | Yalnız `[K-VİTRİN]` ile. Köşede "Pro (yakında) örneği". Kapanış: slogan + Play rozeti. Deneme cümlesi yok. | 9.3'teki gibi | A: `[K-VİTRİN]` |
+| **Video L3** (futbol Akıllı Alarm) | Kırmızı kart analizi gösterilmez. Kapanış 9.3'teki gibi. | 9.3'teki gibi (kırmızı kart analizi "Pro" rozetiyle) | `[K-API]` |
+| **Statik S8** gövde | "Futbol ve NBA skorları Türkçe. Futbolda kadro ve oyuncu puanları, NBA'de biten maçların box score'u. Reklam yok. Maç sonu Türkçe AI analizi içeren Skor+ Pro hazırlanıyor. Bu uygulamayı ben geliştiriyorum." `[K-VİTRİN]` ise son cümleden önce: "Seçili maçlarda AI raporu herkese açık." | 9.3'teki gibi | — |
+| **Statik S9** gövde | "Biten maçların tam box score'u ücretsiz. NBA skorları ~30 dk aralıkla güncellenir." `[K-VİTRİN]` ise: "Seçili maçlarda Türkçe AI analizi, maçın hangi çeyrekte koptuğunu anlatır; herkese açık." | 9.3'teki gibi | — |
+| **Statik S10** gövde | 9.3'teki "doğrulanmadıysa" gövdesi. Alarm gövdesi yalnız `[K-API]` ile. | Aynı | Alarm: `[K-API]` |
+| **Telegram lansman duyurusu**, Pro cümlesi | "Pro henüz satışta değil. Hazır olduğunda önce burada duyuracağım." Tarih yok. | 9.3'teki deneme cümlesi. Menü yolu: "Google Play'deki Abonelikler bölümünden" (strateji §3.3 B düzeltmesi). | — |
+| **Paylaşım kartı (A12)**, Pro kartı | "✦ Pro · yakında" rozeti. Deneme cümlesi yok. | "Pro" rozeti + deneme cümlesi | — |
+| **Kart 2, Video 3, X 9** (alarm içerikleri) | Yalnız futbolda | Yalnız futbolda | `[K-API]` |
+| **7.3 N2 / 7.4 S3** (devre arası) | "Pro · yakında" rozetiyle; gerçek rapor görüntüsü gerekir. "Pro'da, yakında" dili kalır. | "Pro" rozeti + deneme cümlesi. "Yakında" silinir. | `[K-API]` |
+| **7.3 N1/N3, 7.4 S2/S5** (AI analiz, Taktik Asistan) | "Pro · yakında" kalır (R25). CTA "Google Play'den indir" (A14). | "Pro" rozeti + deneme cümlesi | — |
+| **Davet ödülü (A20)** | Ödül cümlesi yok | Mekanizma doğrulanana kadar ödül cümlesi yok | — |
+
+**A setinde hiç kullanılmayanlar:** "Pro'ya geç", "abone ol", "7 gün ücretsiz dene", fiyat, "Pro ile …", "Pro'da" ("yakında" olmadan), "Google Play > Abonelikler", Pro özelliklerinin "şimdi açık" gibi gösterilmesi, tarihli vaat ("ay sonunda", "lansmanda").
+
+**F1 (sabah NBA özeti):** Saat sözü verilmez. "Sabah" denir; gerekirse en fazla "sabah 09:30 civarı" (strateji Sürüm 3.3). 4. bölüm ve 8.2'deki "08:30-09:00", "09:00 civarı" ve "07:30-09:30" saatleri **paylaşım planıdır**, kreatif metne yazılmaz. Bu belgede "09:45" geçmiyor (10.12.2026'da kontrol edildi).
+
+### 10.5 Google Ads uygulama kampanyası (UAC) varlıkları
+
+Sınırlar: başlık ≤ 30, açıklama ≤ 90 karakter ⚠ (Google Ads Yardım'da doğrulanmalı; bir kampanyada en çok 5 başlık ve 5 açıklama ⚠). Sayım Python `len()`; Türkçe harfler 1 karakterdir.
+
+**Birleştirme kuralı:** UAC başlık ve açıklamaları rastgele eşler. Bu yüzden **her varlık tek başına doğru olmalıdır.**
+- Deneme teklifi başlıkta **yer almaz**. Başlık, ücretlendirme cümlesi olmayan bir açıklamayla eşleşebilir. Bu, strateji §11'deki "ücretlendirmeyi söylemeyen ücretsiz dene" yasağını çiğner.
+- Deneme yalnız, ücretlendirmeyi aynı cümlede söyleyen tek bir açıklamada geçer.
+
+**Başlıklar (≤ 30):**
+
+| # | Metin | Karakter | Set | Etiket |
+|---|---|---|---|---|
+| H1 | Futbol ve NBA, Türkçe | 21 | A + B | — |
+| H2 | Gece maçının box score'u | 24 | A + B | — |
+| H3 | Takımını seç, reklam yok | 24 | A + B | — |
+| H4 | Kadro, diziliş, box score | 25 | A + B | — |
+| H5 | Bağımsız, reklamsız, Türkçe | 27 | A + B | — |
+| H6 | Seçili maçlarda AI analizi | 26 | A | `[K-VİTRİN]` |
+| H7 | Skoru gör, nedenini oku | 23 | A (`[K-VİTRİN]` ile) + B | A: `[K-VİTRİN]` |
+| H8 | Türkçe AI maç analizi | 21 | B | — |
+| H9 | Maç ekranında puan durumu | 25 | A + B | `[K-API]` |
+| H10 | Akıllı Alarm: önemli an | 23 | A + B | `[K-API]` |
+
+**Açıklamalar (≤ 90):**
+
+| # | Metin | Karakter | Set | Etiket |
+|---|---|---|---|---|
+| D1 | Futbolda kadro ve oyuncu puanları, NBA'de biten maçların box score'u. Reklam yok. | 81 | A + B | — |
+| D2 | Takımını seç, maç başlayınca haber al. Tek geliştiricinin bağımsız projesi. | 75 | A + B | — |
+| D3 | Seçili maçlarda Türkçe AI maç raporu herkese açık. Analiz AI tarafından üretilir. | 81 | A | `[K-VİTRİN]` |
+| D4 | Futbolda maç ekranında puan durumu. Günde iki kez güncellenir. | 62 | A + B | `[K-API]` |
+| D5 | Akıllı Alarm: takip ettiğin maçta veriyle anlamlı anda haber. Her kornerde değil. | 81 | A + B | `[K-API]` |
+| D6 | Maç sonu Türkçe AI taktik analizi Pro'da. 7 gün ücretsiz dene, sonra ücretlendirilir. | 85 | B | — |
+| D7 | Maç sonu Türkçe AI taktik analizi Pro'da: xG, momentum, teknik direktör hamleleri. | 82 | B | — |
+
+**Önerilen seçim (en çok 5 + 5):**
+- **A, `[K-API]` yok:** başlık H1–H5; açıklama D1, D2 (vitrin açıksa D3; H5 yerine H6 ya da H7).
+- **A, `[K-API]` var:** başlık H1, H2, H3, H9, H10; açıklama D1, D2, D4, D5 (vitrin açıksa D3).
+- **B:** başlık H1, H2, H7, H8 ve H9 ya da H3; açıklama D1, D2, D6, D7 ve `[K-API]` varsa D5.
+- 9.4'teki eski varlık listesi B setidir. Eski "Skoru gör, nedenini oku" A'da yalnız `[K-VİTRİN]` ile kalır. Eski "Türkçe AI maç analizi" A'da kullanılmaz.
+- Görseller A'da S8/S9/S10'un A gövdeleriyle yeniden düzenlenir. Video yalnız A'daki L1 (ve `[K-VİTRİN]` ile L2).
+- 9.4 başlama koşulları değişmez (en erken H+4). Satış kapalıyken de başlayabilir, ancak hedef yalnız `install` olur. `trial_start` ölçümü B ile başlar.
+
+### 10.6 Politika denetimi (Play + Google Ads)
+
+Denetlenen: 10.3–10.5'teki her metin ve 9.3/9.4'ün A/B karşılıkları. Sonuç: aşağıdaki maddelerin hepsi **geçti**. Son satırdaki kalemler ⚠ doğrulanmalıdır.
+
+| Kural | Kaynak | Denetim |
+|---|---|---|
+| Yanıltıcı iddia: satışta olmayan Pro satılıyor gibi gösterilmez | Play meta veri ve yanıltıcı iddia politikası ⚠; strateji §3.3 A, §8.1 | A setinde fiyat, deneme, "Pro'ya geç", "abone ol" yok. Pro yalnız "yakında" rozetiyle anılır. Hap kuralı T6-2. |
+| Ücretli veri olmadan özellik iddiası yok | Strateji §0.1, §7.1 | Puan durumu, Akıllı Alarm, devre arası, kırmızı kart ve tazelik iddiaları `[K-API]` etiketli. |
+| Fiyat ve promosyon | Play: başlık, simge, ekran görüntüsü ve grafikte fiyat ya da promosyon yok ⚠; strateji §8, §11 | Hiçbir metinde fiyat yok. Deneme yalnız B setinde ve ücretlendirme cümlesiyle (D6, L1/L2 kapanışı, S8, S9, Telegram). Başlıklarda deneme yok. |
+| Üstünlük ve sıralama | Play meta veri politikası ("en iyi", "#1", "1 numara", "en hızlı", "Türkiye'nin ilk/tek") ⚠; Google Ads editoryal ve yanıltıcı beyan politikası ⚠ | Yeni metinlerde yok. 4. bölüm tablosundaki "X #1" bir **gönderi numarasıdır**, kreatif metne yazılmaz. 2.5'teki "en iyi maç sonucu uygulaması" Ekşi'deki **başlığın adıdır**, entry metninde geçmez. |
+| Zamana bağlı ve eylem çağrısı metni (mağaza görselleri) | Play ekran görüntüsü yönergeleri ⚠; tasarım tur 5 §C | "Yakında" hapı A'da kabul (strateji §3.5.1); B geçişinde aynı gün değişir. "İndir", "hemen", "yeni" altyazılarda yok. |
+| Google Ads biçim | Google Ads editoryal ⚠ | Başlıklarda ünlem yok. Büyük harf yığını, emoji, tekrar eden noktalama yok. Uzunluklar: başlıklar 21–27, açıklamalar 62–85. Sınır aşan yok. |
+| Bahis | Strateji §4.1; Google Ads kumar politikası ⚠ | "Tahmin", "kupon", "oran", "iddaa", "kim kazanır" yok. |
+| Resmî bağlantı ve logo | 7.2; strateji §4.1 | Kulüp, lig ve NBA markası yok. |
+
+⚠ doğrulanmalı (kullanmadan önce): Google Ads uygulama kampanyası başlık ≤ 30 / açıklama ≤ 90 sınırı ve varlık sayıları; UAC deneme teklifi için mağaza sayfasında teklif görünürlüğü şartı; Play ekran görüntüsünde "yakında" ifadesinin zamana bağlı metin sayılıp sayılmadığı.
+
+### 10.7 Geçiş günü kontrol listesi (A → B, reklam tarafı)
+
+Strateji §8.1'deki mağaza adımlarıyla **aynı gün** yapılır:
+1. Telegram sabit mesajı ve tüm profil/bio metinleri: A → B.
+2. Google Ads: yalnız A'ya özel varlıklar (H6, D3) kaldırılır. D6, D7 ve H8 eklenir. Görsel ve videolar B sürümleriyle değiştirilir.
+3. Yayın sırasındaki A kreatifleri (kartlar, sabit gönderiler) "Pro · yakında" içeriyorsa arşivlenir ya da düzenlenir.
+4. Kare 1, 4, 8 ve öne çıkan grafik yeniden yüklendiyse sosyal içerikte kullanılan mağaza görselleri de yenilenir.
+5. Satış açılış duyurusu yalnız kanal mesajı ve uygulama içi banttır. Tanıtım push'u gönderilmez (strateji §4.1).
+6. `[K-API]` ve `[K-VİTRİN]` süzgeci o günkü duruma göre yeniden yapılır.

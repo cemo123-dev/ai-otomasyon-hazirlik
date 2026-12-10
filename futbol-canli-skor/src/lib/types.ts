@@ -459,9 +459,17 @@ export type RedCardAnalysis = {
 };
 
 /** Bildirim türleri (notification_prefs). Satır yoksa hepsi açık. */
-export type NotificationPrefs = { kickoff: boolean; halftime: boolean; pressure: boolean; nba_run: boolean; red_card: boolean };
+/** nba_digest: F1 sabah NBA özeti (0027). 0027 öncesi sunucuda kolon yok: istemci varsayılanı (true) gösterir. */
+export type NotificationPrefs = {
+  kickoff: boolean;
+  halftime: boolean;
+  pressure: boolean;
+  nba_run: boolean;
+  red_card: boolean;
+  nba_digest: boolean;
+};
 
-export const DEFAULT_PREFS: NotificationPrefs = { kickoff: true, halftime: true, pressure: true, nba_run: true, red_card: true };
+export const DEFAULT_PREFS: NotificationPrefs = { kickoff: true, halftime: true, pressure: true, nba_run: true, red_card: true, nba_digest: true };
 
 /** Takip edilen takım (bkz. 0010_teams.sql) */
 export type FollowedTeam = { sport_type: Sport; team_id: number; team_name: string; team_logo: string | null };
@@ -469,7 +477,7 @@ export type FollowedTeam = { sport_type: Sport; team_id: number; team_name: stri
 // ═══════════════════════════════════════════════ F7 AI "HATA BİLDİR" (bkz. 0020_ai_reports.sql)
 
 /** AI çıktısının görüldüğü yüzey (sunucudaki check kısıtıyla aynı liste) */
-export type AiSurface = 'analysis' | 'nba_analysis' | 'preview' | 'halftime' | 'assistant' | 'red_card';
+export type AiSurface = 'analysis' | 'nba_analysis' | 'preview' | 'halftime' | 'assistant' | 'red_card' | 'nba_digest';
 export type AiReportReason = 'wrong_info' | 'inappropriate' | 'sport_mixup' | 'other';
 /** Not alanı üst sınırı (sunucu da 200 karaktere kırpar) */
 export const AI_REPORT_NOTE_MAX = 200;

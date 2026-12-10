@@ -586,6 +586,8 @@ export function createMockSource(): DataSource {
       prefs = { ...p };
     },
 
+    async markNbaDigestOpened() {},
+
     async getPremium() {
       return premium;
     },

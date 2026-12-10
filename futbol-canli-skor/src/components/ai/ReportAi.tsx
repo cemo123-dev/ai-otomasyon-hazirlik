@@ -207,9 +207,9 @@ function ReportAiSheet({
                     accessibilityState={{ disabled: !reason || sending, busy: sending }}
                     disabled={!reason || sending}
                     onPress={send}
-                    style={({ pressed }) => [styles.primary, { flex: 1 }, (!reason || sending) && { opacity: 0.4 }, pressed && { opacity: 0.85 }]}
+                    style={({ pressed }) => [styles.primary, { flex: 1 }, !reason && styles.primaryOff, sending && { opacity: 0.4 }, pressed && { opacity: 0.85 }]}
                   >
-                    {sending ? <ActivityIndicator color={colors.onFill} /> : <Text style={styles.primaryText}>Gönder</Text>}
+                    {sending ? <ActivityIndicator color={colors.onFill} /> : <Text style={[styles.primaryText, !reason && styles.primaryTextOff]}>Gönder</Text>}
                   </Pressable>
                 </View>
               </>
@@ -276,6 +276,9 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2) },
   primary: { minHeight: 48, borderRadius: radius.md, backgroundColor: colors.live, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(4) },
   primaryText: { color: colors.onFill, fontSize: 15, fontWeight: '800' },
+  // T6-1: seçim yokken pasif görünüm (welcome.tsx primaryOff ile aynı; opacity değil)
+  primaryOff: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderStrong },
+  primaryTextOff: { color: colors.textDim },
   secondary: { minHeight: 48, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(4) },
   secondaryText: { color: colors.text, fontSize: 14, fontWeight: '700' },
 });

@@ -42,9 +42,14 @@ const FILTERS: { key: MatchFilter; label: string }[] = [
 function headerDate(d = new Date()): string {
   if (!PREVIEW_MODE || STORE_MODE) return d.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
   // ICU tr-TR kısa biçimi "10 Ara Per" verir; tasarım sırası gün adı önde: "Per 10 Ara"
-  const parts = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(d);
-  const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((x) => x.type === t)?.value ?? '';
-  return `${get('weekday')} ${get('day')} ${get('month')}`.trim();
+  try {
+    const parts = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(d);
+    const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((x) => x.type === t)?.value ?? '';
+    return `${get('weekday')} ${get('day')} ${get('month')}`.trim();
+  } catch {
+    // formatToParts yoksa (eski Intl) kısa yerel biçim (Döngü 14 bulgu 3)
+    return d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
 }
 
 export default function MatchesScreen() {

@@ -69,6 +69,8 @@ export interface DataSource {
   getAlertAnalysis(alertId: number): Promise<RedCardAnalysis | null>;
   getNotificationPrefs(): Promise<NotificationPrefs>;
   setNotificationPrefs(p: NotificationPrefs): Promise<void>;
+  /** F1: sabah NBA özeti bildirimine dokunuldu (0027 mark_nba_digest_opened; KPI). Hata yutulur. */
+  markNbaDigestOpened(date: string): Promise<void>;
   /** Taktik Asistana Sor: kullanıcının bu maçtaki soruları, soru gönderme, canlı yanıt */
   listChat(fixtureId: number): Promise<ChatMessage[]>;
   askAssistant(fixtureId: number, question: string): Promise<AskResult>;

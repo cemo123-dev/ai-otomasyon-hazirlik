@@ -34,9 +34,10 @@ Deno.test('d13 2: rezerv sınırı — kalan 13 (bütçe 2 ≥ 1.3) yoklar, 12 d
   assertEquals(at(12), 'budget_exhausted');
 });
 
-Deno.test('d13 3: ücretli yol pencere yokken de yoklar (API_NBA_PAID=1; ücretsizde açılmamalı)', () => {
+// Döngü 19: bulgu 8 düzeltildi; ücretli yol da pencere yokken yoklamaz (no_window önce gelir).
+Deno.test('d13 3: ücretli yol pencere yokken yoklamaz (API_NBA_PAID=1)', () => {
   const d = decidePoll({ sport: 'nba', nowMs: K, lastPollMs: null, remaining: 3, candidates: [], paid: true });
-  assertEquals([d.poll, d.reason], [true, 'paid']);
+  assertEquals([d.poll, d.reason], [false, 'no_window']);
 });
 
 Deno.test('d13 4: effectiveRemaining — DB değeri gelecek güne damgalıysa (saat kayması) null', () => {

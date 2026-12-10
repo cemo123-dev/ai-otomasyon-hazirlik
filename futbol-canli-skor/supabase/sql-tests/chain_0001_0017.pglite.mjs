@@ -18,6 +18,9 @@
 // rapor hâlâ yalnız Pro —, kayan 7 günde 3 sınırı, otomatik kural, bekleme listesi RPC yetkileri, hesap silme).
 // Döngü 17 (GELISTIRMELER 3.45, F12b NBA): zincir 0001 → 0026; tekrar 0015–0026; bölüm 6n: 0026 (yalnız NBA cron'u
 // değişir, tablo/RPC yetkileri, claim / kayıt / aday RPC'leri, ücretli NBA alter_job notu, GERİ DÖNÜŞ bloğu).
+// Döngü 19 (GELISTIRMELER 3.48, F1): zincir 0001 → 0027; tekrar 0015–0027; bölüm 6o: 0027 (sabah NBA özeti: claim,
+// RLS, mark_opened, set_notification_prefs 5/6 adlı çağrı + R-a eski istemci false'u ezmez, report_ai_output
+// 'nba_digest' + 0023 sınırı, cron adları, GERİ DÖNÜŞ bloğu).
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -92,8 +95,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[0-6])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-7])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -630,6 +633,135 @@ expect('0026 GERİ DÖNÜŞ: diğer işler 0025 sonrası ile aynı (+ zararsız 
 expect('0026 geri dönüşten sonra yeniden uygulanabilir', await post26db.exec(prep(src26)).then(async () =>
   (await post26db.query(`select count(*)::int n from cron.job where jobname in ('nba-sync-live', 'nba-sync-tick')`)).rows[0].n, (e) => e.message),
   (n) => n === 1);
+
+// 6o) 0027 (Döngü 19, F1 sabah NBA özeti): tercih, claim, RLS, RPC yetkileri, Hata bildir yüzeyi, cron, geri dönüş
+const F27 = files.find((x) => /^0027_/.test(x));
+const src27 = readFileSync(new URL(F27, DIR), 'utf8');
+const pre27 = await cronOf(await applyAll(files.filter((x) => x < '0027'), 'pre-0027'));
+const post27 = await cronOf(db);
+const changed27 = [...new Set([...Object.keys(pre27), ...Object.keys(post27)])]
+  .filter((k) => JSON.stringify(pre27[k]) !== JSON.stringify(post27[k])).sort();
+expect('0027: değişen cron işleri yalnız skor-nba-digest(-cleanup)', changed27,
+  (g) => JSON.stringify(g) === '["skor-nba-digest","skor-nba-digest-cleanup"]');
+expect('0027: skor-nba-digest 5,35 6 UTC → send-nba-digest', post27['skor-nba-digest'],
+  (g) => g?.schedule === '5,35 6 * * *' && g.command.includes(`call_edge_function('send-nba-digest', '{}'::jsonb)`));
+expect('0027: temizlik 57 4, 60 gün TSİ', post27['skor-nba-digest-cleanup'],
+  (g) => g?.schedule === '57 4 * * *' && g.command.includes("'Europe/Istanbul'") && g.command.includes('- 60'));
+expect('0027: skor-sync-% sayısı 0027 öncesiyle aynı',
+  [Object.keys(pre27).filter((k) => k.startsWith('skor-sync-')).length, Object.keys(post27).filter((k) => k.startsWith('skor-sync-')).length],
+  (g) => g[0] === g[1] && g[0] > 0);
+expect('0027: özellik KAPALI başlar, Gemini sınırı 20, öne çıkan liste boş', await run(null, null,
+  `select key, value::text v from public.app_config where key in ('nba_digest_enabled', 'nba_recap_daily_cap', 'nba_featured_players') order by 1`),
+  (g) => JSON.stringify(g) === '[{"key":"nba_digest_enabled","v":"false"},{"key":"nba_featured_players","v":"[]"},{"key":"nba_recap_daily_cap","v":"20"}]');
+expect('0027: begin/commit tek işlem (R-b)', [/^begin;$/m.test(src27), /^commit;$/m.test(src27)], (g) => g[0] && g[1]);
+// set_notification_prefs: tek fonksiyon (aşırı yükleme yok), 5 adlı ve 6 adlı çağrı
+expect('0027: set_notification_prefs tek tanım (6 parametre)', await run(null, null,
+  `select pronargs n, pronargdefaults d from pg_proc where proname = 'set_notification_prefs'`),
+  (g) => Array.isArray(g) && g.length === 1 && g[0].n === 6 && g[0].d === 1);
+const P1 = U(2770);
+const P2 = U(2771);
+await run(null, null, `insert into auth.users (id) values ('${P1}'), ('${P2}') on conflict do nothing`);
+const prefsOf = async (u) => (await run(null, null, `select kickoff, nba_digest from public.notification_prefs where user_id = '${u}'`))[0];
+// PostgREST adlı çağrı = SQL adlı gösterim (=>): 5 adlı çağrı varsayılanlı 6 parametreli tek fonksiyonla eşleşir
+const SET5 = (k) => `select public.set_notification_prefs(p_halftime => true, p_pressure => true, p_nba_run => true, p_red_card => true, p_kickoff => ${k})`;
+const SET6 = (k, d) => `select public.set_notification_prefs(p_halftime => true, p_pressure => true, p_nba_run => true, p_red_card => true, p_kickoff => ${k}, p_nba_digest => ${d})`;
+expect('0027: 5 adlı çağrı (eski istemci) ilk kayıt → nba_digest true', [await run('authenticated', P1, SET5('false')), await prefsOf(P1)],
+  (g) => Array.isArray(g[0]) && g[1]?.kickoff === false && g[1]?.nba_digest === true);
+expect('0027: 6 adlı çağrı false yazar', [await run('authenticated', P1, SET6('true', 'false')), await prefsOf(P1)],
+  (g) => Array.isArray(g[0]) && g[1]?.kickoff === true && g[1]?.nba_digest === false);
+expect('0027 R-a: 5 adlı çağrı mevcut false\'u KORUR (eski istemci ezmez)', [await run('authenticated', P1, SET5('false')), await prefsOf(P1)],
+  (g) => Array.isArray(g[0]) && g[1]?.kickoff === false && g[1]?.nba_digest === false);
+expect('0027: 6 adlı çağrı true\'ya geri açar', [await run('authenticated', P1, SET6('false', 'true')), await prefsOf(P1)],
+  (g) => g[1]?.nba_digest === true);
+expect('0027: 6 adlı çağrı null → ilk kayıtta true', [await run('authenticated', P2, SET6('true', 'null')), await prefsOf(P2)],
+  (g) => Array.isArray(g[0]) && g[1]?.nba_digest === true);
+expect('0027: 5 konumsal çağrı da çalışır', await run('authenticated', P2, `select public.set_notification_prefs(true, true, true, true, true)`), Array.isArray);
+expect('0027: set_notification_prefs anon çağıramaz', await run('anon', null, SET6('true', 'true')), denied);
+expect('0027: set_notification_prefs oturumsuz → unauthenticated', await run('authenticated', null, SET5('true')),
+  (g) => typeof g === 'string' && g.includes('unauthenticated'));
+expect('0027: varsayılan (satırsız kullanıcı) kolon default true', await run(null, null,
+  `select column_default d from information_schema.columns where table_name = 'notification_prefs' and column_name = 'nba_digest'`),
+  (g) => g[0]?.d === 'true');
+// claim_nba_digest: yalnız service_role; aynı gün ikinci çağrı boş; yinelenen kullanıcı tek satır
+const C1 = U(2772);
+const C2 = U(2773);
+await run(null, null, `insert into auth.users (id) values ('${C1}'), ('${C2}') on conflict do nothing`);
+const CLAIM = (items, pass = 1, day = '2026-12-10') => `select u::text from public.claim_nba_digest('${day}'::date, ${pass}::smallint, '${JSON.stringify(items)}'::jsonb) u`;
+expect('0027: claim anon çağıramaz', await run('anon', null, CLAIM([{ u: C1, f: [1] }])), denied);
+expect('0027: claim authenticated çağıramaz', await run('authenticated', C1, CLAIM([{ u: C1, f: [1] }])), denied);
+expect('0027: claim ilk → iki kullanıcı (yinelenen tek)', await run('service_role', null, CLAIM([{ u: C1, f: [11, 12] }, { u: C2, f: [] }, { u: C1, f: [11] }])),
+  (g) => Array.isArray(g) && g.map((r) => r.u).sort().join() === [C1, C2].sort().join());
+expect('0027: aynı gün ikinci claim (geçiş 2) boş', await run('service_role', null, CLAIM([{ u: C1, f: [11] }, { u: C2, f: [13] }], 2)),
+  (g) => Array.isArray(g) && g.length === 0);
+expect('0027: ertesi gün yeniden sahiplenir', await run('service_role', null, CLAIM([{ u: C1, f: [14] }], 1, '2026-12-11')),
+  (g) => Array.isArray(g) && g.length === 1);
+expect('0027: log satırları (fixture_ids, pass)', await run(null, null,
+  `select fixture_ids::text f, pass from public.nba_digest_log where user_id = '${C1}' and digest_date = '2026-12-10'`),
+  (g) => g[0]?.f === '{11,12}' && g[0]?.pass === 1);
+expect('0027: claim null/boş liste → boş', await run('service_role', null, `select * from public.claim_nba_digest('2026-12-12', 1::smallint, null)`),
+  (g) => Array.isArray(g) && g.length === 0);
+// RLS
+expect('0027: authenticated nba_digest_log okuyamaz', await run('authenticated', C1, 'select * from public.nba_digest_log'), denied);
+expect('0027: anon nba_digest_log okuyamaz', await run('anon', null, 'select * from public.nba_digest_log'), denied);
+await run(null, null, `insert into public.matches (fixture_id, league_name, kickoff_at, home_team, away_team, status_short, sport_type) values
+  (2701, 'NBA', now() - interval '8 hours', 'Rockets', 'Lakers', 'FT', 'nba') on conflict do nothing`);
+await run(null, null, `insert into public.nba_game_recaps (fixture_id, recap, source) values (2701, 'Rockets, Lakers karşısında 112-105 kazandı.', 'template')`);
+expect('0027: authenticated nba_game_recaps okur', await run('authenticated', C1, 'select fixture_id from public.nba_game_recaps'),
+  (g) => Array.isArray(g) && g.length === 1);
+expect('0027: authenticated nba_game_recaps yazamaz', await run('authenticated', C1,
+  `insert into public.nba_game_recaps (fixture_id, recap, source) values (2701, 'x', 'gemini')`), denied);
+expect('0027: authenticated nba_game_recaps güncelleyemez', await run('authenticated', C1, `update public.nba_game_recaps set recap = 'x'`), denied);
+expect('0027: recap uzunluk kısıtı (281) ', await run(null, null,
+  `insert into public.nba_game_recaps (fixture_id, recap, source) values (2701, repeat('a', 281), 'gemini') on conflict (fixture_id) do update set recap = excluded.recap`),
+  (g) => typeof g === 'string' && g.includes('check'));
+expect('0027: maç silinince özet silinir', [await run(null, null, 'delete from public.matches where fixture_id = 2701'),
+  (await run(null, null, 'select count(*)::int n from public.nba_game_recaps where fixture_id = 2701'))[0]?.n], (g) => g[1] === 0);
+// mark_nba_digest_opened: yalnız kendi satırı, bir kez
+const opened = async (u) => (await run(null, null, `select opened_at from public.nba_digest_log where user_id = '${u}' and digest_date = '2026-12-10'`))[0]?.opened_at;
+expect('0027: mark_opened anon çağıramaz', await run('anon', null, `select public.mark_nba_digest_opened('2026-12-10')`), denied);
+await run('authenticated', C1, `select public.mark_nba_digest_opened('2026-12-10')`);
+const o1 = await opened(C1);
+expect('0027: mark_opened kendi satırını yazar, başkasınınkini değil', [o1, await opened(C2)], (g) => !!g[0] && g[1] === null);
+await run(null, null, `update public.nba_digest_log set opened_at = '2026-12-10T06:10:00Z' where user_id = '${C1}' and digest_date = '2026-12-10'`);
+await run('authenticated', C1, `select public.mark_nba_digest_opened('2026-12-10')`);
+expect('0027: mark_opened bir kez (ikinci çağrı değiştirmez)', new Date(await opened(C1)).toISOString(), (g) => g === '2026-12-10T06:10:00.000Z');
+expect('0027: RPC\'ler security definer + search_path boş', await run(null, null,
+  `select proname, prosecdef d, proconfig::text c from pg_proc where proname in ('claim_nba_digest', 'mark_nba_digest_opened', 'set_notification_prefs', 'report_ai_output')`),
+  (g) => Array.isArray(g) && g.length === 4 && g.every((r) => r.d === true && /search_path=/.test(r.c ?? '') && !/public/.test(r.c ?? '')));
+// Hata bildir: yeni yüzey + 0023 genel sınırı aynen
+// Önceki bölümler ayarı silmiş olabilir: upsert
+const setCap = (v) => run(null, null, `insert into public.app_config (key, value) values ('ai_reports_daily_cap', '${v}'::jsonb) on conflict (key) do update set value = excluded.value`);
+await setCap('2000');
+expect('0027: report_ai_output nba_digest → ok', await r1(C1, REP(2701, 'nba_digest', null, 'wrong_info', null)), (g) => g === 'ok');
+expect('0027: report_ai_output bilinmeyen yüzey → invalid', await r1(C1, REP(2701, 'nba_digest2', null, 'wrong_info', null)), (g) => g === 'invalid');
+await setCap('0');
+expect('0027: genel sınır 0 → nba_digest de rate_limited (0023 aynen)', await r1(C2, REP(2702, 'nba_digest', null, 'wrong_info', null)), (g) => g === 'rate_limited');
+await setCap('"bozuk"');
+expect('0027: bozuk sınır → 2000 → ok', await r1(C2, REP(2702, 'nba_digest', null, 'wrong_info', null)), (g) => g === 'ok');
+expect('0027: kişi başı 20 sınırı aynen', await (async () => {
+  for (let i = 0; i < 25; i++) await r1(C2, REP(3000 + i, 'nba_digest', null, 'other', null));
+  return repCount(C2);
+})(), (n) => n === 20);
+// Hesap silme: log satırları gider
+await run(null, null, `delete from auth.users where id = '${C2}'`);
+expect('0027: hesap silinince nba_digest_log satırı silinir', (await run(null, null, `select count(*)::int n from public.nba_digest_log where user_id = '${C2}'`))[0]?.n,
+  (n) => n === 0);
+// GERİ DÖNÜŞ bloğu (yorumdan çıkarılır) ayrı bir 0027 veritabanında: hatasız, 0026 sonrası ile aynı cron + 5 parametreli RPC
+const post27db = await applyAll(files.filter((x) => x <= F27), 'zincir-27');
+const rb27 = src27.slice(src27.lastIndexOf('GERİ DÖNÜŞ')).split('\n').slice(1)
+  .filter((l) => /^-- (begin;|commit;|select|delete|alter|drop|create|revoke|grant|  )/.test(l)).map((l) => l.slice(3)).join('\n');
+const rb27Res = await post27db.exec(rb27).then(() => 'ok', (e) => e.message);
+const after27 = await cronOf(post27db);
+expect('0027 GERİ DÖNÜŞ: hatasız', rb27Res, (g) => g === 'ok');
+expect('0027 GERİ DÖNÜŞ: cron 0027 öncesiyle birebir', Object.keys({ ...pre27, ...after27 }).filter((k) => JSON.stringify(pre27[k]) !== JSON.stringify(after27[k])),
+  (g) => g.length === 0);
+expect('0027 GERİ DÖNÜŞ: set_notification_prefs 5 parametre, tablolar yok', (await post27db.query(
+  `select (select string_agg(pronargs::text, ',') from pg_proc where proname = 'set_notification_prefs') n,
+          to_regclass('public.nba_digest_log') is null a, to_regclass('public.nba_game_recaps') is null b,
+          (select count(*)::int from public.app_config where key like 'nba_%digest%' or key like 'nba_recap%' or key = 'nba_featured_players') c`)).rows[0],
+  (g) => g?.n === '5' && g.a && g.b && g.c === 0);
+expect('0027 geri dönüşten sonra yeniden uygulanabilir', await post27db.exec(prep(src27)).then(async () =>
+  (await post27db.query(`select count(*)::int n from cron.job where jobname like 'skor-nba-digest%'`)).rows[0].n, (e) => e.message), (n) => n === 2);
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);

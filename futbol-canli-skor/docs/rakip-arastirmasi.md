@@ -480,6 +480,94 @@ Gün seçimi: hafta içi, büyük maç akşamı olmayan bir gün. Tüm adımlar 
 
 ---
 
+## 14. Play ASO anahtar kelimeleri (Aralık 2026)
+
+Yapan / zaman: araştırma ajanı, 10.12.2026 05:14. Erişim tarihi (tüm kaynaklar): 10.12.2026.
+
+Kaynak notu: Google Play mağaza sayfaları arama sonuçlarında doğrudan gelmedi. Rakip başlıkları App Store TR sayfalarından ve Play listesini yansıtan aynalardan (BlueStacks, Tamindir, AppGoblin) alındı. Play'deki birebir başlık ve kısa açıklama bu nedenle **tahmini**dir. Yayından önce Play'de (dil: Türkçe) elle kontrol edilmeli ⚠. Arama hacmi için güvenilir bir Türkiye Play verisi bulunamadı; aşağıdaki hacim yorumları **tahmini**dir.
+
+### 14.1 Rakiplerin başlık kalıpları
+
+| Uygulama | Görülen başlık (kaynak) | Kalıp |
+|---|---|---|
+| Flashscore | "Flashscore: Canlı Skor" (App Store TR) | Marka + "Canlı Skor" |
+| Sofascore | "Sofascore: Canlı skor" (BlueStacks Play aynası, 27.10.2025) | Marka + "Canlı skor" |
+| 365Scores | "365Scores: canlı skorlar" (BlueStacks, Play TR spor kategorisi) | Marka + çoğul "canlı skorlar" |
+| Mackolik | "Mackolik Canlı Sonuçlar" (BlueStacks); App Store: "Mackolik Live Score \| M Scores" | Marka + "Canlı Sonuçlar" |
+| Sahadan | "Sahadan Canlı Sonuçlar" (App Store, AppGoblin) | Marka + "Canlı Sonuçlar" |
+| AiScore | "AiScore - Canlı Spor Skorları" (BlueStacks) | Marka + "Canlı Spor Skorları" |
+| NBA (resmî) | "NBA: Canlı Maç ve Skorlar" (Tamindir) | Marka + "Canlı Maç ve Skorlar" |
+| beIN SPORTS TR | "beIN SPORTS TR" (App Store) | Yalnız marka; açıklamada "maç özetleri", "gol videoları", "canlı skor" |
+
+Bulgular:
+- Türk pazarında başlıktaki baskın tamlama **"Canlı Skor"** (Flashscore, Sofascore, 365Scores). Türk yerli markaları (Mackolik, Sahadan) **"Canlı Sonuçlar"** kullanıyor. Kalıp hep "Marka: tek tamlama". Başlıkta lig veya kulüp adı yok.
+- Açıklamalarda tekrar eden kelimeler: canlı skor/sonuçlar, puan durumu, fikstür, istatistik, kadro, bildirim, haber, maç özeti. Mackolik açıklaması "iddaa programı ve oranları" bölümünü de sayıyor (Tamindir). beIN iOS açıklaması "iddaa listesindeki maçların canlı skorları" diyor. Skor+ bu kalıbı **kopyalamamalı** (bölüm 13.3, pazarlama §3.4, §4.1).
+- AppGoblin, Mackolik için İngilizce meta veride yalnız "sport, sports, score, scoring" sıralaması gösteriyor. Türkçe sıralama verisi yok (tahmini, tarih belirsiz).
+
+### 14.2 Türk kullanıcının arama terimleri (tahmini sıralama)
+
+| Terim | Durum | Not |
+|---|---|---|
+| canlı skor | Çok yüksek hacim (SEOptimer'a göre web'de aylık ~4,09 milyon, tarihsiz araç tahmini) | Ana terim. Rakiplerin hepsinde var. |
+| canlı sonuçlar / canlı maç sonuçları | Yüksek (Sporx yazısı, veri yok) | Mackolik/Sahadan kalıbı. |
+| maç sonuçları / maç kaç kaç | Yüksek (Sporx, Yandex Soru-Cevap etiketleri; veri yok) | "Maç kaç kaç" gündelik dil; açıklamada en fazla bir kez, doğal cümlede. |
+| süper lig canlı skor | Orta-yüksek (Sporx, veri yok) | Lig adı yalnız tanımlayıcı, bir kez. |
+| puan durumu | Orta-yüksek (tahmini) | Skor+'ta yalnız `[K-API]` koşulunda iddia edilebilir (pazarlama §7.1). |
+| fikstür | Orta (tahmini) | Skor+'ta dün/bugün/yarın şeridi var; Pro API ile 7 gün. |
+| nba canlı / nba skorları / basketbol canlı skor | Düşük-orta, rekabet az (tahmini) | Skor+'ın ayrışma alanı (bölüm 5). |
+| maç istatistikleri, kadro, diziliş | Orta (tahmini) | Rakip açıklamalarında var. |
+| iddaa, bahis, oran, kupon, tahmin, banko | Çok yüksek | **Kullanılmaz.** Play kumar ve meta veri politikası, Türkiye yasa dışı bahis riski (bölüm 8). |
+| canlı maç izle, maç izle, maç özetleri | Yüksek | **Kullanılmaz.** Skor+ yayın/video sunmaz; yanıltıcı meta veri olur. |
+| rakip ve yayıncı adları (Mackolik, beIN, TOD vb.) | Yüksek | **Kullanılmaz.** Play meta veri politikası. |
+
+### 14.3 Pazarlama §3.1–§3.3 (Sürüm 3.3) ile karşılaştırma
+
+| Kelime | Başlık (§3.1) | Kısa A | Kısa B | Tam açıklama A/B | Değerlendirme |
+|---|---|---|---|---|---|
+| canlı skor | Var | **Yok** | **Yok** | **Yok** | En büyük eksik. Kısa açıklamaya ve tam açıklamaya bir kez girmeli. |
+| maç sonuçları | Yok | Yok | Yok | Yok | Eksik. Kısa A'ya veya tam açıklamanın ilk paragrafına. |
+| futbol | Yok (yedek başlıkta var) | Var | Var | Var | Yeterli. |
+| NBA | Yok (yedek başlıkta var) | Var | Var | Var (çok) | Yeterli. |
+| basketbol | Yok | Yok | Yok | Yok | Eksik. Tam açıklamada bir kez ("NBA basketbol skorları"). |
+| puan durumu | Yok | Yok | Yok | `[K-API]` | Doğru. Koşul dışında eklenmemeli. |
+| fikstür | Yok | Yok | Yok | Yok ("dün, bugün, yarın") | Hafif eksik. `[K-API]` ile "7 günlük fikstür" satırı düşünülebilir. |
+| istatistik | Yok | Yok | Yok | Var | Yeterli. |
+| box score | Yok | Var | Yok | Var | Niş İngilizce terim. Kısa A'da yer kaplıyor; arama hacmi düşük (tahmini). Tam açıklamada kalması yeter. |
+| AI maç analizi | Var ("AI Analiz") | Yok (bilinçli) | Var | B'de var | Başlıkta "AI Analiz", Sürüm A dönemindeki kısa açıklama kuralıyla çelişebilir (aşağıya bakın). |
+| Türkçe | Yok | Yok | Var | Var | Ayrıştırıcı; yeterli. |
+
+Fazla veya riskli: "box score" kısa A'da (yer kaplıyor, Türk araması az). "bildirim(ler)" iki kısa sürümde de var; dönüşüm için doğru, anahtar kelime olarak zayıf (tahmini). İki sürümde de yasaklı kelime yok.
+
+### 14.4 Başlık önerileri (≤ 30, Python `len()` ile sayıldı)
+
+1. `Skor+ Canlı Skor ve AI Analiz` (29): mevcut. Sürüm B (Pro satışta) için en iyisi. Sürüm A'da "AI Analiz" yalnız vitrin maçlarında doğru. Kısa açıklama A'nın "AI genellenmez" kuralıyla aynı mantık başlığa da uygulanırsa A döneminde riskli ⚠.
+2. `Skor+: Canlı Skor, Futbol, NBA` (30): Sürüm A için önerilen. Ana terim + iki kategori. Yasaklı kelime, emoji, sıralama iddiası yok.
+3. `Skor+ Canlı Skor: Futbol & NBA` (30): 2'nin alternatifi. "&" özel karakter tekrarı sayılmaz (tek kullanım), ama "ve" daha doğal. `Skor+ Canlı Skor, Futbol ve NBA` 31 karakter, sığmaz.
+
+Öneri: A döneminde 2, §8.1 kapısı geçince 1. Başlık değişikliği Play'de yeniden incelemeye girer; kapı günü kısa açıklama B ile birlikte tek güncellemede yapılmalı.
+
+### 14.5 Kısa açıklama ve yoğunluk önerisi
+
+Google'ın resmî kuralı: kısa açıklama ≤ 80, uygulamanın ana amacını özetler; tekrar, aşırı uzunluk ve anahtar kelime yığını politika ihlali sayılabilir. Resmî sayısal yoğunluk sınırı **yok**. AppTweak sezgisi: kısa açıklamada 1–2 destek kelime; tam açıklamada ana terim için %2–3 (üçüncü taraf, kural değil). Kısa açıklama tam açıklamada aynen tekrar edilmemeli (Google en iyi uygulama sayfası).
+
+Öneriler (Python `len()`):
+- **Kısa A (yeni):** `Futbol ve NBA canlı skor, maç sonuçları, kadro ve takımına özel bildirimler.` (76). Eklendi: canlı skor, maç sonuçları. Çıktı: box score.
+- **Kısa B (yeni):** `Futbol ve NBA canlı skorları, Türkçe AI maç analizi, takımına özel bildirimler.` (79). Eklendi: canlı skor. Sınıra yakın; Play sayacıyla doğrulanmalı ⚠.
+- Kural: Her ana terim kısa açıklamada **en fazla bir kez**. Başlıkta olan "Canlı Skor" kısa açıklamada bir kez tekrar edilebilir; ikiden fazla edilmez.
+
+Tam açıklama (A ve B) için yoğunluk:
+- İlk paragrafa bir cümle: "Canlı skor ve maç sonuçlarını futbol ve NBA için tek ekranda görürsün." (mevcut ikinci cümlenin yerine; kısa açıklamayı birebir tekrar etmez).
+- "canlı skor" toplam 2 kez, "maç sonuçları" 1–2, "NBA basketbol" 1, lig adı en fazla 1 (ör. "Süper Lig'den NBA'e"). ~1.000 karakterlik metinde bu ~%2'nin altında kalır (tahmini hesap).
+- Kulüp adı listesi, virgülle dizilmiş kelime bloğu, "en iyi/en hızlı/1 numara", "ücretsiz" başlıkta, emoji: yok.
+- "Canlı" kelimesi tazelik iddiası değildir. Ücretsiz API döneminde "anlık", "saniye saniye" gibi hız sözleri eklenmez (pazarlama §3.1, §7).
+
+### 14.6 Açık konular
+- Play TR'de rakiplerin gerçek kısa açıklamaları okunamadı (tahmini). Lansmandan önce Play'de 5 rakibin kısa açıklaması elle kopyalanıp bu tabloya eklenmeli.
+- Play içi arama hacmi için Play Console "Mağaza performansı > arama terimleri" raporu lansmandan 2–4 hafta sonra gerçek veriyi verir. O zaman 14.2 güncellenir.
+- Başlık değişikliği A/B testi: Play Console "Mağaza girişi denemeleri" ile kısa açıklama denenebilir. Başlığın da denenip denenemediği bu turda doğrulanamadı ⚠. Kısa A için mevcut ve yeni metin denenebilir.
+
+---
+
 ## Kaynaklar
 - https://unstar.app/blog/fotmob-onefootball-espn-365scores-sofascore-football-score-apps-ranked-2026
 - https://www.fotmob.com/topnews/3627-live-xg-data-is-now-fotmob
@@ -657,3 +745,27 @@ Gün seçimi: hafta içi, büyük maç akşamı olmayan bir gün. Tüm adımlar 
 - https://developer.sportradar.com/Third_Party_Images_Addendum
 - https://docs.therundown.io/licensing-and-attribution
 - https://api.football-data.org/register
+
+### Bölüm 14'te (2026-12-10) eklenen kaynaklar (erişim: 10.12.2026)
+- https://apps.apple.com/tr/app/id766443283?l=tr&mt=8
+- https://www.bluestacks.com/campaign/com.sofascore.results/tr
+- https://www.bluestacks.com/campaign/com.scores365/tr/
+- https://www.bluestacks.com/campaign/com.onesports.score/tr/
+- https://www.bluestacks.com/apps/sports/mackolik-live-results-on-pc.html
+- https://www.tamindir.com/indir/mackolik/
+- https://apps.apple.com/tr/app/mackolik/id398157427
+- https://appgoblin.info/apps/com.kokteyl.mackolik/keywords/ranking
+- https://appgoblin.info/apps/com.kokteyl.sahadan/keywords/discovery
+- https://apps.apple.com/app/id663260914
+- https://www.tamindir.com/android/nba/
+- https://apps.apple.com/tr/app/bein-sports-tr/id434619978
+- https://play.google.com/store/apps/category/SPORTS?hl=tr
+- https://www.seoptimer.com/tr/top-google-searches/turkiye
+- https://www.sporx.com/canli-mac-sonuclari-ve-canli-skor-takibi-nasil-yapilir-en-hizli-ve-dogru-yontemler-SXHBQ1162231SXQ
+- https://yandex.com.tr/yacevap/t/macsonuclari
+- https://support.google.com/googleplay/android-developer/answer/9898842
+- https://support.google.com/googleplay/android-developer/answer/13393723
+- https://android-developers.googleblog.com/2021/04/updated-guidance-to-improve-your-app.html
+- https://www.apptweak.com/en/aso-blog/how-to-prepare-for-new-google-metadata-policy-changes
+- https://apptweak.com/aso-blog/how-to-add-keywords-to-apps-on-google-play
+- https://appradar.com/academy/short-long-app-description

@@ -56,7 +56,7 @@ const hlLabels = await Promise.all(hl.map((x) => x.getAttribute('aria-label')));
 check('iki takım vurgulu (Ege Yıldızı 1., Boğaziçi SK 6.)',
   hl.length === 2 && hlLabels.some((l) => l.startsWith('1. Ege Yıldızı')) && hlLabels.some((l) => l.startsWith('6. Boğaziçi SK')), JSON.stringify(hlLabels));
 check('kısa görünüm: "… 10 takım daha" (T5-3) ve son sıradaki takım gizli',
-  (await p.getByText('… 10 takım daha').count()) === 1 && (await p.getByLabel('10 takım gizli').count()) === 1 && (await p.getByText('Kıyı Spor', { exact: true }).count()) === 0);
+  (await p.getByText('… 10 takım daha').count()) === 1 && (await p.getByLabel('10 takım daha, gizli').count()) === 1 && (await p.getByText('Kıyı Spor', { exact: true }).count()) === 0);
 check('Döngü 14: başlıkta "Sezon 2026/27", güncel sezon notu yok (maç bu sezonda)',
   (await p.getByText('Sezon 2026/27', { exact: true }).count()) === 1 && (await p.getByText('Güncel sezon tablosu').count()) === 0);
 check('Döngü 14: "Tüm tablo" aria-expanded=false',

@@ -270,21 +270,35 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
     async getNotificationPrefs() {
       // Oturum yoksa varsayılan dönülmez: ekran varsayılanları kayıtlı tercih sanıp üzerine yazmasın
       if (!(await ensureSession())) throw new Error('Oturum açılamadı');
-      const { data, error } = await sb.from('notification_prefs').select('kickoff, halftime, pressure, nba_run, red_card').maybeSingle();
+      let { data, error } = await sb.from('notification_prefs').select('kickoff, halftime, pressure, nba_run, red_card, nba_digest').maybeSingle();
+      // 0027 öncesi / geri dönüş: nba_digest kolonu yok (42703) → eski 5 kolonla oku, ayarlar kırılmasın
+      if (error?.code === '42703') ({ data, error } = await sb.from('notification_prefs').select('kickoff, halftime, pressure, nba_run, red_card').maybeSingle());
       if (error) throw error;
       return { ...DEFAULT_PREFS, ...((data as Partial<NotificationPrefs> | null) ?? {}) };
     },
 
     async setNotificationPrefs(p) {
       await ensureSession();
-      const { error } = await sb.rpc('set_notification_prefs', {
+      const base = {
         p_halftime: p.halftime,
         p_pressure: p.pressure,
         p_nba_run: p.nba_run,
         p_red_card: p.red_card,
         p_kickoff: p.kickoff,
-      });
+      };
+      let { error } = await sb.rpc('set_notification_prefs', { ...base, p_nba_digest: p.nba_digest });
+      // 0027 öncesi / geri dönüş: 6 parametreli fonksiyon yok (PGRST202) → 5 parametreyle yeniden dene
+      if (error?.code === 'PGRST202') ({ error } = await sb.rpc('set_notification_prefs', base));
       if (error) throw error;
+    },
+
+    async markNbaDigestOpened(date) {
+      try {
+        if (!(await ensureSession())) return;
+        await sb.rpc('mark_nba_digest_opened', { p_date: date });
+      } catch {
+        // KPI ölçümü: hata kullanıcıyı etkilemesin
+      }
     },
 
     async listChat(fixtureId) {
