@@ -21,7 +21,8 @@ import { Card, CardTitle, StateMessage } from '../ui';
  * vurgulu (ev sahibi mavi, deplasman turuncu sol şerit — skor başlığıyla aynı renkler). BoxScoreTab deseni: sabit
  * takım sütunu + yatay kaydırmalı sayılar; 360 pt'de #, takım, O, AV, P kaydırmadan görünür.
  * Uzun tabloda kısa görünüm (ilk sıra + iki takımın ±2 komşusu, aradakiler "…"); "Tüm tablo" ile açılır.
- * Ücretsiz veri planında istek atılmaz: "Puan durumu ücretli veri planıyla gelir" (tarih / "yakında" vaadi yok).
+ * Ücretsiz veri planında istek atılmaz ve kart hiç çizilmez (tasarım tur 5 T5-1: veri sağlayıcısının planı kullanıcıya
+ * ödeme iması olarak okunmasın; "ücretli", "plan", "yakında" yok).
  * Plan bilinmiyorsa (useApiPaid null) ücretli plan metni gösterilmez; nötr "şu an gösterilemiyor" (Döngü 11 bulgu 3).
  * Başlıkta sezon ("Sezon 2026/27"); maç tablodan eski bir sezondaysa "Güncel sezon tablosu" notu (bulgu 4).
  */
@@ -58,6 +59,8 @@ export function StandingsSection({ match }: { match: Match }) {
   const { state, retry } = useStandings(match, paid, true);
   const [expanded, setExpanded] = useState(false);
 
+  // T5-1: ücretsiz veri planı (paid === false) → kart yok, boş alan da yok
+  if (state.kind === 'not_paid') return null;
   if (state.kind === 'loading') {
     return (
       <Card>
@@ -72,10 +75,8 @@ export function StandingsSection({ match }: { match: Match }) {
         ? { title: 'Puan durumu yüklenemedi', body: state.message }
         : state.kind === 'empty' && state.paid === true
           ? { title: 'Puan durumu yok', body: 'Bu turnuva için lig tablosu yayınlanmıyor ya da henüz oluşmadı.' }
-          : state.kind === 'not_paid'
-            ? { title: 'Puan durumu ücretli veri planıyla gelir', body: null }
-            : // Plan bilinmiyor (null) ve veri yok: ücretli/ücretsiz iddiası yok
-              { title: 'Puan durumu şu an gösterilemiyor', body: null };
+          : // Plan bilinmiyor (null) ve veri yok: ücretli/ücretsiz iddiası yok
+            { title: 'Puan durumu şu an gösterilemiyor', body: null };
     return (
       <Card style={styles.emptyCard}>
         <StateMessage
@@ -129,9 +130,14 @@ export function StandingsSection({ match }: { match: Match }) {
           </View>
           {lines.map((l, i) =>
             l.kind === 'gap' ? (
-              <View key={key(l, i)} style={[styles.nameRow, styles.cellRow]}>
+              <View
+                key={key(l, i)}
+                accessible
+                accessibilityLabel={`${l.count} takım gizli`}
+                style={[styles.nameRow, styles.cellRow]}
+              >
                 <Text style={styles.gap} maxFontSizeMultiplier={1.3} numberOfLines={1}>
-                  … {l.count} takım
+                  … {l.count} takım daha
                 </Text>
               </View>
             ) : (

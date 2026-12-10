@@ -1,6 +1,6 @@
 // Döngü 13 (GELISTIRMELER 3.41): F10 Puan durumu — futbol maç ekranı Özet sekmesi, 360 px + büyük yazı (x1.3).
 // Kontroller: ücretli planda tablo (#, takım, O, AV, P kaydırmadan görünür), iki takım vurgulu, kısa görünüm + "Tüm tablo",
-// yatay taşma yok; ?paid=0 → "Puan durumu ücretli veri planıyla gelir" (istek yok); tablosuz lig → "Puan durumu yok";
+// yatay taşma yok; ?paid=0 → kart hiç yok (Döngü 18, T5-1: istek yok, "ücretli veri" metni yok); tablosuz lig → "Puan durumu yok";
 // NBA maçında bölüm yok. Önizleme verisi: src/lib/data/standingsMockData.ts (Süper Lig 18 takım).
 import { chromium } from 'playwright-core';
 const BASE = process.env.BASE_URL ?? 'http://localhost:8084';
@@ -55,8 +55,8 @@ const hl = await p.getByLabel(/\(bu maç\)/).all();
 const hlLabels = await Promise.all(hl.map((x) => x.getAttribute('aria-label')));
 check('iki takım vurgulu (Ege Yıldızı 1., Boğaziçi SK 6.)',
   hl.length === 2 && hlLabels.some((l) => l.startsWith('1. Ege Yıldızı')) && hlLabels.some((l) => l.startsWith('6. Boğaziçi SK')), JSON.stringify(hlLabels));
-check('kısa görünüm: "… 10 takım" ve son sıradaki takım gizli',
-  (await p.getByText('… 10 takım').count()) === 1 && (await p.getByText('Kıyı Spor', { exact: true }).count()) === 0);
+check('kısa görünüm: "… 10 takım daha" (T5-3) ve son sıradaki takım gizli',
+  (await p.getByText('… 10 takım daha').count()) === 1 && (await p.getByLabel('10 takım gizli').count()) === 1 && (await p.getByText('Kıyı Spor', { exact: true }).count()) === 0);
 check('Döngü 14: başlıkta "Sezon 2026/27", güncel sezon notu yok (maç bu sezonda)',
   (await p.getByText('Sezon 2026/27', { exact: true }).count()) === 1 && (await p.getByText('Güncel sezon tablosu').count()) === 0);
 check('Döngü 14: "Tüm tablo" aria-expanded=false',
@@ -68,13 +68,13 @@ await p.screenshot({ path: 'e2e/shots/s1-puan-kisa-360.png' });
 
 await p.getByRole('button', { name: 'Tüm tablo (18 takım)' }).click();
 await p.getByText('Kıyı Spor', { exact: true }).waitFor({ timeout: 5000 });
-check('Tüm tablo: 18 satır, "…" yok', (await p.getByText(/^… \d+ takım$/).count()) === 0);
+check('Tüm tablo: 18 satır, "…" yok', (await p.getByText(/^… \d+ takım daha$/).count()) === 0);
 await p.getByText('Kıyı Spor', { exact: true }).scrollIntoViewIfNeeded();
 await p.screenshot({ path: 'e2e/shots/s2-puan-tam-360.png' });
 check('Döngü 14: "Kısa görünüm" aria-expanded=true',
   (await p.getByRole('button', { name: 'Kısa görünüm' }).getAttribute('aria-expanded')) === 'true');
 await p.getByRole('button', { name: 'Kısa görünüm' }).click();
-await p.getByText('… 10 takım').waitFor({ timeout: 5000 });
+await p.getByText('… 10 takım daha').waitFor({ timeout: 5000 });
 check('Kısa görünüme dönüş', true);
 
 // Yatay kaydırma: FORM sütunu sağda, kaydırmayla görünür
@@ -103,13 +103,12 @@ check(`x${SCALE}: takım adları sütuna sığıyor`, !nameOverflow.length, JSON
 await p.getByText('TAKIM', { exact: true }).scrollIntoViewIfNeeded();
 await p.screenshot({ path: 'e2e/shots/s3-puan-buyukyazi-360.png' });
 
-// 3) Ücretsiz veri planı: tablo yok, boş durum metni
+// 3) Ücretsiz veri planı (T5-1): kart hiç çizilmez, ödeme iması yok
 await p.goto(`${BASE}/match/9001?paid=0`, { timeout: 60000 });
-await p.getByText('Puan durumu ücretli veri planıyla gelir', { exact: true }).waitFor({ timeout: 30000 });
-check('?paid=0: ücretli plan mesajı, tablo yok', (await p.getByText('TAKIM', { exact: true }).count()) === 0);
-const banned = await p.evaluate(() => /yakında|abone ol|₺|TL\b/i.test(document.body.innerText.split('Puan durumu ücretli')[1]?.slice(0, 200) ?? ''));
-check('?paid=0: "yakında" / fiyat vaadi yok', !banned);
-await p.getByText('Puan durumu ücretli veri planıyla gelir').scrollIntoViewIfNeeded();
+await p.getByRole('tab', { name: 'Özet' }).waitFor({ timeout: 30000 });
+await p.waitForTimeout(1500);
+check('?paid=0: puan durumu kartı yok', (await p.getByText(/^Puan durumu/).count()) === 0 && (await p.getByText('TAKIM', { exact: true }).count()) === 0);
+check('?paid=0: "ücretli veri" metni yok', !(await p.evaluate(() => /ücretli veri/i.test(document.body.innerText))));
 await p.screenshot({ path: 'e2e/shots/s4-puan-ucretsiz-360.png' });
 
 // 4) Tablosu olmayan lig (önizlemede Premier League örneği): "Puan durumu yok"

@@ -16,6 +16,8 @@
 // yetkisi, claim_standings_fetch 6 saat kuralı).
 // Döngü 15 (GELISTIRMELER 3.43, F2): zincir 0001 → 0025; tekrar 0015–0025; bölüm 6m: 0025 (vitrin RLS — vitrin dışı
 // rapor hâlâ yalnız Pro —, kayan 7 günde 3 sınırı, otomatik kural, bekleme listesi RPC yetkileri, hesap silme).
+// Döngü 17 (GELISTIRMELER 3.45, F12b NBA): zincir 0001 → 0026; tekrar 0015–0026; bölüm 6n: 0026 (yalnız NBA cron'u
+// değişir, tablo/RPC yetkileri, claim / kayıt / aday RPC'leri, ücretli NBA alter_job notu, GERİ DÖNÜŞ bloğu).
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -90,8 +92,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[0-5])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-6])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -517,6 +519,117 @@ expect('0025: founder belirtilmeden yeniden katılma işareti silmez', await (as
   await wl(U(62), `public.join_pro_waitlist('paywall', null, null, true)`);
   return wl(U(62), `public.join_pro_waitlist('showcase')`);
 })(), (g) => g?.founder === true);
+
+// 6n) 0026 (Döngü 17, F12b — yalnız NBA): akıllı zamanlayıcı tabloları, RPC'ler, cron, geri dönüş
+const F26 = files.find((x) => /^0026_/.test(x));
+const cronOf = async (d) => Object.fromEntries((await d.query('select jobname, schedule, command from cron.job')).rows.map((r) => [r.jobname, r]));
+// 0025'e kadar ve 0026 dahil iki ayrı veritabanı: yalnız NBA canlı işi değişir
+const pre26 = await cronOf(await applyAll(files.filter((x) => x < '0026'), 'pre-0026'));
+const post26db = await applyAll(files.filter((x) => x <= F26), 'zincir-26');
+const post26 = await cronOf(post26db);
+const changed = [...new Set([...Object.keys(pre26), ...Object.keys(post26)])]
+  .filter((k) => JSON.stringify(pre26[k]) !== JSON.stringify(post26[k])).sort();
+expect('0026: değişen cron işleri yalnız nba-sync-live/tick + log temizliği', changed,
+  (g) => JSON.stringify(g) === '["nba-sync-live","nba-sync-tick","skor-poll-log-cleanup"]');
+expect('0026: nba-sync-live kaldırıldı', post26['nba-sync-live'] ?? null, (g) => g === null);
+expect('0026: nba-sync-tick 2-59/5, mode tick', post26['nba-sync-tick'],
+  (g) => g?.schedule === '2-59/5 * * * *' && g.command.includes(`call_edge_function('sync-nba', '{"mode":"tick"}'::jsonb)`));
+expect('0026: skor-poll-log-cleanup 52 4, 14 gün', post26['skor-poll-log-cleanup'],
+  (g) => g?.schedule === '52 4 * * *' && g.command.includes("interval '14 days'"));
+expect('0026: futbol ve fikstür işleri aynen (skor-sync-live/schedule/cleanup, nba-sync-schedule)',
+  ['skor-sync-live', 'skor-sync-schedule', 'skor-sync-cleanup', 'nba-sync-schedule'].map((k) => JSON.stringify(pre26[k]) === JSON.stringify(post26[k]) && !!post26[k]),
+  (g) => g.every(Boolean));
+expect('0026: hiçbir iş mode=tick ile sync-matches çağırmaz', Object.values(post26).filter((j) => j.command.includes('sync-matches') && j.command.includes('tick')).length,
+  (n) => n === 0);
+expect('0026: tekrar (zincirde) cron tekil', (await db.query(`select count(*)::int n from cron.job where jobname in ('nba-sync-tick', 'skor-poll-log-cleanup')`)).rows[0].n,
+  (n) => n === 2);
+expect('0026: sync_state yalnız nba satırı', await run(null, null, 'select sport from public.sync_state order by 1'),
+  (g) => Array.isArray(g) && g.length === 1 && g[0].sport === 'nba');
+for (const t of ['sync_state', 'sync_poll_log']) {
+  expect(`0026: ${t} RLS açık`, await run(null, null, `select relrowsecurity r from pg_class where oid = 'public.${t}'::regclass`), (g) => g[0]?.r === true);
+  expect(`0026: ${t} anon okuyamaz`, await run('anon', null, `select * from public.${t}`), denied);
+  expect(`0026: ${t} authenticated okuyamaz`, await run('authenticated', U(60), `select * from public.${t}`), denied);
+  expect(`0026: ${t} authenticated yazamaz`, await run('authenticated', U(60), `delete from public.${t}`), denied);
+}
+const RPC26 = [
+  `public.sync_candidates('nba', now())`,
+  `public.claim_sync_poll('nba', 210, 'x')`,
+  `public.claim_sync_enrich('nba', 1770)`,
+  `public.record_sync_state('nba', 'x', 1, now(), 1)`,
+  `public.log_sync_poll('nba', 'x', 1, 2, 1, 0)`,
+];
+for (const c of RPC26) {
+  const name = c.slice(7, c.indexOf('('));
+  expect(`0026: ${name} anon çağıramaz`, await run('anon', null, `select ${c}`), denied);
+  expect(`0026: ${name} authenticated çağıramaz`, await run('authenticated', U(60), `select ${c}`), denied);
+}
+expect('0026: RPC\'ler security definer + search_path boş', await run(null, null,
+  `select proname, prosecdef d, proconfig::text c from pg_proc where proname in
+   ('sync_candidates', 'claim_sync_poll', 'claim_sync_enrich', 'record_sync_state', 'log_sync_poll')`),
+  (g) => Array.isArray(g) && g.length === 5 && g.every((r) => r.d === true && /search_path=/.test(r.c ?? '') && !/public/.test(r.c ?? '')));
+// claim: ilk tick sahiplenir, çakışan ikinci sahiplenemez; aralık dolunca yeniden
+const sr = async (sql) => {
+  const g = await run('service_role', null, `select ${sql} r`);
+  return Array.isArray(g) ? g[0]?.r : g;
+};
+expect('0026: claim_sync_poll ilk → true', await sr(`public.claim_sync_poll('nba', 210, 'interval')`), (g) => g === true);
+expect('0026: claim_sync_poll çakışan → false', await sr(`public.claim_sync_poll('nba', 210, 'interval')`), (g) => g === false);
+await run(null, null, `update public.sync_state set last_poll_at = now() - interval '4 minutes' where sport = 'nba'`);
+expect('0026: 4 dk sonra (min 210 sn) → true', await sr(`public.claim_sync_poll('nba', 210, 'milestone')`), (g) => g === true);
+expect('0026: futbol satırı yok → claim false (futbol tick yok)', await sr(`public.claim_sync_poll('football', 0, 'interval')`), (g) => g === false);
+expect('0026: claim_sync_enrich ilk → true, ikinci → false',
+  [await sr(`public.claim_sync_enrich('nba', 1770)`), await sr(`public.claim_sync_enrich('nba', 1770)`)], (g) => g[0] === true && g[1] === false);
+// record: remaining null ise eskisi korunur
+await sr(`public.record_sync_state('nba', 'wait', 9.5, now() + interval '5 minutes', 42)`);
+await sr(`public.record_sync_state('nba', 'no_window', null, null, null)`);
+expect('0026: record_sync_state null kalan → 42 korunur, karar güncellenir', await run(null, null,
+  `select remaining, remaining_at is not null a, last_reason, last_gap_min from public.sync_state where sport = 'nba'`),
+  (g) => g[0]?.remaining === 42 && g[0].a === true && g[0].last_reason === 'no_window' && g[0].last_gap_min === null);
+// log: requests = before − after (biliniyorsa), negatif olmaz
+await sr(`public.log_sync_poll('nba', 'interval', 6.5, 50, 48, 3)`);
+await sr(`public.log_sync_poll('nba', 'milestone', 6.5, null, 47, 2)`);
+await sr(`public.log_sync_poll('nba', 'enrich', null, 10, 100, null)`);
+expect('0026: log_sync_poll requests 2 / null / 0', await run(null, null, `select reason, requests from public.sync_poll_log order by id`),
+  (g) => JSON.stringify(g.map((r) => [r.reason, r.requests])) === '[["interval",2],["milestone",null],["enrich",0]]');
+// sync_candidates: pencere [şimdi − 8 sa, until], spor ayrımı, takip ve NBA detay ihtiyacı
+await run(null, null, `insert into public.matches (fixture_id, league_name, kickoff_at, home_team, away_team, status_short, sport_type, stats, box_score) values
+  (2601, 'NBA', now() + interval '2 hours', 'A', 'B', 'NS', 'nba', null, null),
+  (2602, 'NBA', now() - interval '1 hour', 'A', 'B', 'LIVE', 'nba', null, null),
+  (2603, 'NBA', now() - interval '3 hours', 'A', 'B', 'FT', 'nba', null, null),
+  (2604, 'NBA', now() - interval '3 hours', 'A', 'B', 'FT', 'nba', '{"k":1}', '[]'),
+  (2605, 'NBA', now() - interval '3 hours', 'A', 'B', 'FT', 'nba', '{"k":1}', null),
+  (2606, 'NBA', now() - interval '9 hours', 'A', 'B', 'LIVE', 'nba', null, null),
+  (2607, 'NBA', now() + interval '30 hours', 'A', 'B', 'NS', 'nba', null, null),
+  (2608, 'L', now() + interval '1 hour', 'A', 'B', 'NS', 'football', null, null)`);
+await run(null, null, `insert into public.match_follows (user_id, fixture_id) values ('${U(60)}', 2602)`);
+const cands = await run('service_role', null, `select fixture_id, followed, needs_detail from public.sync_candidates('nba', now() + interval '1 day') order by 1`);
+expect('0026: sync_candidates NBA penceresi (2601–2605; −9 sa, +30 sa, futbol yok)', Array.isArray(cands) ? cands.map((r) => Number(r.fixture_id)) : cands,
+  (g) => JSON.stringify(g) === '[2601,2602,2603,2604,2605]');
+expect('0026: takip ve detay ihtiyacı (FT + stats/box_score eksik)', Array.isArray(cands) ? cands.map((r) => [Number(r.fixture_id), r.followed, r.needs_detail]) : cands,
+  (g) => JSON.stringify(g) === '[[2601,false,false],[2602,true,false],[2603,false,true],[2604,false,false],[2605,false,true]]');
+// Başlık notu: ücretli NBA dakikalık alter_job (yalnız API_NBA_PAID=1 günü) — yorumdan birebir
+const src26 = readFileSync(new URL(F26, DIR), 'utf8');
+const paidLine = src26.match(/--\s+(select cron\.alter_job\(\(select jobid from cron\.job where jobname = 'nba-sync-tick'\)[^\n]*;)/)?.[1];
+expect('0026: ücretli NBA alter_job notu bulundu', !!paidLine, (v) => v);
+if (paidLine) {
+  const r = await post26db.exec(paidLine).then(() => 'ok', (e) => e.message);
+  const t = (await post26db.query(`select schedule from cron.job where jobname = 'nba-sync-tick'`)).rows[0]?.schedule;
+  expect('0026: alter_job → nba-sync-tick dakikalık', [r, t], (g) => g[0] === 'ok' && g[1] === '* * * * *');
+}
+// GERİ DÖNÜŞ bloğu: yorumdan çıkarılır ve çalıştırılır → 0004 NBA ritmi (0025 sonrası ile birebir)
+const rb = src26.slice(src26.lastIndexOf('GERİ DÖNÜŞ')).split('\n').slice(1)
+  .filter((l) => /^-- (select|  \$\$)/.test(l)).map((l) => l.slice(3)).join('\n');
+const rbRes = await post26db.exec(rb).then(() => 'ok', (e) => e.message);
+const after = await cronOf(post26db);
+expect('0026 GERİ DÖNÜŞ: hatasız, nba-sync-tick yok', [rbRes, after['nba-sync-tick']], (g) => g[0] === 'ok' && g[1] === undefined);
+expect('0026 GERİ DÖNÜŞ: nba-sync-live 0004 ile birebir (*/30 23,0-6, mode live)', after['nba-sync-live'],
+  (g) => JSON.stringify(g) === JSON.stringify(pre26['nba-sync-live']) && g?.schedule === '*/30 23,0-6 * * *' && g.command.includes('{"mode":"live"}'));
+expect('0026 GERİ DÖNÜŞ: diğer işler 0025 sonrası ile aynı (+ zararsız log temizliği)',
+  Object.keys({ ...pre26, ...after }).filter((k) => JSON.stringify(pre26[k]) !== JSON.stringify(after[k])).sort(),
+  (g) => JSON.stringify(g) === '["skor-poll-log-cleanup"]');
+expect('0026 geri dönüşten sonra yeniden uygulanabilir', await post26db.exec(prep(src26)).then(async () =>
+  (await post26db.query(`select count(*)::int n from cron.job where jobname in ('nba-sync-live', 'nba-sync-tick')`)).rows[0].n, (e) => e.message),
+  (n) => n === 1);
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);

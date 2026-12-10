@@ -1,9 +1,19 @@
 # Skor+ — Google Play Lansman Pazarlama Stratejisi (Türkiye)
 
-> Sürüm 3.1 — 10 Aralık 2026 (Sürüm 3: 18 Kasım 2026). Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
+> Sürüm 3.3 — 10 Aralık 2026 (Sürüm 3.2 ve 3.1: 10 Aralık 2026; Sürüm 3: 18 Kasım 2026). Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
 > **İşaret kuralı:** "⚠ doğrulanmalı" yazan her madde, platform kuralı / tarih / ücret gibi güncel bilgi içerir; uygulamadan önce resmî kaynaktan kontrol edilir. Uydurma istatistik yoktur. Hedef rakamlar hedeftir, tahmin değildir.
 
 ## Değişiklik notu
+
+**Sürüm 3.3 (10 Aralık 2026):**
+- Yapan / zaman: pazarlama ajanı, 10.12.2026 04:56.
+- §3.2 ve §3.3 iki hazır sürüme ayrıldı: **A** "Pro yakında" (satış kapalı; ödeme, abonelik ve iptal dili yok, "yakında" tek yerde) ve **B** satış açık (Sürüm 3.2 metni, düzeltilmiş). Karakter sayıları yazıldı. §3.5.1 ek notundaki tutarsızlık kapandı.
+- Koşullu satır işaretleri: `[K-API]` (puan durumu F10, Akıllı Alarm, devre arası, kırmızı kart: yalnız ücretli API canlıda) ve `[K-VİTRİN]` (F2 vitrin açıkken).
+- §8.1 "satış açıldığı gün" listesine mağaza metni A→B değişimi eklendi.
+- F1 sabah NBA özeti saati (inovasyon §0.9: 09:05 + 09:35 TSİ geçişleri) kontrol edildi (pazarlama ajanı, 10.12.2026 05:02): bu belgede ve `reklam-fikirleri.md`'de "09:45" geçmiyor, değişiklik gerekmedi. Kural: F1 pazarlanırsa saat sözü verilmez, "sabah" denir (en fazla "sabah 09:30 civarı").
+
+**Sürüm 3.2 (10 Aralık 2026):**
+- Yeni §3.5.1: tasarım incelemesi tur 5 §C ekran görüntüsü değişikliklerinin pazarlama onayı (kare 1 onay, kare 5 ve 7 altyazı düzeltmesi). §8.1 geçiş listesine mağaza ekran görüntüleri eklendi.
 
 **Sürüm 3.1 (10 Aralık 2026):**
 - Ürün durumu güncellendi (GELISTIRMELER 3.37–3.42): Play Billing akışı yapıldı ve test edildi ("Ödeme akışı canlıya hazır: EVET"), fiyat koddan değil mağazadan gelir. RevenueCat anahtarlar girilene kadar kapalı. F7 "Hata bildir" ve F5 ilk açılış takım seçimi tamam. F10 futbol puan durumu Pro veri planıyla gelir. API-Football Pro önümüzdeki hafta başlıyor; plan bitiş emniyeti kurulu. **1.1.0 sürümü henüz build edilmedi**; istemci tarafındaki yeniliklerin hepsi o build'i bekliyor. F2 AI Vitrini yapımda.
@@ -100,9 +110,49 @@ Durum: ✅ yapıldı · 🟡 geliştiricide / devam ediyor · 🔴 kullanıcıda
 - Kurallar: "en iyi", "1 numara", "ücretsiz", emoji, büyük harf yığını, rakip adı yok (Play meta veri politikası ⚠). "Canlı skor" kategori tanımıdır; hız iddiası değildir.
 
 ### 3.2 Kısa açıklama (≤ 80 karakter)
-- **Önerilen:** `Futbol ve NBA skorları, Türkçe AI maç analizi, takımına özel bildirimler.` (73)
+Yapan / zaman: pazarlama ajanı, 10.12.2026 04:56 (Sürüm 3.3).
+- **Sürüm A (Pro satışta değil):** `Futbol ve NBA skorları, kadro, box score ve takımına özel maç bildirimleri.` (75). AI geçmez: satış yokken AI raporu yalnız vitrin maçlarında görünür; kısa açıklama bunu "AI maç analizi" diye genelleyemez.
+- **Sürüm B (Pro satışta, §8.1 kapısı geçildi):** `Futbol ve NBA skorları, Türkçe AI maç analizi, takımına özel bildirimler.` (73)
+- İkisinde de fiyat, "ücretsiz", "yakında", "Pro" yok.
 
-### 3.3 Tam açıklama (taslak, ≤ 4.000 karakter)
+### 3.3 Tam açıklama (≤ 4.000 karakter)
+Yapan / zaman: pazarlama ajanı, 10.12.2026 04:56 (Sürüm 3.3). §3.5.1 ek notundaki tutarsızlığı kapatır: mağaza açıklaması ile ekran görüntüleri her an aynı satış durumunu anlatır.
+
+**Koşullu satır işaretleri** (Play'e yapıştırmadan önce işaret silinir; koşul sağlanmıyorsa satırın tamamı silinir):
+- `[K-API]`: ücretli futbol API'si canlıda ve doğrulanmış (§0.1: `API_FOOTBALL_PAID=1`, `app_config.api_paid=true`, cron, 1 maç günü doğrulama), `football_plan_state` = paid ve satırdaki ekran 1.1.x build'inde üretimde. Puan durumu (F10) **yalnız bu durumda** iddia edilir (§7.1). Plan `degraded` olduğu gün `[K-API]` satırları açıklamadan çıkarılır (§7 geri çekme kuralı).
+- `[K-VİTRİN]`: F2 AI vitrini üretim build'inde açık (0025 uygulandı) ve son 7 günde en az bir vitrin raporu görünür. A'da boş `[K-VİTRİN]` satırı yalnız paragraf boşluğudur; koşul yoksa o da silinir.
+
+#### Sürüm A: "Pro yakında" (satış kapalı)
+Kullanım: §8.1 koşullarından biri eksikken (lansman günü dahil). Kurallar: ödeme, deneme, abonelik, iptal yolu, "Pro ile …" ve "Pro'ya geç" yok (satışta olmayan şey satılıyor gibi gösterilmez). "Yakında" yalnız bir kez, başlıkta geçer; tarih vaadi yok. Pro özellikleri madde madde listelenmez, tek cümlede "hazırlanıyor" diye anılır.
+
+```
+Skoru herkes görür, nedenini sen gör.
+
+Skor+, futbol ve NBA maçlarını Türkçe takip etmen için yapıldı. Skorları, kadroları ve istatistikleri tek ekranda görürsün.
+
+ÜCRETSİZ
+• Futbol ve NBA skorları: dün, bugün, yarın
+• Türkçe takım adları, sade arayüz, reklam yok
+• Futbolda kadro, diziliş, yedekler ve maç sonu oyuncu puanları
+[K-API] • Futbolda maç ekranında puan durumu: iki takımın ligdeki yeri (günde iki kez güncellenir)
+• NBA'de çeyrek tablosu ve biten maçların tam box score'u (FG%, 3P%, FT%, ribaund, asist, +/-)
+• Takımını takip et: maç başlayınca bildirim
+[K-API] • Akıllı Alarm (futbol): yalnız takip ettiğin maçlarda, veriyle anlamlı anlarda bildirim. Her korner ve faulde değil.
+• Her maçta son güncelleme saati
+[K-VİTRİN] • Seçili maçlarda Türkçe AI maç raporu: herkes okuyabilir (her maçta yoktur)
+
+SKOR+ PRO (YAKINDA)
+Maç sonu taktik rapor, NBA analizi ve maça özel Taktik Asistan içeren ücretli plan hazırlanıyor. Pro şu an satışta değildir.
+[K-VİTRİN] 
+[K-VİTRİN] AI HAKKINDA
+[K-VİTRİN] Analizler maç verisinden yapay zekâ ile üretilir ve "AI tarafından üretildi" etiketi taşır. Yorumdur, kesin bilgi veya tahmin değildir. Hatalı bulduğun analizi uygulama içinden bildirebilirsin.
+
+Skor+ bağımsız bir geliştirici projesidir. Hiçbir lig, kulüp veya NBA ile resmî bağlantısı yoktur. Bahis veya tahmin hizmeti sunmaz.
+```
+Karakter: tüm koşullu satırlarla **1.273**; `[K-API]` yok, vitrin var **1.064**; hiçbir koşullu satır yok **780** (≤ 4.000).
+
+#### Sürüm B: satış açık (mevcut metin, düzeltilmiş)
+Kullanım: §8.1 kapısının altı koşulu sağlandığı gün A'nın yerine geçer. Sürüm 3.2 metnine göre düzeltmeler: (1) devre arası raporu ve kırmızı kart analizi `[K-API]` (§8.1 koşul 6); (2) puan durumu ve Akıllı Alarm `[K-API]`; (3) vitrin satırı eklendi (`[K-VİTRİN]`, fiyatsız, eylem çağrısı değil); (4) son satırdaki menü yolu "Play Store > Abonelikler" yerine "Google Play'deki Abonelikler bölümü" (menü adı değişince açıklama eskimesin ⚠).
 
 ```
 Skoru herkes görür, nedenini sen gör.
@@ -113,29 +163,33 @@ Skor+, futbol ve NBA maçlarını Türkçe takip etmen için yapıldı. Skorlar�
 • Futbol ve NBA skorları: dün, bugün, yarın
 • Türkçe takım adları, sade arayüz, reklam yok
 • Futbolda kadro, diziliş, yedekler ve maç sonu oyuncu puanları
-• Futbolda maç ekranında puan durumu: iki takımın ligdeki yeri (günde iki kez güncellenir)
+[K-API] • Futbolda maç ekranında puan durumu: iki takımın ligdeki yeri (günde iki kez güncellenir)
 • NBA'de çeyrek tablosu ve biten maçların tam box score'u (FG%, 3P%, FT%, ribaund, asist, +/-)
 • Takımını takip et: maç başlayınca bildirim
-• Akıllı Alarm (futbol): yalnız takip ettiğin maçlarda, veriyle anlamlı anlarda bildirim. Her korner ve faulde değil.
+[K-API] • Akıllı Alarm (futbol): yalnız takip ettiğin maçlarda, veriyle anlamlı anlarda bildirim. Her korner ve faulde değil.
 • Her maçta son güncelleme saati
 
 SKOR+ PRO
 • Maç sonu taktik rapor: xG ve şut kalitesi denetimi, momentum kırılma anları, teknik direktör hamlelerinin etkisi
 • NBA analizi: şut verimliliği (TS%), maçın koptuğu periyot, bench katkısı, oyuncu etkisi
 • Maç önü taktik eşleşme
-• Devre arası raporu: "Soyunma Odası Reçetesi"
-• Kırmızı kart sonrası kısa taktik analiz
+[K-API] • Devre arası raporu: "Soyunma Odası Reçetesi"
+[K-API] • Kırmızı kart sonrası kısa taktik analiz
 • Taktik Asistan: maça özel, her maçta 3 soru
+[K-VİTRİN] • Seçili maçlarda Pro raporunun örneğini abone olmadan okuyabilirsin
 
 AI HAKKINDA
 Analizler maç verisinden yapay zekâ ile üretilir ve "AI tarafından üretildi" etiketi taşır. Yorumdur, kesin bilgi veya tahmin değildir. Hatalı bulduğun analizi uygulama içinden bildirebilirsin.
 
 Skor+ bağımsız bir geliştirici projesidir. Hiçbir lig, kulüp veya NBA ile resmî bağlantısı yoktur. Bahis veya tahmin hizmeti sunmaz.
 
-Pro aboneliği Google Play üzerinden yönetilir; dilediğin zaman Play Store > Abonelikler'den iptal edebilirsin.
+Pro aboneliği Google Play üzerinden yönetilir; dilediğin zaman Google Play'deki Abonelikler bölümünden iptal edebilirsin.
 ```
-- Doldurulacaklar: fiyat ve deneme metni açıklamaya yazılmaz (Play kendisi gösterir; değişince açıklama eskimesin).
-- Lansman anındaki gerçek duruma göre düzenlenir: Akıllı Alarm ve devre arası raporu ücretli API doğrulanmadan yazılmaz.
+Karakter: tüm koşullu satırlarla **1.683**; `[K-API]` yok, vitrin var **1.385**; hiçbir koşullu satır yok **1.316** (≤ 4.000).
+
+- Fiyat ve deneme metni iki sürümde de açıklamaya yazılmaz (Play kendisi gösterir; değişince açıklama eskimesin).
+- Sayım: Python `len()`, satır sonları dahil (LF), işaretler silinmiş hâlde. Play Console sayacıyla yapıştırırken bir kez daha kontrol edilir ⚠.
+- A ve B arasında başka bir ara sürüm yok. B'den A'ya dönülmez (§8.1 son cümlesi): satış koşulu sonradan bozulursa B kalır, yalnız yeni tanıtım durur.
 
 ### 3.4 Anahtar kelimeler (Play'de alan yok; başlık, kısa ve tam açıklamada doğal kullanım)
 - Birincil: canlı skor, maç sonuçları, futbol, NBA, maç analizi, taktik analiz, box score.
@@ -158,7 +212,21 @@ Her karede üstte kısa başlık; arayüz gerçek veri. Kulüp logoları küçü
 
 - Pro ekranlarında küçük "Pro" rozeti görünür (yanıltıcı olmasın).
 - AI metinleri gerçek maçlardan, okunup kontrol edilmiş raporlardan alınır.
-- Kare 5 ve 7, ücretli API canlıda doğrulanmadan kullanılmaz; yerine Ayarlar/takım takibi konur.
+- Kare 5 ve 7, ücretli API canlıda doğrulanmadan kullanılmaz; yerine Ayarlar/takım takibi konur. (Güncel hâli: §3.5.1.)
+
+#### 3.5.1 Tur 5 ekran görüntüsü onayı
+Yapan / zaman: pazarlama ajanı, 10.12.2026 04:29. Kaynak: `tasarim-rehberi.md` "Tasarım incelemesi (tur 5)" §C. Ölçüt: §3.5, §4.1, §7.1, §8.1, `reklam-fikirleri.md` Play kuralları ve Play ekran görüntüsü kuralları (gerçek deneyim; fiyat, promosyon, sıralama, eylem çağrısı ve çabuk eskiyen ifade yok).
+
+| Kare | Karar | Altyazı (son hâl) | Gerekçe ve koşul |
+|---|---|---|---|
+| 1 | **ONAY** | "Skoru herkes görür, nedenini sen gör" (değişmez) | Vitrin hâli, uygulamada herkesin gerçekten açabildiği raporu gösterir; Pro simülasyonu gerekmez. Bu yüzden "satışta olmayan özelliği satılıyor gibi gösterme" riski, simülasyonlu eski hâlden düşüktür. "PRO (YAKINDA) ÖRNEĞİ · HERKESE AÇIK" etiketi ve "PRO · YAKINDA" hapı dürüst. Koşullar: (a) CTA kartı, `×`/`›` ve paywall kadrajda yok (eylem çağrısı); (b) "yakında" çabuk eskiyen ifadedir: §8.1 geçişinde kare 1, 4, 8 **aynı gün** yeniden yüklenir ("PRO ÖRNEĞİ" / "PRO"). Satış açıkken bu kare kullanılmaz. |
+| 5 | **DÜZELTME** (altyazı) | **"Maç ekranında puan durumu"** (25) | Öneri ("Maçın yanında lig tablosu") yanıltıcı değil. Ama "puan durumu" Türk kullanıcının aradığı terimdir ve §7.1'in izinli cümlesiyle birebir örtüşür. Pro hapı yok: puan durumu kullanıcıya ücretli değildir (§7.1). Koşullar: ücretli API canlıda doğrulanmadan kullanılmaz; plan düşerse (degraded) ücretsiz sütun karesine dönülür. "Canlı", "anlık", "tüm ligler" altyazıda ve karede yok. |
+| 7 | **DÜZELTME** (altyazı) | **"İlk açılışta takımlarını seç"** (28) | Öneri 34 karakter (≤ 30 tercihini aşar). "Tek yerde", kare 2'deki "tek ekranda" ile tekrar eder. Yeni altyazı yalnız karede görüneni söyler; vaat içermez. Ekran değişikliği (bildirim ayarları yerine F5) onaylı. Gerçek milli takım adı ("İskoçya" vb.) görünmez koşulu geçerli (§4.1). |
+
+Ek notlar:
+- Kare 4 ve 8 satış yokken Pro simülasyonu ister. "PRO · YAKINDA" hapı olmadan yüklenmez.
+- Satış yokken §3.3 tam açıklamadaki "Pro ile …" ve "Pro aboneliği Google Play üzerinden yönetilir" cümleleri "Skor+ Pro (yakında)" diline çekilir. Ekran görüntüsü ile açıklama aynı durumu anlatmalı. **Kapandı (Sürüm 3.3):** §3.2 ve §3.3 Sürüm A (satış kapalı) / Sürüm B (satış açık); geçiş §8.1.
+- Pazarlama, "Örnek verilerle gösterilmiştir." dürüstlük notunu onaylar (tasarım rehberi §1, §5).
 
 ### 3.6 Öne çıkan grafik (1024×500)
 - Koyu zemin, solda "Skor+" ve "Skoru herkes görür, nedenini sen gör.", sağda eğik telefon içinde AI raporu kartı (logo içermeyen bölüm). Kulüp/lig logosu, oyuncu fotoğrafı, top/saha fotoğrafı yok.
@@ -343,7 +411,7 @@ Bugün uygulama, RevenueCat anahtarı yokken "Pro abonelik çok yakında" der; p
 5. `admin_billing_summary` son 24 saatte `invalid` veya işlenemeyen olay göstermiyor; webhook 500 dönmüyor.
 6. Pro'nun vaat ettiği futbol özellikleri ücretli veri planına bağlıysa (devre arası raporu, kırmızı kart analizi) plan `paid` durumda.
 
-Geçişte değişenler: Telegram sabit mesajı, mağaza açıklamasındaki "SKOR+ PRO" bölümü (zaten fiyatsız), F2 vitrin etiketi "Pro (yakında) örneği" → "Pro örneği", bekleme listesine tek seferlik duyuru (uygulama içi; tanıtım push'u değil). Koşullardan biri sonradan bozulursa (webhook hatası, plan düşüşü) satış dili duraklatılır, "yakında" diline dönülmez; yalnız yeni tanıtım yapılmaz.
+Geçişte değişenler: Telegram sabit mesajı, mağaza açıklamasındaki "SKOR+ PRO" bölümü (zaten fiyatsız), F2 vitrin etiketi "Pro (yakında) örneği" → "Pro örneği", mağaza ekran görüntüleri 1, 4, 8 (hap "PRO · YAKINDA" → "PRO", §3.5.1), bekleme listesine tek seferlik duyuru (uygulama içi; tanıtım push'u değil). **Mağaza metni A→B (aynı gün, ekran görüntüleriyle birlikte):** (a) kısa açıklama §3.2 Sürüm A → Sürüm B; (b) tam açıklama §3.3 Sürüm A → Sürüm B; (c) `[K-API]` ve `[K-VİTRİN]` satırları o günkü duruma göre yeniden süzülür, işaretler silinir; (d) Play Console sayacında kısa ≤ 80, tam ≤ 4.000 kontrol edilir; (e) mağaza girişi kaydedildikten sonra sayfa telefonda açılıp açıklama, kare 1, 4, 8 ve paywall'ın aynı durumu ("Pro", "yakında" değil) anlattığı görülür. A metni satış açıkken mağazada bir gün bile kalmaz; B metni de satış açılmadan yüklenmez. Koşullardan biri sonradan bozulursa (webhook hatası, plan düşüşü) satış dili duraklatılır, "yakında" diline dönülmez; yalnız yeni tanıtım yapılmaz.
 
 ---
 

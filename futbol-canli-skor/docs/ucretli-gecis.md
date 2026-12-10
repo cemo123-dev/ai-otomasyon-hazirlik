@@ -224,6 +224,27 @@ Pano aboneliği otomatik yenilenmez. `API_FOOTBALL_PAID=1` iken `sync-matches` e
   ```
   Beklenen (ücretli, geçerli): `plan_durumu = paid`, `sebepler = []`, `kalan_gun` > 3. `plan_durumu = degraded` ise abonelik bitmiştir: yenileyin ya da bölüm C'yi uygulayın. Satır yoksa (`null`) secret kapalıdır ya da 0022 uygulanmamıştır.
 
+### D2. NBA akıllı zamanlayıcı (0026 — GELISTIRMELER 3.45)
+
+NBA ücretsiz kalır (100/gün). 0026 uygulandıysa `nba-sync-live` (`*/30 23,0-6`) yerine `nba-sync-tick` (`2-59/5 * * * *`) çalışır. Tick maç penceresi yoksa API'ye gitmez. Maç varken aralık kalan NBA kotasına göre 4–30 dk'dır. Başlama, devre arası ve maç sonu anlarında ek yoklama yapar. Futbol işleri ve bu belgedeki adımlar değişmez.
+
+- **Kurulum sırası (Döngü 13 bulgu 1; atlamayın).** 0026, eski `sync-nba` üzerinde çalışırsa eski sürüm `{"mode":"tick"}` çağrısını `live` sayar. Bu durumda 5 dk'da bir API çağrılır (~288/gün) ve NBA kotası birkaç saatte biter. Sıra:
+  1. `npm run deploy:functions` (mode=tick bilen `sync-nba`).
+  2. SQL Editor'de elle bir tick çağrısı yapın (0026 henüz yokken):
+     ```sql
+     select public.call_edge_function('sync-nba','{"mode":"tick"}'::jsonb);
+     ```
+  3. Supabase panosu → Edge Functions → `sync-nba` → Logs. Beklenen satır: `[sync-nba] tick ok {"tick":"no_state"}`. Satırda `tick` anahtarı yoksa (ör. `{"updated":…,"enriched":…}`) eski sürüm çalışıyor demektir: 1. adımı tekrarlayın, 0026'yı çalıştırmayın.
+  4. Ancak bundan sonra `0026_smart_scheduler.sql`.
+- Kural 4 artık `nba-sync-tick` için geçerlidir: futbol geçişinde ve geri dönüşte ona dokunmayın. Dakikalık NBA (`cron.alter_job`) yalnız API-NBA ücretli plana geçtiğinde (`API_NBA_PAID=1`) yapılır; komut 0026 başlığındadır.
+- 0026'dan sonra A4 listesinde `nba-sync-live` yerine `nba-sync-tick` görünür. Ayrıca `skor-poll-log-cleanup` (`52 4 * * *`) satırı eklenir. B11 sorgusunda `nba_live` `null` döner; bu beklenir. B9 etkilenmez.
+- 0026'dan sonra 0003 ya da 0004'ü yeniden çalıştırmayın: `nba-sync-live` geri gelir ve `nba-sync-tick` ile birlikte iki NBA canlı işi çalışır (kota iki kat; Döngü 13 bulgu 6). Yanlışlıkla çalıştırıldıysa: `select cron.unschedule('nba-sync-live');`.
+- Haftalık kontrol (UTC günü başına, tek sorgu):
+  ```sql
+  select polled_at::date as gun, count(*) filter (where reason <> 'enrich') as yoklama, count(*) filter (where reason = 'milestone') as olay, count(*) filter (where reason = 'enrich') as zenginlestirme, sum(requests) as istek, min(remaining_after) as en_dusuk_kalan, max(gap_min) as en_uzun_aralik_dk from public.sync_poll_log where sport = 'nba' and polled_at > now() - interval '7 days' group by 1 order by 1 desc;
+  ```
+  Beklenen: `istek` ≤ ~90, `en_dusuk_kalan` ≥ 5, `en_uzun_aralik_dk` ≤ 30. Maçsız günde satır yoktur. Bir günde `istek` > 94 olursa ya da `sync_state.last_reason = 'budget_exhausted'` gece yarısından (UTC) 1 saatten fazla önce görülürse 0026 sonundaki GERİ DÖNÜŞ bloğunu çalıştırın.
+
 ## Notlar
 
 - 0018 yeniden çalıştırılırsa ardından 0019'u da çalıştırın. Aksi halde tetikleyici DELETE korumasını kaybeder.

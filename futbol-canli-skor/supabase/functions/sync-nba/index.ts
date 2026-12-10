@@ -1,13 +1,36 @@
-// pg_cron ile çağrılır (bkz. 0004_quota.sql):
-//   mode=live     → maç saatlerinde (TSİ 02:00-09:30) canlı NBA skorları + yeni bitenler
+// pg_cron ile çağrılır (bkz. 0004_quota.sql, 0026_smart_scheduler.sql):
+//   mode=tick     → (F12b, 0026) her 5 dk; DB'deki maçlara bakar, pencere yoksa API'ye GİTMEZ. Pencerede
+//                   aralık kalan NBA kotasına göre 4-30 dk + olay anları (başlama / devre arası / bitiş);
+//                   karar saf _shared/scheduler.ts'te. 0026 kurulmadıysa `no_state` döner (API yok).
+//   mode=live     → canlı NBA skorları + yeni bitenler (0004 ritmi; elle tetikleme ve GERİ DÖNÜŞ için aynen durur)
 //   mode=schedule → günde 1 kez dün/bugün/yarın fikstürü
 // Her iki modda da biten ve istatistiği olmayan maçlar için kutu skoru çekilip
 // ön-hesaplama motoru (nbaMetrics.ts) çalıştırılır; teaser şablonla yazılır (0 token).
 // API-NBA kotası futboldan ayrıdır (her biri 100/gün): isteğe bağlı çekimler NBA'in kendi kota bekçisine (hasNbaQuota) tabidir.
 import { buildNbaTeaser, pickTopPlayers, type NbaMatchRow } from '../_shared/nbaAnalysis.ts';
-import { hasNbaQuota, lastNbaQuota, mapGame, mapPlayers, mapTeamBoxes, NBA_PAID, nbaGet, toGameId } from '../_shared/nbaApi.ts';
+import {
+  hasNbaQuota,
+  lastNbaQuota,
+  mapGame,
+  mapPlayers,
+  mapTeamBoxes,
+  NBA_PAID,
+  nbaGet,
+  seedNbaQuota,
+  toGameId,
+} from '../_shared/nbaApi.ts';
 import { boxScoreToStore, isMissingBoxColumn } from '../_shared/nbaBox.ts';
-import { DEFAULT_RESERVES, envNumber } from '../_shared/quota.ts';
+import { DEFAULT_RESERVES, envNumber, utcDay } from '../_shared/quota.ts';
+import {
+  candidateHorizon,
+  cfgFor,
+  decidePoll,
+  DEFAULT_CFG,
+  effectiveRemaining,
+  parseMilestones,
+  shouldEnrichOnly,
+} from '../_shared/scheduler.ts';
+import { claimEnrich, claimPoll, loadCandidates, logPoll, readSyncState, recordRemaining, recordState } from '../_shared/syncState.ts';
 import { mirrorNbaLogos, withMirroredLogos } from '../_shared/logoMirror.ts';
 import { computeNbaMetrics, type NbaPlayerLine } from '../_shared/nbaMetrics.ts';
 import { runNbaAlerts } from '../_shared/alertStore.ts';
@@ -26,6 +49,15 @@ const MAX_ENRICH = Number(Deno.env.get('NBA_MAX_ENRICH') ?? 3);
 const MAX_BOX_BACKFILL = Number(Deno.env.get('NBA_MAX_BOX_BACKFILL') ?? 3);
 /** Geri doldurma isteğe bağlı: NBA_QUOTA_RESERVE'e ek olarak NBA günlük sabit işleri (fikstür, canlı) için bu kadar istek bırakılır */
 const BOX_BACKFILL_RESERVE = envNumber(Deno.env.get('NBA_BOX_BACKFILL_RESERVE'), DEFAULT_RESERVES.nbaBoxBackfill);
+/** API-NBA ücretsiz günlük kota (UTC gece yarısı sıfırlanır ⚠ panoda doğrula); tick yalnız "dünkü değer" görünce varsayar */
+const NBA_DAILY_LIMIT = envNumber(Deno.env.get('NBA_DAILY_LIMIT'), 100);
+/**
+ * F12b NBA ayarı. Olay anları ⚠ AYARLANABİLİR: secret NBA_TICK_MILESTONES (ör. "5,75,140,155"; dk, başlamadan
+ * sonra). İlk hafta sync_poll_log ile doğrulanır (devre arası ~+70..+85, bitiş ~+135..+155).
+ */
+const TICK_CFG = cfgFor('nba', {
+  milestonesMin: parseMilestones(Deno.env.get('NBA_TICK_MILESTONES'), DEFAULT_CFG.nba.milestonesMin),
+});
 
 const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
 
@@ -33,8 +65,13 @@ Deno.serve(async (req) => {
   if (!(await authorized(req))) return json({ error: 'unauthorized' }, 401);
   const { mode = 'live' } = await req.json().catch(() => ({}));
 
-  const task = (mode === 'schedule' ? syncSchedule() : syncLive())
-    .then(async (r) => ({ ...r, enriched: await enrichFinished(), logos: await mirrorLogosSafe(), quota: lastNbaQuota() }))
+  const run = mode === 'tick'
+    ? nbaTick()
+    : (mode === 'schedule' ? syncSchedule() : syncLive())
+      .then(async (r) => ({ ...r, enriched: await enrichFinished(), logos: await mirrorLogosSafe(), quota: lastNbaQuota() }))
+      // Tick dışı çalıştırmanın harcadığı kota da sonraki tick'in bütçesine yansısın (0026 yoksa sessiz)
+      .then(async (r) => (await recordRemaining('nba', r.quota), r));
+  const task = run
     .then((r) => console.log(`[sync-nba] ${mode} ok`, JSON.stringify(r)))
     .catch((e) => console.error(`[sync-nba] ${mode} HATA`, e instanceof Error ? e.message : e));
 
@@ -64,6 +101,59 @@ async function mirrorLogosSafe() {
     console.warn('[sync-nba] logo kopyalama atlandı:', e instanceof Error ? e.message : e);
     return null;
   }
+}
+
+/**
+ * F12b tick (0026 `nba-sync-tick`, her 5 dk). Maç penceresi yoksa 0 API isteği. Yoklama varsa bugünkü
+ * live zinciriyle aynı iş (canlı + zenginleştirme + logo). Yoklama yoksa ve biten maçın kutu skoru eksikse
+ * en sık 30 dk'da bir yalnız zenginleştirme (canlı liste isteği harcanmaz).
+ */
+async function nbaTick() {
+  const now = Date.now();
+  const state = await readSyncState('nba');
+  if (!state) return { tick: 'no_state' }; // 0026 kurulmadı: API çağrılmaz
+  // Yeni Edge örneği: bekçiyi sync_state'teki bugünkü değerle başlat (sıcak örneğin kendi değeri korunur)
+  if (lastNbaQuota() === null && state.remaining !== null && state.remainingAtMs !== null && utcDay(state.remainingAtMs) === utcDay(now)) {
+    seedNbaQuota(state.remaining, state.remainingAtMs);
+  }
+  const remaining = effectiveRemaining({
+    memory: lastNbaQuota(),
+    stored: state.remaining,
+    storedAtMs: state.remainingAtMs,
+    nowMs: now,
+    dailyLimit: NBA_DAILY_LIMIT,
+  });
+  const candidates = await loadCandidates('nba', candidateHorizon(now, TICK_CFG)); // bulgu 7: gece yarısı sonrası ilk dakikalar
+  if (!candidates) return { tick: 'no_state' };
+  const d = decidePoll({ sport: 'nba', nowMs: now, lastPollMs: state.lastPollMs, remaining, candidates, paid: PAID, cfg: TICK_CFG });
+  // Kayda yalnız API'den öğrenilmiş değer yazılır (varsayılan 100 yazılmaz)
+  await recordState('nba', d, lastNbaQuota());
+  const next = d.nextDueMs === null ? null : new Date(d.nextDueMs).toISOString();
+
+  if (!d.poll) {
+    if (shouldEnrichOnly({ nowMs: now, lastEnrichMs: state.lastEnrichMs, candidates, cfg: TICK_CFG })
+      && (await claimEnrich('nba', TICK_CFG.enrichGapMin * 60 - 30))) {
+      const before = lastNbaQuota();
+      const enriched = await enrichFinished();
+      const after = lastNbaQuota();
+      await recordRemaining('nba', after);
+      await logPoll('nba', 'enrich', null, before, after, null);
+      return { tick: d.reason, enrich_only: true, enriched, gap: d.gapMin, next, quota: after };
+    }
+    return { tick: d.reason, gap: d.gapMin, next, budget: d.budget, windows: d.activeWindows };
+  }
+
+  // Ücretli NBA (API_NBA_PAID=1) dakikalık cron'a izin verir; ücretsizde iki yoklama arası en az ~3,5 dk
+  const minGapSec = PAID ? 50 : TICK_CFG.minGapMin * 60 - 30;
+  if (!(await claimPoll('nba', minGapSec, d.reason))) return { tick: 'claimed_elsewhere' };
+  const before = lastNbaQuota();
+  const r = await syncLive();
+  const enriched = await enrichFinished();
+  const logos = await mirrorLogosSafe();
+  const after = lastNbaQuota();
+  await recordState('nba', d, after);
+  await logPoll('nba', d.reason, d.gapMin, before, after, r.live);
+  return { tick: d.reason, gap: d.gapMin, next, ...r, enriched, logos, quota: after };
 }
 
 const utcDate = (iso: string | Date) => new Date(iso).toISOString().slice(0, 10);

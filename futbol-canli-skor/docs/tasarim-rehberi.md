@@ -1292,3 +1292,69 @@ Not: `omitBackground: false` ve `bg` zemini sayesinde PNG alfasız çıkar. Chro
 3. **Kare 5 ve 7 altyazıları.** Ücretsiz API varsayılanı için önerdiğim iki altyazıyı ("Takımını takip et, maç başlayınca haber al", "Bildirimleri sen seç") pazarlama onaylamalı.
 4. **Pro hapı metni.** Mağaza sayfası yayına girdiğinde Pro satışta mı? Satışta değilse hap "PRO · YAKINDA" olur ve tam açıklamadaki "Pro aboneliği Google Play üzerinden yönetilir" cümlesi de değişmelidir.
 5. **Kare 5 ücretli sürümü.** Alarm kartı için kurgusal takımlı ve kurgusal oyunculu bir mock senaryo gerekir. Bugünkü alarm senaryosu gerçek milli takım ve gerçek oyuncu adı içeriyor.
+
+## Tasarım incelemesi (tur 5)
+
+İncelenen ekran görüntüleri (`e2e/shots`, en yeniden eskiye): `f2-paywall-360`, `f2-vitrin-listede-360`, `f2-vitrin-ai-360`, `f2-rozet-360`, `f2-bant-360`, `s4-puan-ucretsiz-360`, `s3-puan-buyukyazi-360`, `s2-puan-tam-360`, `s1-puan-kisa-360`, `o3-takim-sec-360-buyukyazi`, `o1-takim-sec`, `r3-hata-bildir-360-buyukyazi`, `n5-ayarlar-360`, `c8-daystrip-9gun`. Karşılaştırma ölçütü: bu rehberin token ve bileşen kuralları, tur 4 §C (F2 vitrini, C-0…C-8).
+
+Ölçüm notu: e2e'deki büyük yazı benzetimi (`scale()`; örnek `e2e/standings_ui.mjs` satır 19–27) yalnız `fontSize` değerini 1.3 ile çarpar. `lineHeight` değerini çarpmaz. Android ise `fontScale` ile ikisini birlikte büyütür. Bu yüzden `s3` ve `o3`'teki alt uzantı kırpılmaları ("Ege Yıldızı", "Trakya Spor", "Süper Lig" g harfi) gerçek cihaz hatası sayılmadı. Test düzeltmesi aşağıda P2-6'da.
+
+### A. Onaylananlar (13 madde)
+
+1. **F10 Puan durumu kartı.** `CardTitle` başlığı, sağda `Sezon 2026/27` (textMuted, tabular-nums), solda sabit `#` + takım sütunu, sağa kayan sayı sütunları, "Tabloyu yana kaydır →" ipucu ve kısaltma açıklaması. Bu yapı NBA Box Score ile aynı dili konuşuyor.
+2. **Maçın iki takımının vurgusu.** Sol kenarda ev sahibi için `home`, deplasman için `away` renginde şerit, `hlFill` zemin ve kalın yazı. Renk tek başına anlam taşımıyor: ad kalın yazılıyor ve satırın erişilebilirlik etiketi var.
+3. **Kısa ve tam görünüm.** İlk 8 sıra ve iki takım, "… N takım" boşluk satırı, "Tüm tablo (18 takım)" ve "Kısa görünüm" hap düğmesi (`minHeight: hit - 8`). Tam tabloda satır yüksekliği sabit, sıçrama yok.
+4. **Sayı biçimi.** Averajda gerçek eksi işareti (−), `+` önekli pozitifler, "0" yalın, puan sütunu kalın. Doğru.
+5. **Vitrin bandı (C-3).** `InfoStrip` pro tonu, "✦ Haftanın açık AI analizi" başlığı, "<Ev> – <Deplasman> · herkese açık" gövdesi, `›` ve `×`. Yalnız Bugün + Tümü seçiliyken çıkıyor, maç bazında kapatılıyor ve tek bant gösteriliyor. Örnek veri bandının üstünde duruyor; sıra kurala uygun.
+6. **Liste rozeti.** Vitrin maçının satırındaki "✦ AI açık" rozeti doğru renkte ve doğru boyda; skoru itmiyor.
+7. **AI sekmesi vitrin düzeni (C-5).** Üstte `ShowcaseLabelBox` ("PRO (YAKINDA) ÖRNEĞİ · HERKESE AÇIK", kaynakta büyük harf), rapor, `AiNote`, "⚑ Hata bildir", sohbetin yerinde "SKOR+ PRO / Pro çıkınca haber al" CTA kartı. Etiket kutusu ekran görüntüsünde yok, kodda doğrulandı (bkz. P2-7).
+8. **Kayıtlı durum kutusu.** "✓ Listedesin", duyuru satırı, bildirim izni satırı ve "Listeden çık" bağlantısı C-2 ile aynı.
+9. **Paywall bekleme listesi.** Fiyat yok, "Şu an satış yok", örnek bağlantısı, "Nasıl haber almak istersin?" radyo grubu. Varsayılan seçim `notify` (`ProWaitlist.tsx` satır 189). Ekran görüntüsünde Kurucu Destekçi seçili, çünkü e2e onu tıklıyor. Kurucu Destekçi metni dürüst: "Ödeme yok; şimdi bir şey satın almıyorsun".
+10. **Metinlerin tek kaynağı.** `WAITLIST_TEXT` ve tek sabit `SHOWCASE_LABEL` (soon/live) kullanılıyor. Yasaklı ifade denetimi aynı nesne üzerinde çalışıyor. Bu, pazarlama §8 için doğru mimari.
+11. **F7 Hata bildir sayfası.** Dört radyo seçeneği (≥ 44 px), isteğe bağlı 200 karakterlik not, "Kişisel bilgi yazma. Bildirimler 90 gün sonra silinir.", Vazgeç / Gönder. Büyük yazıda taşma yok.
+12. **F5 ilk açılış "Takımlarını seç".** Atla, Futbol / NBA sekmesi, arama, baş harf avatarlı satırlar, sabit alt düğme, "En fazla 5 takım" kuralı, dolunca diğer satırlar `opacity 0.4`. Büyük yazıda düzen bozulmuyor.
+13. **Dokuz günlük gün şeridi.** "Bugün" `live` kenarlı ve dolgulu. Sağ kenardaki yarım çip kaydırma ipucu işlevi görüyor. Gün kısaltmaları Türkçe.
+
+Doğrulanamayan: Ayarlar'daki bekleme listesi kartı (`WaitlistSettingsCard`, `settings.tsx` satır 136) hiçbir ekran görüntüsünde yok. Onay P2-7'deki çekimden sonra verilecek.
+
+### B. Düzeltilecekler
+
+| # | Öncelik | Dosya | Sorun | Kesin değer |
+|---|---|---|---|---|
+| T5-1 | **P1** | `src/components/match/StandingsSection.tsx` satır 76 | Ücretsiz veri planında kart "Puan durumu ücretli veri planıyla gelir" yazıyor. Kullanıcı bunu "puan durumu için para ödemeliyim" diye okur. Bu, veri sağlayıcısının planıdır, kullanıcının planı değildir. Ayrıca Pro satışı yokken ödeme imasıdır (pazarlama §8). | `paid === false` iken kart hiç çizilmez: `return null`. Boş alan bırakılmaz. Metin bir yerde gerekirse yalnız şu olur: başlık "Puan durumu şu an yok", gövde `null`. "ücretli", "plan", "yakında" kelimeleri kullanılmaz. |
+| T5-2 | **P1** | `src/app/index.tsx` satır 95–127, stiller 374–379 | Büyük yazıda ve 360 px'te tarih "10 / Aral…" diye iki satıra bölünüp kırpılıyor. Çark simgesi marka ile Pro hapı arasında havada duruyor. ÖNİZLEME rozeti tarihi sıkıştırıyor. | Başlığı iki satıra ayır. **1. satır:** `flexDirection: 'row', alignItems: 'center', gap: space(2)`; içinde marka (`flex: 1`), çark (`hit × hit`), Pro hapı. **2. satır:** `flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space(2), rowGap: space(1), marginTop: space(1)`; içinde tarih ve ÖNİZLEME rozeti. Tarih `numberOfLines={1}`, `flexShrink: 0`. Önizleme biçimi `{ weekday: 'short', day: 'numeric', month: 'short' }` → "Çar 10 Ara". Mağaza modu (`STORE_MODE`) uzun biçimde kalır: "10 Aralık Çarşamba". |
+| T5-3 | P2 | `StandingsSection.tsx` satır 134 | "… 10 takım" ne anlattığını söylemiyor. | `… {l.count} takım daha`. Erişilebilirlik etiketi: `"${l.count} takım gizli"`. |
+| T5-4 | P2 | `src/components/ai/ReportAi.tsx` (Hata bildir sayfası) | Başlık "Hata bildir" (≈15 px) altındaki sorudan ("Bu AI içeriğinde ne sorunlu?", ≈17 px) küçük. Hiyerarşi ters. | Başlık `type.title` (20/26/800, `colors.text`). Soru `type.bodySm` (14/20), `colors.textMuted`, `marginTop: space(1)`. |
+| T5-5 | P2 | `src/app/welcome.tsx` satır 209–217, `primaryText` 271 | Hiç takım seçilmemişken alt düğme koyu yeşil zemin ve koyu yazıyla duruyor. Etkin mi pasif mi belli değil. "Takım seç" etiketi listenin kendisini tarif ediyor. | Pasifken zemin `colors.surfaceAlt`, kenar `1px colors.borderStrong`, yazı `colors.textDim`, etiket "Devam için takım seç". Etkinken değişmez: `colors.live` zemin, `onFill` yazı, "Takip et (n/5)". |
+| T5-6 | P2 | `scale()` tanımlayan beş dosya: `e2e/standings_ui.mjs`, `e2e/showcase_ui.mjs`, `e2e/largefont_ui.mjs`, `e2e/growth_largefont_ui.mjs`, `e2e/daystrip_ui.mjs` | Benzetim `lineHeight` değerini büyütmüyor. Kırpılma yanlış alarmı veriyor ve gerçek kırpılmayı da gizleyebilir. | `scale()` içinde `const lh = parseFloat(getComputedStyle(el).lineHeight); if (lh) el.style.lineHeight = \`${lh * Math.min(s, cap)}px\`;`. Tek bir `e2e/lib/fontScale.mjs` yardımcısına taşınır. |
+| T5-7 | P2 | `e2e/showcase_ui.mjs` | Etiket kutusu ve Ayarlar bekleme kartı çekilmiyor. Expo geliştirme "⚡" düğmesi `f2-vitrin-listede-360`'ta sol altta görünüyor. | Yeni kareler: `f2-vitrin-etiket-360.png` (AI sekmesi en üstte, etiket kutusu görünür) ve `f2-ayarlar-liste-360.png` (Ayarlar, kart görünür). Çekimden önce geliştirme düğmesi gizlenir. Mağaza çekiminde bu zorunlu (`?store=1` ile). |
+| T5-8 | P2 | `e2e/*.mjs` | Aynı dosya adını iki test yazıyor (`r1-arka-plan-hatasi`, `r1-mac-baslamadi`, `r1-hata-bildir`, `r1-referrer-bant`, `r2-asistan-bildirildi`, `r2-referrer-oneri`). Son çalışan öncekini eziyor. | Önek = test dosyası: `ref-` (referrer), `hb-` (hata bildir), `rs-` (dayanıklılık). Örnek: `hb1-hata-bildir.png`, `ref1-bant.png`. |
+| T5-9 | P2 | `src/app/welcome.tsx` satır 231 metni | Düz tırnak: `"★ Takip"`. | Türkçe tırnak: `“★ Takip”`. Aynı düzeltme Ayarlar'daki `"İkinci yarıda ne olmalı?"` için de yapılır. |
+
+T5-1 ile T5-2 OTA ile gider. Yerel modül değişmez.
+
+### C. Play Store ekran görüntüsü planı: değişiklikler
+
+Bu bölüm "## Play Store görselleri" §3 tablosunu günceller. Diğer kurallar (§1, §2, §6) geçerli.
+
+**Ön koşul.** F10 puan durumu veri sağlayıcısının ücretli planında gelir (`useStandings.ts`: `paid=false` → istek yok). Alarm ve devre arası kareleri için geçerli kural burada da geçerli: ücretli API canlıda doğrulanmadan puan durumu karesi kullanılmaz. API Pro geçişi yayından önce bekleniyor. Bu yüzden aşağıdaki plan iki sütunlu kalır.
+
+| # | Eski | Yeni | URL + adımlar | Altyazı | Pro hapı |
+|---|---|---|---|---|---|
+| 1 | AI raporu, Pro simülasyonuyla (`tester=1`) | **Satış yokken: vitrin hâli.** Aynı 9004 raporu, simülasyonsuz. Etiket kutusu "PRO (YAKINDA) ÖRNEĞİ · HERKESE AÇIK" görünür. Satış açıldıysa eski hâl ve kicker "PRO ÖRNEĞİ" olmaz, düz rapor. | `/match/9004?store=1` → "AI Taktik" → etiket kutusu ekranın üst 1/5'inde, xG kartı ortada. CTA kartı ("Pro çıkınca bana haber ver") kadrajın dışında kalır: Play eylem çağrısı yasağı. | Değişmez: "Skoru herkes görür, nedenini sen gör" | Satış yok: "PRO · YAKINDA". Satış var: "PRO". |
+| 2 | Ana liste, Takip filtresi | Değişmez. Vitrin bandı bu karede **görünmez** (filtre Takip olduğu için zaten çıkmaz). ÖNİZLEME rozeti `store=1` ile gizli. | Değişmez | Değişmez | – |
+| 5 | Ücretsiz: takım takibi / Ücretli: Akıllı Alarm | **Ücretsiz sütun değişmez.** **Ücretli sütun: Akıllı Alarm yerine puan durumu.** Alarm karesi kurgusal mock senaryo bekliyordu (§7 madde 5). Puan durumu bugünkü mock ile hazır. | Ücretli: `/match/9001?store=1&paid=1` → "Özet" → "Puan durumu" kartının başlığı ekranın üst 1/4'ünde. Kısa görünüm açık: ilk 8 sıra, Boğaziçi SK (6., mavi şerit) ve Ege Yıldızı (1., turuncu şerit) görünür. | Ücretli: **"Maçın yanında lig tablosu"** (⚠ öneri, pazarlama onayı gerekir) | – |
+| 7 | Ücretsiz: bildirim ayarları / Ücretli: devre arası raporu | **Ücretsiz sütun: bildirim ayarları yerine F5 takım seçimi.** Ayarlar karesi metin ağırlıklı ve "yakında" etiketleri çabuk eskir. Takım seçimi görsel ve kalıcı. Ücretli sütun değişmez. | Ücretsiz: yeni kurulum durumu (`/welcome?store=1`) → Futbol → "Boğaziçi SK" ve "Ege Yıldızı" işaretli, düğme "Takip et (2/5)". Listede gerçek milli takım adı ("İskoçya" vb.) **görünmez**. Mock takım listesi yalnız kurgusal adlarla süzülür ya da kadraj ilk 7 satırda kesilir. | Ücretsiz: **"Takımlarını seç, maçları tek yerde"** (⚠ öneri, pazarlama onayı gerekir) | – |
+
+Kareler 3, 4, 6, 8 değişmez. Kare 4 ve 8 Pro simülasyonu gerektirir. Satış yokken Pro hapı "PRO · YAKINDA" olur.
+
+**Çekim yasakları (yeni):**
+- "Puan durumu ücretli veri planıyla gelir" kartı hiçbir karede görünmez (T5-1 ile zaten kalkar).
+- Vitrin bandının `×` ve `›` öğeleri, CTA kartı ve paywall hiçbir karede görünmez. Bunlar eylem çağrısıdır.
+- Expo geliştirme düğmesi ("⚡") ve ÖNİZLEME rozeti görünmez. `store=1` ikisini de gizlemelidir. `e2e/store_shots.mjs` her karede bunu `check()` ile doğrular.
+
+**`e2e/store_shots.mjs` için ek adımlar:** kare 1'de `getByText('PRO (YAKINDA) ÖRNEĞİ · HERKESE AÇIK')` görünür olmalı (satış yokken). Kare 5 ücretli sütunda `getByText('Puan durumu')` + `Sezon` görünür, "ücretli veri" metni sayfada yok. Kare 7'de `getByText('İskoçya')` sayısı 0.
+
+**Kullanıcı ve pazarlama kararı (§7'ye ek):**
+6. Kare 5 ve 7 için iki yeni altyazı önerisi: "Maçın yanında lig tablosu", "Takımlarını seç, maçları tek yerde". Pazarlama onaylamalı.
+7. Kare 1'in vitrin hâli ("Pro (yakında) örneği" etiketiyle) mağazada kullanılsın mı? Önerim evet. Uygulamadaki gerçek ücretsiz deneyimi gösteriyor ve simülasyon gerektirmiyor.

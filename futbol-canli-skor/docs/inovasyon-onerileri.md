@@ -4,6 +4,7 @@
 > Bu belge yalnız öneri ve geliştirici spesifikasyonu içerir. Kod, migration veya deploy yapılmadı.
 > **Sürüm 2 değişiklikleri:** F3 + F4 mevcut koda göre uygulamaya hazır hâle getirildi (§4.3). Kota düzeltmesi: üretim logları futbol ve NBA'in **ayrı** 100 istek/gün kotası olduğunu gösterdi; yeni F12 "Kota ayrımı + akıllı zamanlayıcı" (§4.4) eklendi. Yeni fikirler F13-F15. Migration numaraları son dosyadan (`0016_quality3.sql`) sonra yapım sırasıyla verildi: **0017** F3+F4, **0026** F12b, **0025** F2, **0027** F1. Yeni SQL fonksiyonları `set search_path = ''` kullanır.
 > **Sürüm 4 (2026-11-18, yön değişikliği):** Google Play yayını (~2-3 hafta) ve API-Football Pro (7.500/gün; NBA ücretsiz 100/gün). Yeni §0 "Play + Pro API yol haritası" önceki sıralamanın yerine geçer; migration numaraları §0.6 sonundaki tabloya göre değişti; F6 iptal; F12b yalnız NBA. Aşağıdaki Sürüm 2-3 notları tarihsel kayıttır.
+> **Sürüm 5 (2026-12-10, inovasyon ajanı):** F12b kodda tamam (GELISTIRMELER 3.45; 0026 prod'da, `nba-sync-tick` deploy bekliyor). Sıradaki iş **F1 Sabah NBA özeti uygulamaya hazır: yeni §0.9** (0027 son taslağı, iki geçiş 09:05/09:35 TSİ, maç başına 1 Gemini özeti yalnız uygulama içinde, push deterministik, cron `skor-nba-digest`, 24 Deno vakası, geri dönüş, risk, KPI). §4.1'deki eski taslak §0.9'a yönlendirildi.
 > **Sürüm 3 (Döngü 3):** F12a kodda tamam (3.31). F3+F4 (0017) geliştirmede. F12b (§4.4) mevcut koda göre uygulamaya hazır: son 0026 SQL'i (geri dönüş bloğuyla), `_shared/scheduler.ts` API'si, 20 Deno vakası, entegrasyon noktaları, log kontrol planı ve pazarlama §4.9'a uygun metin değişikliği.
 > **Kurallar:** Her öneri ücretsiz API-Sports planında (futbol 100 istek/gün ve NBA 100 istek/gün, **ayrı kotalar**) çalışır. Çalışmıyorsa açıkça "ücretli plan gerekir" yazar. Bahis, yayın, lisanssız veri, resmî lig/kulüp markası, uydurma sosyal kanıt yok. Kişisel veri en azda tutulur (KVKK).
 > "⚠ doğrulanmalı" işareti, uygulamadan önce kontrol edilmesi gereken bilgiyi gösterir.
@@ -82,7 +83,7 @@ NBA (100/gün, değişmez): canlı ~16 + fikstür 3 + box score ≤ ~40 → bug�
 | 7 | F2 AI Vitrini → "Pro'yu gör" hunisi | 8 | 7 | 7 | 392 | S-M | 0025 | Satış açılınca vitrin doğrudan Pro'ya yönlendirir. |
 | 8 | F12b-NBA akıllı zamanlayıcı | 6 | 7 | 6 | 252 | M | 0026 | NBA hâlâ 100/gün; futbol kapsamdan çıktı. |
 
-Sıralama ICE'ye değil **bağımlılık ve takvime** göre: 1 ve 2 paralel başlar (1 sunucu, 2 build), 3 aynı build'in native paketine dayanır, 4-6 kapalı test sırasında OTA ile gelir. Sonrası: F1 Sabah NBA özeti (0027), F7 Hata bildir, F15, F14 (Play'de Google ile giriş gelirse gereksizleşebilir), F9, F11 widget (Play ile native güncelleme kolaylaştı: 6→ yeniden değerlendirilir), F8. **F6 iptal.**
+Sıralama ICE'ye değil **bağımlılık ve takvime** göre: 1 ve 2 paralel başlar (1 sunucu, 2 build), 3 aynı build'in native paketine dayanır, 4-6 kapalı test sırasında OTA ile gelir. Sonrası: F1 Sabah NBA özeti (0027; **uygulamaya hazır, §0.9**), F7 Hata bildir, F15, F14 (Play'de Google ile giriş gelirse gereksizleşebilir), F9, F11 widget (Play ile native güncelleme kolaylaştı: 6→ yeniden değerlendirilir), F8. **F6 iptal.**
 
 **Migration yeniden numaralandırma (Sürüm 4):** 0018 P0 Pro API · 0021 P2 RevenueCat · 0024 F10 Puan durumu · 0025 F2 AI Vitrini (eski 0020) · 0026 F12b-NBA (eski 0018) · 0027 F1 Sabah NBA özeti (eski 0021). Aşağıdaki bölümlerde numaralar buna göre güncellendi.
 
@@ -174,6 +175,373 @@ Sıralama ICE'ye değil **bağımlılık ve takvime** göre: 1 ve 2 paralel baş
 
 ---
 
+### 0.9 F1 — Sabah NBA özeti ("Gece ne oldu?") — **uygulamaya hazır** (migration 0027)
+
+> **Yapan / zaman:** inovasyon ajanı · 2026-12-10 04:59 TSİ (`date`).
+> **Durum:** spesifikasyon uygulamaya hazır; kod yok. F12b'den sonraki iş (§0.6 "Sonrası"). §4.1'deki Döngü 2 taslağının **yerine geçer** (§4.1 artık yalnız buraya yönlendirir).
+> **Önkoşul:** F12b prod'da: `0026` uygulandı, `sync_state` / `sync_poll_log` var; `nba-sync-tick` şu an **duraklatılmış** (deploy bekliyor). F1 `box_score`'u kendisi doldurmaz, `nba-sync-tick` doldurur. Tick kapalıyken F1 çalışır ama çoğu bildirim yalnız skorla gider. **Sıra: F12b deploy + tick açık → 1 gece gözlem → F1.**
+> **Döngü 2 taslağından farklar:** (1) saat 09:45 → **09:05 + 09:35 TSİ iki geçiş** (geç Batı maçı için); (2) maç başına **1 Gemini özeti** (uygulama içi, AI etiketli, "Hata bildir"li); push metni **deterministik** kalır; (3) NBA bitiş kodu yalnız `FT` (`AOT` yok: `_shared/nbaApi.ts:70`, uzatma `period > 4` ile ayrılır); (4) cron adı `skor-nba-digest` (`nba-digest` değil; `skor-sync-%` de değil); (5) `run_maintenance()` yeniden tanımlanmaz, ayrı temizlik cron'u (0017/0020/0026 deseni); (6) gönderimden **önce** atomik sahiplenme (en fazla 1 bildirim); (7) açılma ölçümü `opened_at`; (8) özellik **kapalı başlar** (`nba_digest_enabled=false`).
+
+#### 0.9.1 Kullanıcı hikâyeleri
+1. NBA takımı takip eden kullanıcı olarak, takımım gece oynadıysa sabah 09:00-09:35 TSİ arasında **tek** bildirimle skoru ve (hazırsa) en skoreri görmek istiyorum.
+2. Bildirime dokununca maçın Box Score sekmesi açılsın.
+3. Uygulamayı sabah açınca NBA sekmesinde "Gece ne oldu?" kartında kısa Türkçe özeti okumak istiyorum (bildirim izni vermemiş olsam da).
+4. Bildirimi Ayarlar'dan kapatabilmeliyim. Ayar sunucuda kalır.
+5. AI özetinde hata görürsem bildirebilmeliyim (F7).
+
+#### 0.9.2 Mevcut kod: dayanılan noktalar (dosya:satır)
+| Ne | Nerede | F1'de kullanımı |
+|---|---|---|
+| Gemini çağrısı (JSON şema, `thinking_level: 'minimal'`, 429/500/503 yeniden deneme, 25 sn zaman aşımı) | `supabase/functions/_shared/gemini.ts:10-48`, `:50-53` | `generateJson<{ recap: string }>` aynen; yeni Gemini kodu yazılmaz. |
+| Model / token ayarı deseni | `generate-analysis/index.ts:17-18`, `generate-halftime/index.ts:20`, `generate-preview/index.ts:37-38` | `MODEL = GEMINI_MODEL ?? 'gemini-3.5-flash-lite'`; yeni `NBA_RECAP_MAX_TOKENS` (vars. 200). |
+| İç çağrı doğrulama | `_shared/supabaseAdmin.ts:12-21` (`authorized`), kullanım `generate-analysis/index.ts:22` | Cron gövdesi `call_edge_function` ile gelir; aynı kontrol. |
+| İdempotens (LLM ikinci kez çağrılmaz) | `generate-analysis/index.ts:45-50` | `nba_game_recaps`'te satır varsa Gemini çağrılmaz. |
+| Token kaydı + log satırı | `generate-analysis/index.ts:87-93`, `:99` | `input_tokens`, `output_tokens` (`output + thought`) kolonları; log `[send-nba-digest] recap <id> ok · in= out=`. |
+| Futbol terimi bekçisi | `_shared/sportTerms.ts:21-29` (`hasFootballTerm`, `basketballOr`) | Hem Gemini özeti hem push gövdesi bundan geçer. |
+| Push gönderimi + geçersiz token silme | `_shared/push.ts:12` (`sendExpoPush`), `_shared/notify.ts:84-101` | `notify.ts`'ten kişi başına mesaj alan yardımcı çıkarılır (aşağıda). |
+| Bildirim türü + tercih okuma | `_shared/notify.ts:6` (`NotifyKind`), `:19-20` (`isMissingTable`), `:66` (`.eq(kind, false)`), `:62-81` (şüphede gönderme) | `'nba_digest'` eklenir; aynı kural (satırı yok = açık). |
+| Parçalama | `_shared/syncUtils.ts:37` (`chunk`), `:6` (`localDate`) | `in.(…)` listeleri 100'lük; TSİ günü. |
+| NBA bitiş kodu | `_shared/nbaApi.ts:66-79` (`normalizeStatus`; `:70` FT, uzatma `period > 4`) | Pencere sorgusu `status_short = 'FT'`; "(UZ)" eki `period > 4`. |
+| Box score biçimi | `migrations/0014_nba_box.sql:9-12` | `{ name, team, minutes, points, rebounds, assists, fgm, fga, … }`. |
+| Box score bekleme | `_shared/nbaBox.ts:40` (`BOX_WAIT_MS` 9 sa), `:46` (`isNbaBoxPending`) | Box yoksa skor + "Box score hazır olunca maç ekranında." |
+| Biten maç zenginleştirme sırası | `sync-nba/index.ts:47` (`NBA_MAX_ENRICH` 3), `:214-224` (`kickoff_at desc`, `limit`) | İsteğe bağlı, 0 ek kota: takımı takip edilen maçlar önce (§0.9.5). |
+| Tick adayları "takip" bilgisi | `migrations/0026_smart_scheduler.sql:60-73` (`followed` yalnız `match_follows`) | Değişmez. F1 için gerekli değil (bkz. risk R3). |
+| Cron adlandırma kuralı | `0026_smart_scheduler.sql:146-149` ("Ad bilerek `skor-sync-%` DEĞİL") | `skor-nba-digest`, `skor-nba-digest-cleanup`. |
+| Dolu cron dakikaları (04:xx UTC) | `0017` `40 4`, `0015` `30 4` (`skor-maintenance`), `0020` `50 4`, `0026` `52 4`, `0021` `55 4` | Temizlik `57 4`. |
+| Genel AI bildirim sınırı | `migrations/0023_ai_reports_cap.sql:13` (`ai_reports_daily_cap` 2000), `:38-41` (yüzey listesi), `:54-63` (genel sayım), `:85-89` (geri dönüş) | Yeni yüzey `'nba_digest'`; sınır **aynı 2000'i** paylaşır. Yeni sınır yok. |
+| Yüzey kısıtı | `migrations/0020_ai_reports.sql:23-27` (`ai_reports_surface_check`) | Kısıt yeniden kurulur (+ `'nba_digest'`). |
+| Takım takibi | `migrations/0010_teams.sql:17-27` (`team_follows`, indeks `(sport_type, team_id)`) | Alıcı listesi. |
+| Tercih RPC'si (bugünkü 5 parametre) | `migrations/0010_teams.sql:94-112` | 6 parametreye çıkar (aşağıda). |
+| İstemci tercihleri | `src/lib/data/supabaseSource.ts:273` (select listesi), `:280-286` (RPC), `src/app/settings.tsx:26-31` (`ITEMS`) | `nba_digest` eklenir. |
+| Bildirime dokunma | `src/lib/notifications.ts:83-86` (`fixtureIdOf`), `:95` (`useNotificationOpen`), `src/app/_layout.tsx:16-19` | `tab` ve `digest_date` de iletilir. |
+| Maç ekranı ilk sekme | `src/app/match/[id].tsx:60` (`NBA_TABS` içinde `box`), `:81-84` (bugün yalnız `?tab=ai`) | `?tab=box` NBA maçında kabul edilir. |
+| AI yüzey tipi | `src/lib/types.ts:472` (`AiSurface`), `src/components/ai/ReportAi.tsx:46-101` | `'nba_digest'` eklenir. |
+| Deploy / test betikleri | `package.json:45-46` | `deploy:functions`'a `send-nba-digest` eklenir. |
+
+#### 0.9.3 Zamanlama (neden 09:05 + 09:35 TSİ)
+- NBA başlama saatleri 19:00-22:30 ET. Kışın (EST, UTC−5) bu 00:00-03:30 UTC'dir. Son maç ~06:00 UTC (09:00 TSİ) biter. Yazın (EDT) her şey 1 saat erken.
+- `nba-sync-tick` `2-59/5` çalışır (`0026:144`); maç bitince box score sonraki tick'lerde dolar.
+- Cron `skor-nba-digest` `5,35 6 * * *` (UTC) → **09:05 ve 09:35 TSİ**. TSİ sabit UTC+3; yaz saati yok.
+  - **Geçiş 1 (09:05):** kullanıcının bu gece takip ettiği maçların **hepsi** `FT` **ve** box score'lu ise gönderilir. Değilse bekletilir.
+  - **Geçiş 2 (09:35, son):** bekleyenlere `FT` olan maçlarla gönderilir (box yoksa yalnız skor). `FT` olmayan maç bildirime girmez. Hiç `FT` maç yoksa bildirim yok.
+  - Geçiş, gövdedeki `{"pass":1|2}` ile ya da yoksa UTC dakikasından seçilir (`< 25` → 1). Cron gövdesi `{}`; elle test `{"pass":2}`.
+- **Pencere:** `kickoff_at` ∈ [bugün 09:00 UTC − 24 sa, bugün 09:00 UTC) (dün 12:00 TSİ → bugün 12:00 TSİ).
+- Gemini özetleri **her geçişin başında** üretilir (yalnız `FT` + box'lı + özeti olmayan maçlar). 09:35'ten sonra box'ı dolan maç için özet üretilmez; kart deterministik özet gösterir (Faz 2: tick'te üretim, §0.9.10).
+
+#### 0.9.4 Push metni (deterministik, AI yok) ve ekranlar
+AI metni push'a **girmez**: bildirimde AI etiketi ve "Hata bildir" gösterilemez (F7 kuralı). Push yalnız DB'deki sayılardan kurulur.
+- Başlık: `Gece ne oldu?`
+- 1 maç, box var: `Rockets 112-105 Lakers. En skorer: J. Smith 31 sayı (FG% 52).`
+- 1 maç, uzatma: `Rockets 120-118 Lakers (UZ). …`
+- 2+ maç: `Rockets 112-105 Lakers · Celtics 98-101 Knicks. Ayrıntı Box Score'da.`
+- Box yok: `Rockets 112-105 Lakers. Box score hazır olunca maç ekranında.` (zaman vaadi yok; pazarlama Ek §2 F1 tablosu)
+- Öne çıkan oyuncu (varsa, sona): ` · A. Oyuncu: 24 sayı, 11 ribaund, 7 asist.`
+- Gövde ≤ 178 karakter; taşarsa son maçlar ` +N maç` ile kısalır. "canlı", "anlık", "hemen" geçmez.
+- `data`: `{ fixture_id: <ilk maç>, kind: 'nba_digest', tab: 'box', digest_date: 'YYYY-MM-DD' }`.
+
+**Ekranlar**
+- **Ayarlar** (`settings.tsx:26-31` `ITEMS`): `{ key: 'nba_digest', title: '🌅 Sabah NBA Özeti', desc: 'Takip ettiğin NBA takımı gece oynadıysa sabah 09:00-09:35 arası tek bildirim.' }`; `paidOnly` yok (ücretsiz).
+- **Bildirime dokunma:** `_layout.tsx:16-19` → `tab === 'box'` ise `router.push('/match/<id>?tab=box')`; arka planda `mark_nba_digest_opened(digest_date)` (hata yutulur). `match/[id].tsx:84`: `tabParam === 'box' && nba` → `'box'`.
+- **Maç ekranı, Özet sekmesi** (NBA, `FT`): yeni `src/components/match/NbaRecapCard.tsx`. Başlık "Gece özeti", metin `nba_game_recaps.recap`. `source='gemini'` ise AI etiketi + `ReportAiButton surface="nba_digest"`. Satır yoksa kart görünmez.
+- **Ana ekran kartı** (`src/app/index.tsx`, NBA sporu seçili, TSİ 06:00-14:00): "Gece ne oldu?" kartı. Önce takip edilen takımların penceredeki maçları, yoksa en çok 3 maç. Her satır skor + özet (ilk cümle). Dokununca maç ekranı. Yeni hook `src/hooks/useNbaRecaps.ts` (`nba_game_recaps` `in('fixture_id', …)`; tablo yoksa boş).
+- Tümü JS: **OTA** ile gider, native build gerekmez.
+
+#### 0.9.5 Edge Function ve paylaşılan kod
+**Yeni saf modül `supabase/functions/_shared/nbaDigest.ts`** (I/O yok; `types.ts`, `sportTerms.ts` dışında içe aktarma yok):
+```ts
+export type BoxLine = { name: string; team: 'home' | 'away'; minutes: number | null; points: number;
+  rebounds: number; assists: number; fgm: number; fga: number };
+export type DigestGame = { fixture_id: number; home_team: string; away_team: string;
+  home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null;
+  status_short: string; period: number | null; kickoff_at: string; box_score: BoxLine[] | null;
+  period_scores: { home: number[]; away: number[] } | null };
+
+export function digestWindow(nowMs: number): { fromIso: string; toIso: string; dayKey: string };
+export function digestPass(nowMs: number, bodyPass?: unknown): 1 | 2;
+export function scoreLine(g: DigestGame): string;                       // "Rockets 112-105 Lakers (UZ)"
+export function topScorer(box: BoxLine[] | null): { name: string; points: number; fgPct: number | null } | null;
+export function featuredLines(games: DigestGame[], featured: string[]): string[]; // aksan/büyük-küçük duyarsız, 0 dk hariç
+export function userGames(games: DigestGame[], followed: Set<number>): DigestGame[];
+export function readyForPass(games: DigestGame[], pass: 1 | 2): DigestGame[] | null; // null = beklet (yalnız geçiş 1)
+export function buildDigest(games: DigestGame[], featured: string[]):
+  { title: string; body: string; fixtureIds: number[]; primaryFixtureId: number } | null;
+// Gemini
+export const RECAP_SYSTEM: string;   // Türkçe, ≤ 2 cümle, ≤ 220 karakter, YALNIZ verilen sayılar, basketbol dili,
+                                     // bahis/oran/tahmin yok, "canlı"/"anlık" yok, oyuncu hakkında yargı yok
+export const RECAP_SCHEMA: object;   // { type:'object', properties:{ recap:{ type:'string' } }, required:['recap'] }
+export function recapInput(g: DigestGame): string;            // kompakt JSON: takımlar, skor, çeyrekler, UZ, her takımdan ilk 2 skorer
+export function allowedNumbers(g: DigestGame): Set<number>;   // girdide geçen tüm tam sayılar (+ fark, çeyrek sayısı)
+export function validateRecap(text: string, g: DigestGame): string | null; // kırp, ≤ 280, sportTerms, yasaklı kelime, sayı bekçisi
+export function fallbackRecap(g: DigestGame): string;          // "Rockets, Lakers'ı 112-105 yendi. En skorer J. Smith (31 sayı)."
+export function parseCap(v: unknown, def: number): number;     // 0023 anlamı: bozuk → def, ≤ 0 → 0 (Gemini kapalı)
+```
+Sayı bekçisi: özetteki her tam sayı `allowedNumbers` içinde olmalı. Değilse özet atılır ve `fallbackRecap` yazılır (`source='template'`). Gemini'ye **kullanıcı verisi gitmez**; yalnız herkese açık maç verisi.
+
+**`_shared/notify.ts` küçük refaktör:** `NotifyKind`'e `'nba_digest'`. `:62-101`'deki tercih + token + gönderim + geçersiz token silme bloğu `pushToUsers(kind, items: { userId; title; body; data }[]) → Promise<{ sent: number; users: number }>` olarak çıkarılır. `notifyFollowers` bunu tek mesajla çağırır; davranışı değişmez.
+
+**Yeni `supabase/functions/send-nba-digest/index.ts`:**
+1. `POST` değilse 405; `authorized(req)` değilse 401 (`supabaseAdmin.ts:12`).
+2. `app_config`: `nba_digest_enabled` `true` değilse `{ ok: true, skipped: 'disabled' }`. Tablo/kolon yoksa (`isMissingTable`) `{ skipped: 'no_schema' }` (0027'den önce deploy zararsız).
+3. `pass = digestPass(now, body.pass)`, `{ fromIso, toIso, dayKey } = digestWindow(now)`.
+4. `matches` select (`fixture_id, home_team, away_team, home_team_id, away_team_id, home_score, away_score, status_short, period, kickoff_at, box_score, period_scores`) `.eq('sport_type','nba').gte('kickoff_at', fromIso).lt('kickoff_at', toIso)`. **API çağrısı yok** (`nbaGet` içe aktarılmaz; test bunu denetler).
+5. **Özetler:** `FT` + box'lı + `nba_game_recaps` satırı olmayan maçlar. Son 24 saatte `source='gemini'` sayısı `parseCap(nba_recap_daily_cap, 20)` altındaysa `generateJson` (`maxOutputTokens` `NBA_RECAP_MAX_TOKENS` ?? 200). `validateRecap` geçmezse ya da hata/sınır → `fallbackRecap`. `upsert(..., { onConflict: 'fixture_id', ignoreDuplicates: true })`. Maç başına try/catch; bir maçın hatası diğerlerini durdurmaz.
+6. **Alıcılar:** penceredeki maçların takım kimlikleriyle `team_follows` (`sport_type='nba'`, `in('team_id', …)`, `.range()` ile 1000'lik sayfalar; `notify.ts:23-45` deseni) → `Map<userId, Set<teamId>>`.
+7. Bugün `nba_digest_log` satırı olanlar çıkarılır (`in` 100'lük parçalar).
+8. Kullanıcı başına `userGames` → `readyForPass` → `buildDigest`. `null` olan atlanır (geçiş 1'de "beklet" sayacı).
+9. **Sahiplenme:** `rpc('claim_nba_digest', { p_date: dayKey, p_pass: pass, p_items: [{ u, f: [...] }] })` 500'lük parçalar. Dönen kullanıcılara gönderilir (en fazla 1; çakışan iki çalıştırmada ikinci boş döner).
+10. `pushToUsers('nba_digest', items)`. Tercihi kapalı kullanıcı burada düşer; sahiplenme satırı kalır (o gün ikinci deneme yok; kabul).
+11. Çıktı + log: `[send-nba-digest] pass=1 games=7 ft=6 recaps=+5(gemini 5, template 0) users=42 claimed=30 deferred=12 sent=28 in=… out=…`.
+
+**`sync-nba` (isteğe bağlı, 0 ek kota):** `enrichFinished` (`sync-nba/index.ts:214-224`) sırası `kickoff_at desc` yerine "takımı `team_follows`'ta olan maç önce". İstek sayısı değişmez (`MAX_ENRICH` aynı). F1'in önkoşulu değil; R3 görülürse yapılır.
+
+**`package.json:46`** `deploy:functions` listesine `send-nba-digest`.
+
+#### 0.9.6 Migration taslağı — `supabase/migrations/0027_nba_digest.sql`
+```sql
+-- Skor+ : F1 Sabah NBA özeti ("Gece ne oldu?"). Spec: docs/inovasyon-onerileri.md §0.9.
+-- Takip edilen NBA takımı gece oynadıysa günde en fazla 1 push (09:05 / 09:35 TSİ) + maç başına 1 kısa özet
+-- (Gemini; uygulama içi). API-Sports kotası: 0 (yalnız matches/box_score okunur; API-NBA 100/gün korunur).
+-- Supabase SQL Editor'de çalıştırın. Tekrar çalıştırılabilir (idempotent). Dayanır: 0001 (matches), 0002
+-- (call_edge_function), 0003 (sport_type), 0007 (notification_prefs), 0010 (team_follows, set_notification_prefs),
+-- 0011 (app_config), 0014 (box_score), 0020 + 0023 (ai_reports, report_ai_output). 0026'ya SQL olarak bağımlı değil
+-- (box_score'u nba-sync-tick doldurur).
+-- SIRA: ÖNCE npm run deploy:functions (send-nba-digest), SONRA bu dosya, SONRA OTA. Özellik KAPALI başlar:
+--   update public.app_config set value = 'true'::jsonb where key = 'nba_digest_enabled';
+-- Cron adları 'skor-' önekli ama 'skor-sync-%' DEĞİL (ödeme runbook'u B9 ve 0018 testi o öneki yalnız futbol
+-- senkronu sayar; 0026:146).
+
+-- ─────────────────────────────────────────────── 1) tercih (satırı olmayan = açık; notify.ts kuralı)
+alter table public.notification_prefs add column if not exists nba_digest boolean not null default true;
+
+-- ─────────────────────────────────────────────── 2) ayarlar
+insert into public.app_config (key, value) values
+  ('nba_digest_enabled', 'false'::jsonb),   -- acil kapatma: false → fonksiyon hiçbir şey yapmaz
+  ('nba_recap_daily_cap', '20'::jsonb),     -- kayan 24 saatte en çok Gemini özeti; 0 = yalnız şablon
+  ('nba_featured_players', '[]'::jsonb)     -- ["Alperen Sengun"] (API yazımıyla) ⚠ güncel kadro
+on conflict (key) do nothing;
+
+-- ─────────────────────────────────────────────── 3) maç başına özet (herkese aynı; istemci okur)
+create table if not exists public.nba_game_recaps (
+  fixture_id bigint primary key references public.matches (fixture_id) on delete cascade,
+  recap text not null check (char_length(recap) between 1 and 280),
+  source text not null check (source in ('gemini', 'template')),
+  model text,
+  input_tokens int,
+  output_tokens int,
+  created_at timestamptz not null default now()
+);
+create index if not exists nba_game_recaps_time_idx on public.nba_game_recaps (created_at);
+alter table public.nba_game_recaps enable row level security;
+drop policy if exists "nba_game_recaps: herkes okur" on public.nba_game_recaps;
+create policy "nba_game_recaps: herkes okur"
+  on public.nba_game_recaps for select to authenticated using (true);
+revoke insert, update, delete, truncate on public.nba_game_recaps from anon, authenticated;
+
+-- ─────────────────────────────────────────────── 4) gönderim kaydı (yalnız service role)
+create table if not exists public.nba_digest_log (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  digest_date date not null,                     -- TSİ günü
+  fixture_ids bigint[] not null default '{}',
+  pass smallint not null check (pass in (1, 2)),
+  sent_at timestamptz not null default now(),    -- sahiplenme anı (gönderimden hemen önce)
+  opened_at timestamptz,                         -- bildirime dokunuldu (KPI)
+  primary key (user_id, digest_date)
+);
+create index if not exists nba_digest_log_date_idx on public.nba_digest_log (digest_date);
+alter table public.nba_digest_log enable row level security;  -- politika yok
+revoke all on public.nba_digest_log from anon, authenticated;
+
+-- ─────────────────────────────────────────────── 5) RPC'ler
+-- Atomik sahiplenme: yalnız yeni eklenen kullanıcılar döner (aynı gün ikinci bildirim yok).
+create or replace function public.claim_nba_digest(p_date date, p_pass smallint, p_items jsonb)
+returns setof uuid language sql security definer set search_path = '' as $$
+  insert into public.nba_digest_log (user_id, digest_date, fixture_ids, pass)
+  select (i ->> 'u')::uuid, p_date,
+         coalesce((select array_agg(x.v::bigint) from jsonb_array_elements_text(i -> 'f') as x(v)), '{}'),
+         p_pass
+    from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) as i
+  on conflict (user_id, digest_date) do nothing
+  returning user_id;
+$$;
+revoke execute on function public.claim_nba_digest(date, smallint, jsonb) from public, anon, authenticated;
+grant execute on function public.claim_nba_digest(date, smallint, jsonb) to service_role;
+
+-- İstemci: bildirime dokunuldu (yalnız kendi satırı, bir kez)
+create or replace function public.mark_nba_digest_opened(p_date date)
+returns void language sql security definer set search_path = '' as $$
+  update public.nba_digest_log set opened_at = now()
+   where user_id = (select auth.uid()) and digest_date = p_date and opened_at is null;
+$$;
+revoke execute on function public.mark_nba_digest_opened(date) from public, anon;
+grant execute on function public.mark_nba_digest_opened(date) to authenticated;
+
+-- Tercih RPC'si: 6. parametre varsayılanlı (OTA almamış istemci 5 adla çağırır ⚠ PostgREST varsayılan eşleşmesi).
+-- Eski 5 parametreli sürüm düşürülür: ikisi birden kalırsa 5 adlı çağrı belirsiz olur (PGRST203).
+drop function if exists public.set_notification_prefs(boolean, boolean, boolean, boolean, boolean);
+create or replace function public.set_notification_prefs(
+  p_halftime boolean, p_pressure boolean, p_nba_run boolean, p_red_card boolean, p_kickoff boolean,
+  p_nba_digest boolean default true
+)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then
+    raise exception 'unauthenticated';
+  end if;
+  insert into public.notification_prefs
+    (user_id, halftime, pressure, nba_run, red_card, kickoff, nba_digest, updated_at)
+  values (auth.uid(), p_halftime, p_pressure, p_nba_run, p_red_card, p_kickoff, p_nba_digest, now())
+  on conflict (user_id) do update
+    set halftime = excluded.halftime, pressure = excluded.pressure, nba_run = excluded.nba_run,
+        red_card = excluded.red_card, kickoff = excluded.kickoff, nba_digest = excluded.nba_digest,
+        updated_at = now();
+end $$;
+revoke execute on function public.set_notification_prefs(boolean, boolean, boolean, boolean, boolean, boolean) from public, anon;
+grant execute on function public.set_notification_prefs(boolean, boolean, boolean, boolean, boolean, boolean) to authenticated;
+
+-- ─────────────────────────────────────────────── 6) F7 "Hata bildir": yeni yüzey 'nba_digest'
+-- Genel sınır (ai_reports_daily_cap, 0023; varsayılan 2000) AYNEN geçerli; yeni sınır yok.
+alter table public.ai_reports drop constraint if exists ai_reports_surface_check;
+alter table public.ai_reports add constraint ai_reports_surface_check
+  check (surface in ('analysis', 'nba_analysis', 'preview', 'halftime', 'assistant', 'red_card', 'nba_digest'));
+-- report_ai_output: 0023 §2 gövdesi BİREBİR kopyalanır; tek fark 0023:39'daki yüzey listesine 'nba_digest'.
+-- (Kopyada sınır, kilit ve dönüş değerleri değişmez; PGlite testi 0023 vakalarını yeniden koşar.)
+
+-- ─────────────────────────────────────────────── 7) cron (UTC): 06:05 ve 06:35 = 09:05 / 09:35 TSİ
+-- :05/:35 → nba-sync-tick'in :02/:32 çalıştırmasından sonra (biten maçın box'ı yazılmış olur).
+select cron.unschedule(jobname) from cron.job
+ where jobname in ('skor-nba-digest', 'skor-nba-digest-cleanup');
+select cron.schedule('skor-nba-digest', '5,35 6 * * *',
+  $$ select public.call_edge_function('send-nba-digest', '{}'::jsonb) $$);
+-- 04:57: 04:50/04:52/04:55 temizlikleriyle çakışmaz. 60 gün: D30 KPI'ı için.
+select cron.schedule('skor-nba-digest-cleanup', '57 4 * * *',
+  $$ delete from public.nba_digest_log
+      where digest_date < (now() at time zone 'Europe/Istanbul')::date - 60 $$);
+
+-- ─────────────────────────────────────────────── GERİ DÖNÜŞ (elle, SQL Editor)
+-- Yumuşak (önerilen, anında): update public.app_config set value = 'false'::jsonb where key = 'nba_digest_enabled';
+-- Tam:
+--   select cron.unschedule(jobname) from cron.job where jobname in ('skor-nba-digest', 'skor-nba-digest-cleanup');
+--   delete from public.ai_reports where surface = 'nba_digest';
+--   alter table public.ai_reports drop constraint if exists ai_reports_surface_check;
+--   alter table public.ai_reports add constraint ai_reports_surface_check
+--     check (surface in ('analysis', 'nba_analysis', 'preview', 'halftime', 'assistant', 'red_card'));
+--   -- 0023 §2 report_ai_output tanımını yeniden çalıştır.
+--   drop function if exists public.set_notification_prefs(boolean, boolean, boolean, boolean, boolean, boolean);
+--   -- 0010:96-112 (5 parametre) tanımını yeniden çalıştır. ÖNCE OTA'yı geri al: yeni istemci p_nba_digest yollar.
+--   drop function if exists public.claim_nba_digest(date, smallint, jsonb);
+--   drop function if exists public.mark_nba_digest_opened(date);
+--   drop table if exists public.nba_digest_log;
+--   drop table if exists public.nba_game_recaps;
+--   alter table public.notification_prefs drop column if exists nba_digest;  -- istemci 42703'ü yutmalı (§0.9.7)
+--   delete from public.app_config where key in ('nba_digest_enabled', 'nba_recap_daily_cap', 'nba_featured_players');
+-- Edge: send-nba-digest kalabilir (cron yoksa çağrılmaz; çağrılırsa no_schema döner).
+```
+
+#### 0.9.7 İstemci değişiklikleri (OTA)
+| Dosya | Değişiklik |
+|---|---|
+| `src/lib/types.ts` | `NotificationPrefs.nba_digest: boolean`; `DEFAULT_PREFS.nba_digest = true`; `AiSurface` (`:472`) + `'nba_digest'`. |
+| `src/lib/data/supabaseSource.ts:273` | select'e `nba_digest`. Hata `42703` ise eski 5 kolonla yeniden oku (0027'den önce/geri dönüşte ayarlar kırılmasın). |
+| `src/lib/data/supabaseSource.ts:280-286` | `p_nba_digest: p.nba_digest`. Hata `PGRST202` (6 parametreli fonksiyon yok) ise 5 parametreyle yeniden dene. |
+| `src/lib/data/mockSource.ts` | `nba_digest` tercihi + `?digest=1` ile örnek `nba_game_recaps`. |
+| `src/lib/data/types.ts` | `getNbaRecaps(ids: number[]): Promise<Map<number, NbaRecap>>`, `markNbaDigestOpened(date: string): Promise<void>`. |
+| `src/app/settings.tsx:26-31` | `ITEMS`'a `nba_digest` (§0.9.4 metni). |
+| `src/lib/notifications.ts:83-95` | `fixtureIdOf` yanında `tabOf` / `digestDateOf`; `useNotificationOpen(handler: (id, extra: { tab?: 'box'; digestDate?: string }) => void)`. |
+| `src/app/_layout.tsx:16-19` | `extra.tab === 'box'` → `/match/${id}?tab=box`; `digestDate` varsa `markNbaDigestOpened` (bekletmez, hata yutulur). |
+| `src/app/match/[id].tsx:81-84` | `tabParam === 'box' && sport_type === 'nba'` → ilk sekme `box`; futbolda yok sayılır. Özet sekmesinde `NbaRecapCard`. |
+| `src/components/match/NbaRecapCard.tsx` (yeni) | "Gece özeti" kartı; AI etiketi + `ReportAiButton surface="nba_digest"` yalnız `source='gemini'`. |
+| `src/hooks/useNbaRecaps.ts` (yeni) | Kimlik listesine göre özetler; tablo yoksa boş Map. |
+| `src/app/index.tsx` | NBA seçiliyken TSİ 06:00-14:00 "Gece ne oldu?" kartı (§0.9.4). |
+
+#### 0.9.8 Testler
+**Deno — `supabase/functions/tests/nbaDigest.test.ts` (yeni, 24 vaka):**
+1. `digestWindow(2026-12-10T06:05Z)` → `from 2026-12-09T09:00Z`, `to 2026-12-10T09:00Z`, `dayKey 2026-12-10`.
+2. `digestWindow(2026-12-09T21:30Z)` (TSİ 00:30) → `dayKey 2026-12-10` (TSİ gece yarısı sınırı).
+3. `digestPass(06:05Z)` → 1; `(06:35Z)` → 2; gövde `{pass:2}` saati ezer; `{pass:'x'}` yok sayılır.
+4. `scoreLine`: `period 5` → "(UZ)"; `period 4` → ek yok; skor `null` → maç atlanır.
+5. `topScorer`: eşit sayıda daha az dakika/ada göre kararlı; `fga=0` → `fgPct null`; boş/`null` box → `null`.
+6. `featuredLines`: "Şengün" ↔ "Sengun" aksan duyarsız; 0 dk oynayan satır yok; boş liste → `[]`.
+7. `userGames`: ev ya da deplasman takımı takipte → dahil; ikisi de değil → hariç.
+8. `readyForPass(1)`: tüm maçlar FT + box → liste; biri `LIVE` → `null` (beklet); biri FT ama box yok → `null`.
+9. `readyForPass(2)`: FT olanlar döner; hiç FT yok → `[]` → `buildDigest` `null`.
+10. `buildDigest` 1 maç + box → en skorer ve FG% içerir.
+11. `buildDigest` box yok → "Box score hazır olunca maç ekranında." içerir; zaman ifadesi yok.
+12. `buildDigest` 5 maç → gövde ≤ 178 karakter, " +N maç" ile biter.
+13. `buildDigest` metni `hasFootballTerm` false; "canlı", "anlık", "hemen" geçmez.
+14. `buildDigest` `primaryFixtureId` = ilk (en erken biten) maç; `fixtureIds` tam liste.
+15. "Golden State" adı futbol bekçisine takılmaz (`sportTerms.ts:19`).
+16. `recapInput`: yalnız maç verisi; kullanıcı/uid alanı yok; çıktı < 1.200 karakter.
+17. `allowedNumbers`: skorlar, çeyrek skorları, fark, ilk 2 skorerin sayı/ribaund/asist değerleri.
+18. `validateRecap`: girdide olmayan sayı ("40 sayı" ama 31) → `null`.
+19. `validateRecap`: futbol terimi ("gol") → `null`; "bahis"/"oran"/"canlı" → `null`.
+20. `validateRecap`: 300 karakter → `null`; baş/son boşluk kırpılır; boş → `null`.
+21. `fallbackRecap`: berabere imkânsız; galip doğru; box yok → skorer cümlesi yok.
+22. `parseCap`: `20` → 20; `'abc'`/`null` → varsayılan; `0` ve `-1` → 0.
+23. `RECAP_SCHEMA` `required: ['recap']`; `RECAP_SYSTEM` "YALNIZ verilen sayılar" kuralını içerir (metin regresyonu).
+24. Modül grafiği: `send-nba-digest/index.ts` kaynağında `nbaApi`/`nbaGet` içe aktarımı yok (dosya okuma testi, `--allow-read`; 0 API isteği güvencesi).
+
+**Deno — `tests/notify_users.test.ts` (yeni, 3 vaka):** `pushToUsers` boş listede `{sent:0}` (admin sahte nesne); tercihi kapalı kullanıcı düşer; geçersiz token silme çağrısı yapılır.
+
+**PGlite — `supabase/sql-tests/chain_0001_0017.pglite.mjs` bölüm 6o (0027):**
+- iki kez çalıştırma (idempotent); `claim_nba_digest` aynı gün ikinci çağrıda boş döner; yinelenen kullanıcı tek satır.
+- `authenticated` `nba_digest_log` okuyamaz; `nba_game_recaps` okuyabilir, yazamaz.
+- `mark_nba_digest_opened` yalnız kendi satırını bir kez günceller.
+- `set_notification_prefs` 5 adlı ve 6 adlı çağrı; `nba_digest` varsayılan `true`.
+- `report_ai_output(…, 'nba_digest', …)` → `'ok'`; 0023 genel sınır vakaları aynen geçer.
+- `cron.job`: `skor-nba-digest` ve `skor-nba-digest-cleanup` var; `jobname like 'skor-sync-%'` sayısı 0027 öncesiyle aynı.
+
+**E2E — `e2e/digest_ui.mjs` (önizleme):** Ayarlar'da "Sabah NBA Özeti" anahtarı (kapat/aç, yenileyince korunur); `/match/<nba-mock>?tab=box` Box Score'u açar; futbol maçında `?tab=box` Özet'i açar; `?digest=1` ana ekranda NBA seçiliyken "Gece ne oldu?" kartı; kartta AI etiketi ve "Hata bildir". `npm run e2e`'ye eklenir.
+
+**Elle uçtan uca (prod, `nba_digest_enabled=true` öncesi):** test hesabıyla NBA takımı takip → `update app_config set value='true' where key='nba_digest_enabled'` → `select public.call_edge_function('send-nba-digest','{"pass":2}'::jsonb);` → telefonda bildirim → dokun → Box Score → `nba_digest_log.opened_at` dolu → tekrar çalıştır → bildirim yok. `sync_poll_log` `requests` toplamı çalıştırma öncesi/sonrası aynı.
+
+#### 0.9.9 Kabul kriterleri
+1. Takımı gece oynayan kullanıcı 09:05-09:40 TSİ arasında **tam 1** bildirim alır; fonksiyon kaç kez çalışırsa çalışsın ikinci bildirim yok.
+2. Takımı oynamayan ya da `nba_digest=false` kullanıcı bildirim almaz.
+3. Push gövdesi yalnız DB sayılarından kurulur; AI metni push'ta yok; `sportTerms` temiz; ≤ 178 karakter.
+4. Maç başına en çok 1 Gemini çağrısı; 24 saatte ≤ `nba_recap_daily_cap`; sınır/hata durumunda şablon özet.
+5. API-NBA istek sayısı değişmez (`sync_poll_log` + `[sync-nba] quota` logu); `send-nba-digest` API-Sports'a hiç istek atmaz.
+6. Dokununca NBA maçı Box Score sekmesinde açılır; `opened_at` yazılır.
+7. "Hata bildir" `nba_digest` yüzeyiyle çalışır ve 2000'lik genel sınıra tabidir.
+8. 0027 öncesi deploy edilen fonksiyon `no_schema` döner; 0027 öncesi OTA alan istemcide Ayarlar kırılmaz.
+9. `npm run typecheck`, `lint`, `test:functions`, PGlite zinciri ve `e2e` temiz.
+
+#### 0.9.10 Riskler
+| # | Risk | Etki | Önlem |
+|---|---|---|---|
+| R1 | `nba-sync-tick` duraklatılmış kalır | Box yok → çoğu bildirim yalnız skor; özet şablon | Önkoşul: F12b deploy + tick açık. Log: `skipped_no_box` oranı > %30 ise uyarı. |
+| R2 | Geç Batı maçı 09:35'te bitmemiş | O maç bildirime girmez | Geçiş 2 FT olanla gider; kart maç bitince ekranda. Faz 2: tick'te özet üretimi. |
+| R3 | `NBA_MAX_ENRICH=3` (`sync-nba/index.ts:47`) yoğun gecede takip edilen maçı sona bırakır | Box geç | İsteğe bağlı sıralama değişikliği (§0.9.5), 0 ek kota. |
+| R4 | Gemini uydurma sayı / futbol dili | Güven kaybı | Sayı bekçisi + `sportTerms` + şablon yedek; AI etiketi + "Hata bildir"; push'ta AI yok. |
+| R5 | Bildirim yorgunluğu | Kapatma, kaldırma | Günde ≤ 1; yalnız takip edilen takım; tek anahtarla kapanır. Kapatma > %20 → metin/saat gözden geçirilir. |
+| R6 | PostgREST'in 5 adlı çağrıyı 6 parametreli varsayılanlı fonksiyonla eşleştirmesi ⚠ | Eski istemcide ayar kaydı hatası | PGlite yalnız SQL'i doğrular; prod'da eski APK ile elle doğrula. İstemci `PGRST202` yedeği. |
+| R7 | Oyuncu–takım bilgisi eskir (`nba_featured_players`) | Yanlış satır | Liste boş başlar; sezon başı ve takas döneminde kontrol ⚠. |
+| R8 | Pazarlama metinleri "09:45 civarı" diyor (§5 F1, Ek §2) | Tutarsız vaat | Pazarlama ajanı "sabah 09:00-09:35 arası" olarak günceller (bu belgeden değiştirilmedi). |
+| R9 | Gemini maliyeti | Düşük | ≤ 20 çağrı/gün × ~600 giriş + ~120 çıkış token; `thinking_level: 'minimal'`. |
+
+#### 0.9.11 KPI (4 hafta)
+| KPI | Kaynak | Hedef / eşik |
+|---|---|---|
+| Bildirim açılma oranı | `nba_digest_log`: `count(opened_at) / count(*)` | ≥ %15 (hedef) |
+| Kapatma oranı | `notification_prefs.nba_digest=false` / son 30 günde digest alan | < %20 (alarm eşiği, pazarlama) |
+| Zamanında teslim | `sent_at` 06:05-06:40 UTC olan / uygun kullanıcı | ≥ %95 |
+| Box'lı bildirim payı | log `skipped_no_box` / `sent` | ≥ %70 (tick açıkken) |
+| D7 tutma (KPI 6) | `user_activity_days`; NBA takımı takip eden kohort, F1 öncesi vs sonrası | +3 puan |
+| NBA payı (KPI 7) | `team_follows` `sport_type='nba'` oranı, haftalık | artış |
+| AI özet hata bildirimi | `ai_reports` `surface='nba_digest'` / `nba_game_recaps` `source='gemini'` | < %2 |
+| Şablona düşme oranı | `source='template'` / tüm özetler | < %15 |
+| API-NBA etkisi | `sync_poll_log` günlük `requests` | F1 öncesiyle aynı (0 fark) |
+
+#### 0.9.12 Kullanıcının elle yapacakları (sıra önemli)
+1. Önkoşul: F12b deploy edildi, `nba-sync-tick` açık, 1 gece `[sync-nba] tick ok` logu görüldü.
+2. `npm run test:functions` → `npm run deploy:functions` (`send-nba-digest` listede).
+3. `supabase/migrations/0027_nba_digest.sql` SQL Editor'de (özellik kapalı kurulur).
+4. OTA (`npm run update:apk`; Play build'i varsa `production` kanalı da).
+5. Elle uçtan uca test (§0.9.8), sonra `nba_digest_enabled` → `true`.
+6. Ertesi sabah: `cron.job_run_details` (`skor-nba-digest`), fonksiyon logu, `nba_digest_log`, `nba_game_recaps`.
+7. (İsteğe bağlı) `nba_featured_players` listesini doldur ⚠ güncel kadro.
+
+---
+
 ## 1. Bağlam: önerileri yönlendiren içgörüler
 
 Pazarlama ve rakip araştırmasından alınan, önerileri doğrudan şekillendiren tespitler:
@@ -207,7 +575,7 @@ Pazarlama ve rakip araştırmasından alınan, önerileri doğrudan şekillendir
 Efor: **S** ≤ 2 gün, **M** 3-6 gün, **L** > 1 hafta (tek geliştirici). KPI numaraları pazarlama belgesi §7 tablosundandır.
 
 ### F1. Sabah NBA Özeti push'u ("Gece ne oldu?")
-- **Sorun/fırsat:** S1 kullanıcısı sabah uyanınca sonucu arar. Bugün uygulama ona hiçbir şey söylemiyor; "maç başladı" bildirimi gece 03:00'te gelir ve işe yaramaz. Takip edilen NBA takımı gece oynadıysa sabah 09:45 TSİ'de tek bir kişisel push: skor + en skorer + (varsa) öne çıkan oyuncu satırı. Dokununca maç ekranı ve Box Score açılır.
+- **Sorun/fırsat:** S1 kullanıcısı sabah uyanınca sonucu arar. Bugün uygulama ona hiçbir şey söylemiyor; "maç başladı" bildirimi gece 03:00'te gelir ve işe yaramaz. Takip edilen NBA takımı gece oynadıysa sabah 09:05-09:35 TSİ arasında (Sürüm 5; spec §0.9) tek bir kişisel push: skor + en skorer + (varsa) öne çıkan oyuncu satırı. Dokununca maç ekranı ve Box Score açılır.
 - **KPI:** KPI 6 (D7 tutma), KPI 7 (NBA payı), KPI 5 (bildirim izni değer kazanır).
 - **Efor:** M.
 - **API kotası:** **0 istek/gün.** Yalnız DB'deki `matches` ve `box_score` okunur.
@@ -390,146 +758,9 @@ Ortak ilkeler:
 
 ---
 
-### 4.1 F1 Sabah NBA Özeti push'u ("Gece ne oldu?") — migration 0027, yapım sırasında F2'den sonra
+### 4.1 F1 Sabah NBA Özeti push'u ("Gece ne oldu?") — migration 0027 → **yerini §0.9 aldı**
 
-#### Kullanıcı hikâyeleri
-1. NBA takımı takip eden kullanıcı olarak, takımım gece oynadıysa sabah tek bir bildirimle skoru ve en skoreri görmek istiyorum; uykumu bölmeden.
-2. Kullanıcı olarak bu bildirimi Ayarlar'dan kapatabilmek istiyorum.
-3. Kullanıcı olarak bildirime dokununca ilgili maçın Box Score sekmesine gitmek istiyorum.
-4. Birden fazla takımım oynadıysa tek bildirimde hepsini görmek istiyorum; birden fazla bildirim istemiyorum.
-5. (İsteğe bağlı) Öne çıkan oyuncu (ör. Türk oyuncu) oynadıysa onun satırını görmek istiyorum.
-
-#### Ekranlar / UX
-- **Push metni** (örnek; takım adları uygulamadaki Türkçe/İngilizce gösterimle aynı):
-  - Başlık: `Gece ne oldu? 🏀` — emoji isteğe bağlı; pazarlama tonu "sakin" olduğundan emojisiz de olabilir.
-  - Gövde (1 takım): `Rockets 112-105 Lakers. En skorer: J. Smith 31 sayı (FG% 52).`
-  - Gövde (2+ takım): `Rockets 112-105 Lakers · Celtics 98-101 Knicks. Ayrıntı Box Score'da.`
-  - Öne çıkan oyuncu satırı (varsa, sona): ` · A. Oyuncu: 24 sayı, 11 ribaund, 7 asist.`
-  - Box score henüz yoksa yalnız skor gider: `Rockets 112-105 Lakers. Box score hazır olunca maç ekranında.` (pazarlama düzeltmesi: zaman vaadi yok)
-  - Basketbol dili zorunlu (sayı, ribaund, asist, FG%); futbol terimi yok. `_shared/sportTerms.ts` bekçisi metne uygulanır.
-- **Dokununca:** `data: { fixture_id, kind: 'nba_digest', tab: 'box' }`. `src/lib/notifications.ts` dinleyicisi `tab` parametresini de iletir; `src/app/_layout.tsx` → `router.push('/match/<id>?tab=box')`. `src/app/match/[id].tsx` arama parametresinden ilk sekmeyi seçer (bugün varsayılan `summary`).
-- **Ayarlar** (`src/app/settings.tsx`, mevcut bildirim kartı): yeni anahtar `Sabah NBA özeti` — açıklama: "Takip ettiğin NBA takımı gece oynadıysa sabah 09:45 civarı tek bildirim." Varsayılan açık. `set_notification_prefs` yeni parametreyle çağrılır.
-- **(Faz 2, isteğe bağlı) Ana ekran kartı** (`src/app/index.tsx`, NBA sporu seçiliyken, TSİ 06:00-14:00 arası): "Gece ne oldu?" kartı, dünkü biten NBA maçlarından takip edilenleri gösterir. Push izni olmayan kullanıcıya da değer verir. Migration gerektirmez (istemci mevcut veriden üretir).
-
-#### Veri modeli + migration taslağı — `supabase/migrations/0027_nba_digest.sql`
-
-```sql
--- Skor+ : Sabah NBA özeti ("Gece ne oldu?") — takip edilen NBA takımı gece oynadıysa günde en fazla 1 push.
--- Supabase SQL Editor'de çalıştırın. Tekrar çalıştırılabilir (idempotent). 0007, 0010, 0011 gerekir.
--- API-Sports kotası: 0 istek (yalnız DB okunur).
--- Sıra: bu dosya → npm run deploy:functions (send-nba-digest eklendi) → npm run update:apk.
-
--- 1) Bildirim tercihi
-alter table public.notification_prefs
-  add column if not exists nba_digest boolean not null default true;
-
--- 2) Gönderim kaydı: aynı kullanıcıya aynı gün ikinci özet gitmez (idempotens)
-create table if not exists public.nba_digest_log (
-  user_id uuid not null references auth.users (id) on delete cascade,
-  digest_date date not null,              -- TSİ günü
-  fixture_ids bigint[] not null default '{}',
-  sent_at timestamptz not null default now(),
-  primary key (user_id, digest_date)
-);
-alter table public.nba_digest_log enable row level security;
--- İstemci politikası yok: yalnız service role (Edge Function) yazar/okur.
-
--- 3) Öne çıkan oyuncular (isteğe bağlı satır). Geliştirici doldurur; API'deki yazımla aynı olmalı.
-insert into public.app_config (key, value)
-values ('nba_featured_players', '[]'::jsonb)
-on conflict (key) do nothing;
-
--- 4) set_notification_prefs: yeni parametre (eski imza düşürülür)
-drop function if exists public.set_notification_prefs(boolean, boolean, boolean, boolean, boolean);
-create or replace function public.set_notification_prefs(
-  p_halftime boolean, p_pressure boolean, p_nba_run boolean, p_red_card boolean,
-  p_kickoff boolean, p_nba_digest boolean default true
-)
-returns void language plpgsql security definer set search_path = '' as $$
-begin
-  if auth.uid() is null then raise exception 'unauthenticated'; end if;
-  insert into public.notification_prefs
-    (user_id, halftime, pressure, nba_run, red_card, kickoff, nba_digest, updated_at)
-  values (auth.uid(), p_halftime, p_pressure, p_nba_run, p_red_card, p_kickoff, p_nba_digest, now())
-  on conflict (user_id) do update
-    set halftime = excluded.halftime, pressure = excluded.pressure, nba_run = excluded.nba_run,
-        red_card = excluded.red_card, kickoff = excluded.kickoff,
-        nba_digest = excluded.nba_digest, updated_at = now();
-end $$;
-revoke execute on function public.set_notification_prefs(boolean, boolean, boolean, boolean, boolean, boolean) from public, anon;
-grant execute on function public.set_notification_prefs(boolean, boolean, boolean, boolean, boolean, boolean) to authenticated;
-
--- 5) Zamanlama: 06:45 UTC = 09:45 TSİ (son NBA canlı senkronu 06:30 UTC'de biter)
-select cron.unschedule(jobid) from cron.job where jobname = 'nba-digest';
-select cron.schedule('nba-digest', '45 6 * * *',
-  $$ select public.call_edge_function('send-nba-digest', '{}'::jsonb) $$);
-
--- 6) Bakım: 30 günden eski kayıtları sil (run_maintenance içine eklenecek satır)
---   delete from public.nba_digest_log where digest_date < (now() at time zone 'Europe/Istanbul')::date - 30;
-```
-
-> Not: `set_notification_prefs`'in eski 5 parametreli imzası düşürülür. Eski istemci (OTA almamış) 5 parametreyle çağırırsa PostgREST, varsayılan değerli 6. parametre sayesinde yeni fonksiyonu bulur ⚠ doğrulanmalı (PostgREST adlandırılmış parametre eşleşmesi). Bulamazsa istemci hatayı yutmalı; OTA açılışta zaten iner.
-
-#### Edge Function / RPC değişiklikleri
-- **Yeni saf modül `supabase/functions/_shared/nbaDigest.ts`** (birim testlenebilir, I/O yok):
-  ```ts
-  export type DigestGame = { fixture_id: number; home_team: string; away_team: string;
-    home_team_id: number; away_team_id: number; home_score: number | null; away_score: number | null;
-    box_score: BoxPlayer[] | null };
-  export function istanbulDigestWindow(nowMs: number): { fromIso: string; toIso: string; dayKey: string };
-  //   pencere: dünkü TSİ 12:00 → bugünkü TSİ 12:00 (gece maçlarını kapsar)
-  export function topScorer(box: BoxPlayer[] | null): { name: string; points: number; fgPct: number | null } | null;
-  export function featuredLines(games: DigestGame[], featured: string[]): string[];  // eşleşme: büyük/küçük harf ve aksan duyarsız
-  export function buildDigest(games: DigestGame[], followedTeamIds: Set<number>, featured: string[]):
-    { title: string; body: string; fixtureIds: number[]; primaryFixtureId: number } | null;
-  //   takip edilen takımın maçı yoksa null; gövde ≤ 178 karakter (Android bildirim kesilmesi), taşarsa "+N maç" ile kısalt
-  ```
-- **Yeni Edge Function `supabase/functions/send-nba-digest/index.ts`:**
-  1. `check_internal_secret` ile çağıranı doğrula (diğer cron fonksiyonlarındaki desen).
-  2. `matches` → `sport_type='nba'`, `status_short in ('FT','AOT')` ⚠ (NBA bitiş kodlarını `nbaApi.ts` ile eşleştir), `kickoff_at` pencere içinde.
-  3. Bu maçlardaki takım kimlikleriyle `team_follows` (sport_type='nba') → kullanıcı listesi.
-  4. `notification_prefs.nba_digest = false` olanları çıkar (satırı olmayan = açık; `notify.ts` ile aynı kural).
-  5. `nba_digest_log`'da bugünün kaydı olanları çıkar.
-  6. Kullanıcı başına `buildDigest`, metne `sportTerms` bekçisi, `push_tokens` → `sendExpoPush` (toplu). Geçersiz token'ları sil.
-  7. Gönderim başarılı olan kullanıcılar için `nba_digest_log` ekle (`on conflict do nothing`).
-  8. Çıktı: `{ games, users, sent, skipped_no_box }` → log.
-  - Push gönderim kodu `notify.ts`'teki token/prefs mantığını tekrar etmemeli: `notify.ts`'e `notifyUsers(userIds, kind, title, body, data)` çıkarılır, `notifyFollowers` onu kullanır (davranış aynı kalır).
-  - `NotifyKind` tipine `'nba_digest'` eklenir.
-- **`sync-nba` (isteğe bağlı, 0 ek kota):** biten maç zenginleştirme sırası, takip edilen takımların maçlarını öne alacak şekilde sıralanır (`team_follows`'ta takipçisi olan maçlar önce). Böylece `NBA_MAX_ENRICH=3` sınırında sabah özetinin box score'u dolu olur. İstek sayısı değişmez.
-- **`package.json` `deploy:functions`** betiğine `send-nba-digest` eklenir.
-- **İstemci:** `src/lib/data/types.ts` ve `supabaseSource.ts` bildirim tercihlerine `nba_digest`; `settings.tsx` yeni anahtar; `notifications.ts` + `_layout.tsx` + `match/[id].tsx` `tab` parametresi.
-
-#### Kabul kriterleri
-1. Takip edilen NBA takımı gece oynadıysa kullanıcı 09:45 TSİ (±5 dk) civarı **tam 1** bildirim alır; fonksiyon iki kez çalıştırılsa da ikinci bildirim gitmez.
-2. Takip edilen takım oynamadıysa bildirim gitmez.
-3. `nba_digest=false` kullanıcı bildirim almaz; ayar uygulama silinip kurulmadıkça kalıcıdır (sunucuda).
-4. Box score varsa gövdede en skorer ve FG% vardır; yoksa yalnız skor ve "Box score hazır olunca maç ekranında." ifadesi.
-5. Metinde futbol terimi yoktur (`sportTerms` testi). Metinde "canlı", "anlık" yoktur.
-6. Bildirime dokununca ilgili maç Box Score sekmesinde açılır.
-7. API-Sports istek sayacı fonksiyon çalışınca **artmaz** (kota bekçisi logu).
-8. Ayarlar'da yeni anahtar görünür ve değiştirilince `set_notification_prefs` 6 parametreyle çağrılır.
-
-#### Test planı
-- **Deno birim (`supabase/functions/tests/nbaDigest.test.ts`):**
-  - `istanbulDigestWindow`: 2026-11-18T06:45Z → pencere 2026-11-17T09:00Z..2026-11-18T09:00Z; yaz/kış saati yok (TSİ sabit UTC+3).
-  - `buildDigest`: takip edilen maç yok → `null`; 1 maç + box → en skorer ve FG% içerir; 3 maç → tek gövde, ≤178 karakter, taşma "+N maç"; box null → "hazır olunca maç ekranında".
-  - `topScorer`: eşit sayıda dakika/FG% ile kararlı sıralama; `fga=0` → FG% `null`.
-  - `featuredLines`: "Şengün" / "Sengun" aksan duyarsız eşleşme; oynamayan (0 dk) oyuncu satırı yok.
-  - Çıktı metni `sportTerms` bekçisinden temiz geçer.
-- **Deno birim (`notify` refaktörü):** `notifyUsers` boş listede 0 döner (admin istemcisi sahte nesneyle).
-- **E2E (`e2e/digest_ui.mjs`, önizleme modu):**
-  - Ayarlar'da "Sabah NBA özeti" anahtarı görünür, kapatılıp açılır, sayfa yenilenince durum korunur (mock).
-  - `/match/<nba-mock-id>?tab=box` doğrudan Box Score sekmesini açar.
-  - `npm run e2e` betiğine eklenir.
-- **Elle uçtan uca (gerçek proje):** test hesabıyla bir NBA takımı takip et → SQL Editor'den `select public.call_edge_function('send-nba-digest','{}')` → telefonda bildirim → tekrar çalıştır → ikinci bildirim yok → `nba_digest_log` satırı var.
-
-#### Kullanıcının elle yapacakları
-1. `supabase/migrations/0027_nba_digest.sql` dosyasını SQL Editor'de çalıştır.
-2. `run_maintenance()` fonksiyonuna 30 günlük temizlik satırını ekleyen küçük migration'ı çalıştır (veya 0027 içine dahil et).
-3. (İsteğe bağlı) `update public.app_config set value='["<API yazımıyla oyuncu adı>"]' where key='nba_featured_players';`
-4. `npm run deploy:functions` (betikte `send-nba-digest` olduğundan emin ol).
-5. `npm run update:apk` (OTA).
-6. Ertesi sabah `cron.job_run_details` ve fonksiyon loglarını kontrol et.
+> Sürüm 5 (2026-12-10): Döngü 2 taslağı (09:45 tek geçiş, cron `nba-digest`, `AOT` bitiş kodu, `run_maintenance` satırı, AI'sız metin) kaldırıldı. Uygulamaya hazır son hâl: **§0.9** (0027 SQL, Edge Function adımları, istemci, 24 Deno vakası, geri dönüş, risk, KPI). Çelişki olursa §0.9 geçerlidir.
 
 ---
 
@@ -1266,9 +1497,11 @@ Senaryolar:
 
 > Sürüm 4 kapsam notu: Uygularken `0026` SQL'inden `skor-sync-tick` satırlarını ve `sync_state` `football` satırını çıkarın; `skor-sync-live` dakikalık işi (0018) korunur; `sync-matches` `tick()` yazılmaz. `scheduler.ts` API'si ve testleri aynen kalır (futbol `DEFAULT_CFG` ileride ücretsiz plana dönüş için). F12a yapıldı (3.31). F12b (NBA) migration 0026 — **uygulamaya hazır**.
 
+> **Durum (Döngü 17, GELISTIRMELER 3.45): F12b-NBA kodda tamam — prod'a UYGULANMADI.** `_shared/scheduler.ts` (+ `effectiveRemaining`, `parseMilestones`, `candidateFromRow`, NBA `enrichCostPerGame` 2), `_shared/syncState.ts`, `sync-nba` `mode=tick` (`nbaTick`), `0026_smart_scheduler.sql` (yalnız `nba` satırı; `nba-sync-live` → `nba-sync-tick` `2-59/5`; günlük temizliği `skor-poll-log-cleanup` `52 4` — ad `skor-sync-%` değil, ödeme runbook'u B9 bozulmasın). NBA olay anları +5/+75/+140/+155 ⚠ ayarlanabilir (secret `NBA_TICK_MILESTONES`). Testler: `scheduler.test.ts` 31 vaka (20 spec + 11 NBA), PGlite chain bölüm 6n. Elle sıra: **önce** `npm run deploy:functions`, **sonra** 0026.
+
 > Durum (Döngü 3): **F12a kodda tamam** (GELISTIRMELER 3.31: `_shared/quota.ts` `createQuotaGuard`, spor başına bekçi, rezervler 6 / 3 / 5 / 6, UTC gece yarısı sıfırlaması, 10 dk TTL). Bu bölüm **F12b**'yi mevcut koda göre uygulamaya hazır hâle getirir.
 > Okunan kaynaklar: `supabase/functions/sync-matches/index.ts` (`Deno.serve`, `syncSchedule`, `syncLive`), `sync-nba/index.ts` (`Deno.serve`, `syncSchedule`, `syncLive`, `enrichFinished`, `backfillBoxScores`, `mirrorLogosSafe`), `_shared/quota.ts`, `_shared/apiFootball.ts` (`quota`, `hasQuotaForOptional`, `lastQuotaRemaining`, `primeQuota`, `apiGet`), `_shared/nbaApi.ts` (`quota`, `hasNbaQuota`, `lastNbaQuota`, `nbaGet`, `normalizeStatus`), `_shared/types.ts` (`LIVE`, `FINISHED`), `_shared/teamEvents.ts` (`notifyKickoffs`), `tests/quota.test.ts`, migration'lar `0002` (`call_edge_function`), `0004`, `0006`/`0007` (ücretli plan `cron.alter_job` notları), `0009`, `0015`, `0016`, `0017`, `src/app/index.tsx`, `e2e/lineup_ui.mjs`, pazarlama §4.9 ve KPI 13.
-> Son migration dosyası `0017_growth_invites.sql`; bu iş **`0026_smart_scheduler.sql`**.
+> Son migration dosyası `0025_ai_showcase.sql`; bu iş **`0026_smart_scheduler.sql`**.
 
 #### Bugünkü durum (değişecek olan)
 | İş (pg_cron, UTC) | Kaynak | Ne yapar | Kota |
@@ -1543,7 +1776,7 @@ export function shouldEnrichOnly(i: { nowMs: number; lastEnrichMs: number | null
 
 Örnek: 17:00 UTC'de tek maç, kalan 66, rezerv 6 → bütçe 60; kalan olay 4 → hak (60 − 6) / 1,5 = 36; pencere 135 dk → 3,75 → **4 dk**. Kalan 26 → bütçe 20 → hak (20 − 6)/1,5 ≈ 9,3 → **~15 dk**.
 
-#### Deno testleri — `supabase/functions/tests/scheduler.test.ts` (16 vaka)
+#### Deno testleri — `supabase/functions/tests/scheduler.test.ts` (20 vaka)
 Sabitler: `T0 = Date.UTC(2026, 10, 18, 17, 0)` (20:00 TSİ başlama), `m = (dk) => T0 + dk·60000`, `fb(status, opts)` aday üretici.
 
 | # | Vaka | Beklenen |

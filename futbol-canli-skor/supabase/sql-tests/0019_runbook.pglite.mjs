@@ -2,6 +2,7 @@
 // Üretime dokunmaz. Başlangıç = üretim durumu (0001–0018 uygulanmış, api_paid false). Sonra A3 (0019 dosyası,
 // iki kez), dokümandaki ```sql blokları sırasıyla (A4, B8, B9, B10, B11, Notlar, R1, R3; Döngü 9: içerikle bulunur) ve 0017 tekrarı.
 // Her blok dokümandan okunur (kopyala-yapıştır eşdeğeri); beklenen çıktılar dokümandaki metinle karşılaştırılır.
+// Döngü 17 (GELISTIRMELER 3.45): + bölüm D2 (NBA zamanlayıcı kontrolü) — en sonda 0026 uygulanır ve D2 sorgusu örnek günlükle denenir.
 // Çalıştırma (proje kökünden):
 //   npm i --no-save @electric-sql/pglite@0.2.17 && node supabase/sql-tests/0019_runbook.pglite.mjs
 import { PGlite } from '@electric-sql/pglite';
@@ -36,6 +37,10 @@ const B = {
   note: blk("set value = '5'::jsonb"),
   // 3.39: bölüm D bakım sorgusu (0022 olmadan da hatasız; satırlar yoksa null)
   d1: blk('football_plan_state', 'kalan_gun'),
+  // 3.45: bölüm D2 NBA zamanlayıcı kontrolü (0026 sonrası)
+  d2: blk('sync_poll_log', 'en_dusuk_kalan'),
+  // 3.46 (Döngü 13 bulgu 1): D2 kurulum sırası — 0026'dan önce elle tick doğrulaması
+  d2tick: blk("call_edge_function('sync-nba'", '"mode":"tick"'),
 };
 let fails = 0;
 function expect(label, got, test) {
@@ -66,7 +71,16 @@ insert into vault.secrets values ('project_url', 'https://x.supabase.co'), ('int
 // Üretim durumu: 0001–0018
 for (const f of files.filter((f) => f < '0019')) await db.exec(read(f));
 const f19 = files.find((f) => f.startsWith('0019_'));
-expect('doküman: 13 sql bloğu bulundu (3.39: + bölüm D)', blocks.length, (n) => n === 13);
+expect('doküman: 15 sql bloğu bulundu (3.39: + bölüm D; 3.45: + D2; 3.46: + D2 tick doğrulaması)', blocks.length, (n) => n === 15);
+{
+  // D2 tick doğrulaması 0026 olmadan çalışır (0002 call_edge_function) ve yalnız sync-nba'ya mode=tick gönderir
+  const before = (await db.query('select count(*)::int n from net.calls')).rows[0].n;
+  const r = await runBlock(B.d2tick);
+  const calls = (await db.query('select url, body from net.calls order by id')).rows.slice(before);
+  expect('D2 tick doğrulaması: 0026 öncesi hatasız, tek çağrı sync-nba {"mode":"tick"}', [typeof r === 'string' ? r : 'ok', calls],
+    ([e, c]) => e === 'ok' && c.length === 1 && c[0].url.endsWith('/functions/v1/sync-nba') && c[0].body.mode === 'tick');
+  await db.exec('truncate net.calls'); // sonraki A3/B8 sayımları bu çağrıyı görmesin
+}
 expect('doküman: her sql bloğu tek ifade (Editor yalnız son sonucu gösterir) — R3 hariç', Object.entries(B)
   .filter(([k]) => !k.startsWith('r3'))
   .map(([k, s]) => [k, s.split(';').filter((x) => x.trim()).length]), (g) => g.every(([, n]) => n === 1));
@@ -182,6 +196,21 @@ const fns = (await db.query(`select proname from pg_proc where pronamespace = 'p
 expect('R3 sonrası: yalnız api_paid() kalır (istemci yedeği)', fns, (g) => JSON.stringify(g) === '["api_paid"]');
 expect('R3 sonrası: tetikleyici yok', (await db.query(`select count(*)::int n from pg_trigger where tgname = 'app_config_api_paid_schedule'`)).rows[0].n, (n) => n === 0);
 expect('R3 sonrası: api_paid() authenticated için false', await db.exec('set role authenticated; select public.api_paid() p; reset role;').then((r) => r[1].rows[0].p, (e) => 'ERR ' + e.message), (p) => p === false);
+
+// D2 (3.45): 0026 sonrası NBA zamanlayıcı kontrolü — 0026 bu veritabanına uygulanır, örnek günlük satırlarıyla
+const f26 = files.find((f) => f.startsWith('0026_'));
+expect('D2: 0026 uygulanır (runbook sonrası durum)', await runBlock(read(f26)), (g) => Array.isArray(g));
+expect('D2: boş günlükte sorgu hatasız, satır yok', await runBlock(B.d2), (g) => Array.isArray(g) && g[0].length === 0);
+await db.exec(`select public.log_sync_poll('nba', 'interval', 6.5, 80, 79, 2); select public.log_sync_poll('nba', 'milestone', 8, 79, 77, 3);
+  select public.log_sync_poll('nba', 'enrich', null, 77, 73, null); select public.log_sync_poll('football', 'interval', 4, 50, 49, 1);`);
+const d2 = await runBlock(B.d2);
+expect('D2: tek gün, yalnız NBA (yoklama 2, olay 1, zenginleştirme 1, istek 7, en düşük 73, aralık 8)', Array.isArray(d2) ? d2[0] : d2, (g) =>
+  Array.isArray(g) && g.length === 1 && Number(g[0].yoklama) === 2 && Number(g[0].olay) === 1 && Number(g[0].zenginlestirme) === 1
+  && Number(g[0].istek) === 7 && g[0].en_dusuk_kalan === 73 && Number(g[0].en_uzun_aralik_dk) === 8);
+expect('D2: doküman nba-sync-tick ve skor-poll-log-cleanup takvimleri 0026 ile aynı', (await db.query(
+  `select jobname, schedule from cron.job where jobname in ('nba-sync-tick', 'skor-poll-log-cleanup', 'nba-sync-live') order by 1`)).rows.map((r) => [r.jobname, r.schedule]),
+  (g) => JSON.stringify(g) === '[["nba-sync-tick","2-59/5 * * * *"],["skor-poll-log-cleanup","52 4 * * *"]]'
+    && doc.includes('`nba-sync-tick` (`2-59/5 * * * *`)') && doc.includes('`skor-poll-log-cleanup` (`52 4 * * *`)'));
 
 console.log(fails ? `\n${fails} FAIL` : '\nhepsi OK');
 process.exit(fails ? 1 : 0);

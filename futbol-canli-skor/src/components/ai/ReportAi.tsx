@@ -162,7 +162,7 @@ function ReportAiSheet({
               </>
             ) : (
               <>
-                <Text style={styles.body}>Bu AI içeriğinde ne sorunlu?</Text>
+                <Text style={styles.question}>Bu AI içeriğinde ne sorunlu?</Text>
                 <View accessibilityRole="radiogroup" style={{ gap: space(2) }}>
                   {REASONS.map((r) => {
                     const on = reason === r.key;
@@ -237,8 +237,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(4),
     paddingTop: space(5),
   },
-  title: { color: colors.text, fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  // T5-4 (tasarım tur 5): başlık 20/26/800, soru bodySm + textMuted; hiyerarşi başlıktan soruya iner
+  title: { color: colors.text, fontSize: 20, lineHeight: 26, fontWeight: '800' },
   body: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  // Soru başlığa yapışık: ScrollView gap'i (space(3)) yerine space(1) aralık
+  question: { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginTop: space(1) - space(3) },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

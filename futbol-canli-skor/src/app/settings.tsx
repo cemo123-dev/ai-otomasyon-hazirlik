@@ -25,7 +25,7 @@ import { colors, hit, radius, space } from '@/theme';
  */
 const ITEMS: { key: keyof NotificationPrefs; title: string; desc: string; paidOnly?: Sport }[] = [
   { key: 'kickoff', title: '⚽ Maç Başladı', desc: 'Takip ettiğin maç veya takımın maçı başlayınca.' },
-  { key: 'halftime', title: '⏸ Devre Arası AI Raporu', desc: 'İlk yarı bitince "İkinci yarıda ne olmalı?" özeti (yalnız futbol).' },
+  { key: 'halftime', title: '⏸ Devre Arası AI Raporu', desc: 'İlk yarı bitince “İkinci yarıda ne olmalı?” özeti (yalnız futbol).' },
   { key: 'pressure', title: '🚨 Baskı Alarmı', desc: 'Bir takım son 10 dakikada net pozisyonlar bulup golü zorladığında.', paidOnly: 'football' },
   { key: 'red_card', title: '⚡ Kırmızı Kart Kırılması', desc: 'Kırmızı kart sonrası dengeler değişince, canlı taktik analizle.', paidOnly: 'football' },
   { key: 'nba_run', title: '🔥 NBA Seri Alarmı', desc: 'Rakip sayı bulamadan 12+ sayılık seri yakalandığında.', paidOnly: 'nba' },

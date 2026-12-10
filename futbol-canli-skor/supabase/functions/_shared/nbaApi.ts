@@ -38,6 +38,8 @@ const QUOTA_RESERVE = envNumber(Deno.env.get('NBA_QUOTA_RESERVE'), DEFAULT_RESER
 const quota = createQuotaGuard({ paid: PAID });
 export const hasNbaQuota = (needed = 1) => quota.allows(QUOTA_RESERVE, needed);
 export const lastNbaQuota = () => quota.remaining();
+/** F12b: yeni Edge örneği sync_state'teki bugünkü (UTC) kalanla başlar (bekçi önceki günün değerini zaten yok sayar) */
+export const seedNbaQuota = (rem: number, atMs: number) => quota.set(rem, atMs);
 
 export async function nbaGet(path: string, key: string): Promise<Json[]> {
   const wait = lastCallAt + MIN_GAP_MS - Date.now();

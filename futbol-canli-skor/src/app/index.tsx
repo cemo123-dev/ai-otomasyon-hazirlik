@@ -8,7 +8,7 @@ import { MatchRow } from '@/components/MatchRow';
 import { ReferrerBanner } from '@/components/ReferrerBanner';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { SkeletonList } from '@/components/SkeletonList';
-import { Badge, InfoStrip, StateMessage } from '@/components/ui';
+import { Badge, InfoStrip, maxFontScale, StateMessage } from '@/components/ui';
 import { useApiPaid, useFixtureDaysAhead } from '@/hooks/useApiPaid';
 import { usePremium } from '@/hooks/usePremium';
 import { useFollows } from '@/hooks/useFollows';
@@ -34,6 +34,18 @@ const FILTERS: { key: MatchFilter; label: string }[] = [
   { key: 'finished', label: 'Biten' },
   { key: 'followed', label: '★ Takip' },
 ];
+
+/**
+ * Başlık tarihi (T5-2). Önizlemede rozetle aynı satırı paylaşır: kısa biçim "Per 10 Ara". Mağaza ve üretim modunda
+ * uzun biçim kalır: "10 Aralık Perşembe".
+ */
+function headerDate(d = new Date()): string {
+  if (!PREVIEW_MODE || STORE_MODE) return d.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+  // ICU tr-TR kısa biçimi "10 Ara Per" verir; tasarım sırası gün adı önde: "Per 10 Ara"
+  const parts = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' }).formatToParts(d);
+  const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((x) => x.type === t)?.value ?? '';
+  return `${get('weekday')} ${get('day')} ${get('month')}`.trim();
+}
 
 export default function MatchesScreen() {
   const [sport, setSport] = useState<Sport>('football');
@@ -92,39 +104,43 @@ export default function MatchesScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      {/* Tasarım tur 5 T5-2: iki satırlı başlık. 1. satır marka (flex: 1) + çark + Pro hapı; 2. satır tarih + ÖNİZLEME
+          (flexWrap: büyük yazıda rozet tarihi kırpmak yerine alta iner). */}
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.brand}>
+        <View style={styles.headerTop}>
+          <Text style={styles.brand} numberOfLines={1} {...maxFontScale(1.3)}>
             Skor<Text style={{ color: colors.live }}>+</Text>
           </Text>
-          <View style={styles.dateRow}>
-            {/* Önizleme rozeti yanında kısa gün adı; büyük yazıda kırpılmak yerine 2. satıra iner (Döngü 5, bulgu 5) */}
-            <Text style={styles.date} numberOfLines={2}>
-              {new Date().toLocaleDateString('tr-TR', { weekday: PREVIEW_MODE && !STORE_MODE ? 'short' : 'long', day: 'numeric', month: 'long' })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Bildirim ayarları"
+            onPress={() => router.push('/settings')}
+            style={styles.settingsBtn}
+          >
+            <Text style={styles.settingsIcon} {...maxFontScale(1.3)}>
+              ⚙️
             </Text>
-            {/* ?store=1 (mağaza görseli): önizleme izleri gizlenir (bkz. lib/storeMode.ts) */}
-            {PREVIEW_MODE && !STORE_MODE ? <Badge label="ÖNİZLEME" color={colors.warning} /> : null}
-          </View>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isPremium ? 'Pro üyelik: aktif' : canBuy ? "Pro'ya geç" : 'Pro, yakında'}
+            hitSlop={4}
+            onPress={() => router.push('/paywall')}
+            style={[styles.proBtn, isPremium && { backgroundColor: colors.pro }]}
+          >
+            {/* x2 yazıda hap büyüyüp markayı ezmesin (T5-2): marka ile aynı 1.3 sınırı */}
+            <Text style={[styles.proText, isPremium && { color: colors.onFill }]} numberOfLines={1} {...maxFontScale(1.3)}>
+              {proLabel}
+            </Text>
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Bildirim ayarları"
-          onPress={() => router.push('/settings')}
-          style={styles.settingsBtn}
-        >
-          <Text style={styles.settingsIcon}>⚙️</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isPremium ? 'Pro üyelik: aktif' : canBuy ? "Pro'ya geç" : 'Pro, yakında'}
-          hitSlop={4}
-          onPress={() => router.push('/paywall')}
-          style={[styles.proBtn, isPremium && { backgroundColor: colors.pro }]}
-        >
-          <Text style={[styles.proText, isPremium && { color: colors.onFill }]} numberOfLines={1}>
-            {proLabel}
+        <View style={styles.dateRow}>
+          <Text style={styles.date} numberOfLines={1}>
+            {headerDate()}
           </Text>
-        </Pressable>
+          {/* ?store=1 (mağaza görseli): önizleme izleri gizlenir (bkz. lib/storeMode.ts) */}
+          {PREVIEW_MODE && !STORE_MODE ? <Badge label="ÖNİZLEME" color={colors.warning} /> : null}
+        </View>
       </View>
 
       <View style={styles.sport}>
@@ -371,10 +387,11 @@ function PreviewBanner() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(3) },
-  brand: { color: colors.text, fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginTop: 2 },
-  date: { flexShrink: 1, color: colors.textMuted, fontSize: 13 },
+  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(3) },
+  headerTop: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
+  brand: { flex: 1, color: colors.text, fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
+  dateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space(2), rowGap: space(1), marginTop: space(1) },
+  date: { flexShrink: 0, color: colors.textMuted, fontSize: 13 },
   settingsBtn: { width: hit, height: hit, alignItems: 'center', justifyContent: 'center' },
   settingsIcon: { fontSize: 18 },
   proBtn: {

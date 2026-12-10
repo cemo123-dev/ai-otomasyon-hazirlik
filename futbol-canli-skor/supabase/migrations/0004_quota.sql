@@ -1,3 +1,7 @@
+-- ⚠ 0026 SONRASI YENİDEN ÇALIŞTIRMAYIN (Döngü 13 bulgu 6): bu dosya `nba-sync-live` işini yeniden kurar; 0026'nın
+-- `nba-sync-tick` işiyle birlikte iki NBA canlı işi çalışır ve NBA kotası iki kat harcanır. Yanlışlıkla çalıştırıldıysa:
+--   select cron.unschedule('nba-sync-live');
+-- (0026 sonundaki GERİ DÖNÜŞ bloğu bilinçli olarak 0004 ritmine döner; o ayrı.) Prod'da uygulandı; yalnız yorum eklendi.
 -- Skor+ : ortak API-Sports kotası (günde 100 istek) için zamanlama
 -- API-Football ve API-NBA aynı kotayı paylaşır. Tahmini kullanım ~80 istek/gün:
 --   Futbol canlı  : TSİ 15:00-01:30, 30 dk'da bir           ~22 + biten maç detayları

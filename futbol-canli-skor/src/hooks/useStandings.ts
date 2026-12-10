@@ -16,7 +16,7 @@ export type StandingsState =
 type Fetched = { key: string; table: StandingsTable | null } | { key: string; error: string };
 
 /**
- * F10 Puan durumu (yalnız futbol). `paid`: useApiPaid('football'); false → istek yok, "ücretli veri planıyla gelir".
+ * F10 Puan durumu (yalnız futbol). `paid`: useApiPaid('football'); false → istek yok, kart çizilmez (T5-1).
  * null (bilinmiyor) → yine okunur: veri varsa gösterilir. `enabled` false iken okunmaz.
  * Durum türetilir (efekt içinde eşzamanlı setState yok): yalnız çekim sonucu anahtarıyla saklanır.
  */

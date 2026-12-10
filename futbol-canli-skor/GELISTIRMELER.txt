@@ -1461,6 +1461,94 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - Elle adım: SQL Editor'de GÜNCEL 0025_ai_showcase.sql (tek sefer; daha önce uygulanmadı). Edge deploy yok.
      - ⚠ İstemci kısmı sonraki 1.1.x native build'iyle (OTA yapılmadı).
 
+3.45 NBA akıllı zamanlayıcı (F12b)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 17) · Thu Dec 10 2026, başlangıç ~04:20 TSS,
+       bitiş 04:40 TSS.
+     - Kaynak: docs/inovasyon-onerileri.md §4.4 + Sürüm 4 kapsam notu (§0.4): YALNIZ NBA. Futbol Pro API ile
+       dakikalık skor-sync-live'da kalır; sync-matches'e tick yazılmadı, futbol cron'una dokunulmadı.
+       Migration 0026 (sıradaki boş numara; inovasyon dokümanında yalnız numaralar düzeltildi).
+     - _shared/scheduler.ts (saf, yalnız types.ts): phaseOf, windowsOf, unionMinutes, milestonesBetween,
+       decidePoll, shouldEnrichOnly, nextUtcMidnight (spec API'si aynen) + cfgFor, effectiveRemaining,
+       parseMilestones, candidateFromRow. Karar: pencere yok → no_window (0 API); bütçe = kalan − rezerv
+       (NBA 11 = nbaOptional 5 + nbaBoxBackfill 6); aralık = kalan pencere dk / yoklama hakkı, 4–30 dk;
+       olay anı geçtiyse milestone; bütçe < 20 iken yalnız takip edilen maçlar hızlı/olaylı.
+       Spec'e ek: enrichCostPerGame (NBA 2, futbol 0) — bugün bitecek / detay bekleyen maçların kutu skoru
+       payı bütçeden önceden düşülür (canlı yoklama zenginleştirmeyi aç bırakmaz). effectiveRemaining:
+       bellek > bugünkü sync_state > dünkü değer (kota 00:00 UTC sıfırlandı → NBA_DAILY_LIMIT, vars. 100) >
+       bilinmiyor (30 dk). NBA olay anları +5 başlama, +75 devre arası, +140/+155 bitiş ⚠ AYARLANABİLİR:
+       secret NBA_TICK_MILESTONES ("5,75,140,155"), ilk hafta sync_poll_log ile doğrulanır.
+     - _shared/syncState.ts (I/O): readSyncState, loadCandidates, claimPoll, claimEnrich, recordState,
+       recordRemaining, logPoll. Tablo/RPC yoksa null/false + console.warn → tick 'no_state' (API yok).
+     - _shared/nbaApi.ts: seedNbaQuota (yeni Edge örneği bugünkü kalanla başlar). Kota bekçisi NBA_PAID ile
+       aynen (paidFlags kaynak taraması geçiyor).
+     - sync-nba: mode=tick → nbaTick(). Pencere + sırası gelmişse claim_sync_poll (çakışan tick
+       'claimed_elsewhere') → syncLive + enrichFinished + logo (eski live zinciri) → sync_poll_log. Yoklama
+       yoksa ve biten maçın kutu skoru eksikse en sık 30 dk'da bir yalnız zenginleştirme ('enrich').
+       mode=live / schedule değişmedi; bu modlar sonunda kalan kotayı sync_state'e yazar (0026 yoksa sessiz).
+       NBA_PAID=1 → her tick yoklar (min 50 sn); dakikalık cron yalnız o gün alter_job ile (0026 başlığı).
+     - 0026_smart_scheduler.sql: sync_state (yalnız 'nba' satırı), sync_poll_log (14 gün), 5 RPC (security
+       definer, search_path '', yalnız service_role), tablolar anon/authenticated'a kapalı. Cron:
+       nba-sync-live (*/30 23,0-6) → nba-sync-tick (2-59/5 * * * *); skor-poll-log-cleanup (52 4 * * *;
+       ad bilerek skor-sync-% değil: ucretli-gecis B9 sorgusu ve 0018 testi o öneki futbol işi sayar).
+       skor-sync-*, nba-sync-schedule, skor-sync-cleanup aynen. GERİ DÖNÜŞ bloğu 0004 NBA ritmini geri getirir.
+     - Docs: ucretli-gecis.md "D2. NBA akıllı zamanlayıcı" (Kural 4 artık nba-sync-tick için; A4/B11 farkı;
+       haftalık sync_poll_log sorgusu, geri dönüş eşiği). Mevcut SQL blokları değişmedi. inovasyon §4.4 durum.
+     - Testler: tests/scheduler.test.ts 31 vaka (spec'in 20'si + 11 NBA: no_window, olay anları, rezerv 11,
+       zenginleştirme payı, takipli öncelik, takılı LIVE, effectiveRemaining, parseMilestones,
+       candidateFromRow, gece yarısı). PGlite chain bölüm 6n: yalnız NBA cron'u değişir (0025 ile fark
+       nba-sync-live/tick + log temizliği), RLS/yetki (2 tablo × anon/authenticated, 5 RPC), claim çakışması,
+       futbol satırı yok, record null kalanı korur, log requests, sync_candidates penceresi/takip/detay,
+       ücretli alter_job notu, GERİ DÖNÜŞ birebir 0004, geri dönüşten sonra yeniden uygulanır.
+       0019_runbook: 14 blok + D2 sorgusu 0026 sonrası örnek günlükle.
+     - Kapılar: tsc 0 hata; eslint src 0 sorun; test:functions 291 geçti / 0 başarısız; deno check */index.ts
+       8/8 temiz; PGlite (@electric-sql/pglite@0.2.17) chain 338 OK / 0 FAIL, 0019_runbook 49, 0017 78,
+       0018 47, 0021 30, 0022 23, 0025_showcase_adv 97 — hepsi 0 FAIL. İstemci değişmedi (NBA tazelik metni
+       aşama 0'da kalır; aşama 1 metni log kapısı B'den sonra, pazarlama Sürüm 3.1 §7) → e2e gerekmedi.
+     - Bütçe (scheduler simülasyonu, 5 dk tick, poll 1–1,3 istek, maç başına 2 zenginleştirme): maçsız gün 0
+       tick isteği (+3 fikstür); 2 maç ~60, 5 maç ~58, 10 maç ~67, 15 maç ~69 istek/gün (+3 fikstür, + kutu
+       skoru geri doldurma ≤ ~3). Tavan: tick kalan − 11'in altına inmez. Canlı medyan aralık 5–10 dk
+       (eski 30 dk); 5 dk tick nedeniyle fiili en kısa aralık 5 dk. Türkiye gündüzüne kalan maçlar da yoklanır.
+     - Elle adımlar (SIRA ÖNEMLİ): (1) npm run test:functions → npm run deploy:functions (tick bilen sync-nba;
+       0026'dan önce zararsız: cron hâlâ mode=live). (2) SQL Editor'de 0026_smart_scheduler.sql. Ters sıra
+       GÜVENSİZ: eski sync-nba {"mode":"tick"}'i live sayar → 5 dk'da bir API, NBA kotası saatler içinde biter.
+       (3) inovasyon §4.4 log kontrol planı A (2 saat) / B (24 saat) — NBA satırları; D2 sorgusu haftalık.
+       (4) ⚠ API panosunda NBA kota sıfırlanma saatini doğrula (UTC gece yarısı varsayımı).
+     - Deploy / prod SQL / OTA / commit yapılmadı.
+
+3.46 Tasarım tur 5 P1'leri + zamanlayıcı P2'leri (Döngü 18)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 18) · Thu Dec 10 2026, başlangıç 04:46 TSS,
+       bitiş 05:03 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 13" (bulgu 1–7), tasarim-rehberi.md "Tasarım incelemesi (tur 5)"
+       (T5-1…T5-5, T5-9), pazarlama §3.5.1 (kare 5 çekim yasağı: "ücretli veri" kartı görünmez).
+     - T5-1 (P1) StandingsSection: state 'not_paid' (useApiPaid === false) → return null (kart ve boş alan yok;
+       "ücretli", "plan", "yakında" metni kalktı). Plan bilinmiyorsa (null) nötr "şu an gösterilemiyor" aynen.
+       T5-3: "… N takım daha" + satır etiketi "N takım gizli".
+     - T5-2 (P1) index.tsx başlığı iki satır: 1. satır marka (flex 1, numberOfLines 1, maxFontScale 1.3) + çark +
+       Pro hapı (çark ve hap da 1.3 sınırlı: x2'de hap büyüyüp markayı kırpıyordu); 2. satır tarih (numberOfLines
+       1, flexShrink 0) + ÖNİZLEME (flexWrap, columnGap 8, rowGap 4). Önizleme tarihi "Per 10 Ara" (ICU tr-TR
+       kısa biçimi "10 Ara Per" verdiği için formatToParts ile gün adı öne); STORE_MODE/üretim "10 Aralık
+       Perşembe". Yeni e2e/header_ui.mjs (önizleme + ?store=1, x1/x1.3/x2; benzetim lineHeight'ı da büyütür).
+     - T5-4 ReportAi: başlık 20/26/800, soru 14/20 textMuted, başlığa space(1). T5-5 welcome: seçim yokken düğme
+       surfaceAlt + borderStrong kenar + textDim, etiket "Devam için takım seç" (onboarding_ui güncellendi).
+       T5-9: “★ Takip” (welcome) ve “İkinci yarıda ne olmalı?” (settings) Türkçe tırnak.
+     - Zamanlayıcı (_shared/scheduler.ts): bulgu 4 ELAPSED_TOLERANCE_MIN = 0,5 (elapsed + 0,5 >= gap; too_soon
+       alt sınırı toleranssız); bulgu 5 parseMilestones boş parçaları atar, hiç kalmazsa fallback ("5,75," →
+       [5,75], " , " → fallback, açık "0" korunur); bulgu 7 candidateHorizon(now) = max(UTC gece yarısı,
+       now + preKickoff + 5 dk) — sync-nba loadCandidates bunu kullanır (23:55 tick'i 00:00–00:04 maçını görür;
+       bütçe hesabı yine yalnız bugünü sayar). scheduler_d13: BULGU A/B açıldı, d13 5/6 yeni davranışa, + d13 7.
+     - İşletim (bulgu 1/6): ucretli-gecis.md D2'ye "Kurulum sırası" (deploy:functions → elle
+       `select public.call_edge_function('sync-nba','{"mode":"tick"}'::jsonb);` → logda
+       `[sync-nba] tick ok {"tick":"no_state"}` → en son 0026) ve "0026 sonrası 0003/0004 çalıştırmayın" notu.
+       0026 başlığına aynı doğrulama; 0004 başına uyarı yorumu (SQL değişmedi). 0019_runbook: 15 blok + tick
+       bloğunun 0026 öncesi tek sync-nba {"mode":"tick"} çağrısı yaptığı kontrolü.
+     - Kapılar: tsc 0 hata; eslint src 0; test:functions 300 geçti / 0 başarısız / 0 ignored; deno check
+       */index.ts 8/8 temiz; PGlite 0.2.17 chain 338, 0019_runbook 50, 0017 78, 0018 47, 0021 30, 0022 23,
+       0025_showcase_adv 97 OK — hepsi 0 FAIL. e2e :8084 (güncel kodu sunuyordu): header_ui (x1/x1.3/x2 önizleme + mağaza), standings_ui, onboarding_ui, ai_report_ui, largefont_ui, preview_ui, daystrip_ui, settings_error_ui, home_error_ui — hepsi çıkış 0, konsol hatası yok.
+     - Not: Bu döngüde Windows python ile yazılan dosyalar geçici olarak CRLF'e döndü; hepsi LF'e geri alındı.
+     - OTA ile gidecek istemci: StandingsSection, useStandings (yorum), index.tsx, ReportAi, welcome, settings.
+       Deploy gerektiren: sync-nba (+ _shared/scheduler.ts) — 0026 ile birlikte, D2 sırasıyla.
+     - Deploy / prod SQL / OTA / commit yapılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

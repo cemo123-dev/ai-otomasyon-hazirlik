@@ -130,7 +130,7 @@ export default function WelcomeScreen() {
         </Pressable>
       </View>
       <Text style={styles.lead}>
-        {`En fazla ${MAX_TEAMS} takım seç. Maçları "★ Takip" filtresinde toplanır; takımın oynayınca bildirim gönderelim.`}
+        {`En fazla ${MAX_TEAMS} takım seç. Maçları “★ Takip” filtresinde toplanır; takımın oynayınca bildirim gönderelim.`}
       </Text>
 
       <View style={styles.block}>
@@ -209,12 +209,14 @@ export default function WelcomeScreen() {
           accessibilityState={{ disabled: !picked.size || busy, busy }}
           disabled={!picked.size || busy}
           onPress={finish}
-          style={({ pressed }) => [styles.primary, (!picked.size || busy) && { opacity: 0.4 }, pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [styles.primary, !picked.size && styles.primaryOff, busy && { opacity: 0.4 }, pressed && { opacity: 0.85 }]}
         >
           {busy ? (
             <ActivityIndicator color={colors.onFill} />
           ) : (
-            <Text style={styles.primaryText}>{picked.size ? `Takip et (${picked.size}/${MAX_TEAMS})` : 'Takım seç'}</Text>
+            <Text style={[styles.primaryText, !picked.size && styles.primaryTextOff]}>
+              {picked.size ? `Takip et (${picked.size}/${MAX_TEAMS})` : 'Devam için takım seç'}
+            </Text>
           )}
         </Pressable>
       </View>
@@ -269,6 +271,9 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 13, lineHeight: 18 },
   primary: { minHeight: 48, borderRadius: radius.md, backgroundColor: colors.live, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(4), paddingVertical: space(2) },
   primaryText: { color: colors.onFill, fontSize: 15, fontWeight: '800', textAlign: 'center' },
+  // T5-5: seçim yokken pasif görünüm (yeşil zemin "etkin" sanılmasın)
+  primaryOff: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderStrong },
+  primaryTextOff: { color: colors.textDim },
   secondary: { minHeight: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(4) },
   secondaryText: { color: colors.text, fontSize: 14, fontWeight: '700' },
 });

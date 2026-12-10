@@ -40,7 +40,7 @@ check(football >= 6, 'futbol takım listesi', String(football));
 // Lig önceliği: ilk satırlar Süper Lig takımları
 const first = await boxes(p).first().getAttribute('aria-label');
 check(/Süper Lig/.test(first ?? ''), 'ilk sırada Süper Lig', first ?? '');
-check((await p.getByRole('button', { name: 'Takım seç' }).getAttribute('aria-disabled')) === 'true', 'seçim yokken birincil düğme pasif');
+check((await p.getByRole('button', { name: 'Devam için takım seç' }).getAttribute('aria-disabled')) === 'true', 'seçim yokken birincil düğme pasif');
 await p.screenshot({ path: OUT + 'o1-takim-sec.png' });
 // Arama
 await p.getByLabel('Takım ara').fill('ege');
