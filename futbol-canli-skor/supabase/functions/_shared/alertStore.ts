@@ -63,7 +63,12 @@ async function prune() {
 }
 
 /** Futbol: canlı maç satırları (detaylı) → görüntü kaydı + baskı / kırmızı kart alarmları */
-export async function runFootballAlerts(rows: Partial<MatchRow>[], liveStatuses: string[]): Promise<number> {
+/** Döngü 22: `kinds` [K-API] bayrakları (app_config.football_features: smart_alarm, red_card); verilmezse ikisi de açık */
+export async function runFootballAlerts(
+  rows: Partial<MatchRow>[],
+  liveStatuses: string[],
+  kinds: { pressure: boolean; redCard: boolean } = { pressure: true, redCard: true },
+): Promise<number> {
   try {
     const live = rows.filter((r) => r.fixture_id && liveStatuses.includes(r.status_short ?? '') && r.status_short !== 'HT');
     if (!live.length) return 0;
@@ -76,10 +81,10 @@ export async function runFootballAlerts(rows: Partial<MatchRow>[], liveStatuses:
     for (let i = 0; i < live.length; i++) {
       const r = live[i];
       const names = { home: r.home_team ?? 'Ev sahibi', away: r.away_team ?? 'Deplasman' };
-      for (const hit of detectPressure(snaps[i], hist.get(r.fixture_id!) ?? [])) {
+      for (const hit of kinds.pressure ? detectPressure(snaps[i], hist.get(r.fixture_id!) ?? []) : []) {
         if (!(await inCooldown(r.fixture_id!, hit.side))) alerts.push(pressureAlert(r.fixture_id!, r.elapsed_minute!, hit, names[hit.side]));
       }
-      alerts.push(...redCardAlerts(r.fixture_id!, r.elapsed_minute ?? null, r.events ?? null, names));
+      if (kinds.redCard) alerts.push(...redCardAlerts(r.fixture_id!, r.elapsed_minute ?? null, r.events ?? null, names));
     }
     const n = await insertAlerts(alerts);
     await prune();

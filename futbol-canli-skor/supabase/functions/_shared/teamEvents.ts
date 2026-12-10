@@ -28,7 +28,8 @@ type LiveRow = { fixture_id: number; home_team: string; away_team: string; elaps
  * Senkron aralığı yüzünden geç yakalanan maçlarda dakika da yazılır; çok ilerlemiş
  * maçlar (maxMinute üstü) için bildirim gönderilmez.
  */
-export async function notifyKickoffs(rows: LiveRow[], sport: 'football' | 'nba', maxMinute: number): Promise<number> {
+/** `paidOverride`: futbolda etkin mod + [K-API] bayrakları (sync-matches); verilmezse secret bayrağı (NBA) */
+export async function notifyKickoffs(rows: LiveRow[], sport: 'football' | 'nba', maxMinute: number, paidOverride?: boolean): Promise<number> {
   const fresh = rows.filter((r) => (r.elapsed_minute ?? 0) <= maxMinute);
   if (!fresh.length) return 0;
   // Atomik sahiplenme: aynı maç için ikinci bildirim gitmez
@@ -43,13 +44,14 @@ export async function notifyKickoffs(rows: LiveRow[], sport: 'football' | 'nba',
     return 0;
   }
   let sent = 0;
+  const paid = paidOverride ?? paidFor(sport, PAID_FLAGS);
   for (const { fixture_id } of data ?? []) {
     const r = fresh.find((x) => x.fixture_id === fixture_id)!;
     sent += await notifyFollowers(
       fixture_id,
       'kickoff',
       sport === 'nba' ? '🏀 Maç başladı' : '⚽ Maç başladı',
-      kickoffBody({ sport, paid: paidFor(sport, PAID_FLAGS), home: r.home_team, away: r.away_team, minute: r.elapsed_minute }),
+      kickoffBody({ sport, paid, home: r.home_team, away: r.away_team, minute: r.elapsed_minute }),
     );
   }
   return sent;

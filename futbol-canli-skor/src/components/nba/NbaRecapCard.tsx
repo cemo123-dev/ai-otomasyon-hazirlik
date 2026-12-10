@@ -11,12 +11,19 @@ import { colors, hit, radius, space } from '@/theme';
 /** Tasarım tur 7: tüm metinler en çok x1.3 */
 const FS = 1.3;
 const ROWS_MAX = 2;
+/** Tasarım tur 9 T9-1: skor zaten 20 pt; x1.15'te durur ki 360 px'te kısaltmalar ("COM") sığsın */
+const SCORE_FS = 1.15;
+/** T9-1: logo 24 (28 idi); x1.3'te kısaltmaya yer */
+const LOGO = 24;
 
-/** "Desert Vipers" → "VIP"; tek kelime → ilk 3 harf */
-const abbr = (name: string) => {
+/** "Desert Vipers" → "VIP"; tek kelime → ilk 3 harf. NBA adları İngilizce: 'en' (tasarım tur 9 T9-2; 'tr' "VİP" yapar) */
+export const abbr = (name: string) => {
   const words = name.trim().split(/\s+/);
-  return (words[words.length - 1] ?? name).slice(0, 3).toLocaleUpperCase('tr');
+  return (words[words.length - 1] ?? name).slice(0, 3).toLocaleUpperCase('en');
 };
+
+/** Tasarım tur 9: skor aralığı ("34-22'lik") satır sonunda bölünmesin → bölünmez kısa çizgi (U+2011) */
+export const noBreakRanges = (s: string) => s.replace(/(\d)-(?=\d)/g, '$1\u2011');
 
 const isOt = (m: Match) =>
   (m.period_scores?.home?.length ?? 0) > 4 || (m.period_scores?.away?.length ?? 0) > 4 || !!m.status_detail?.includes('(UZ)');
@@ -49,32 +56,35 @@ export function NbaRecapCard({ match: m, recap }: { match: Match; recap?: NbaRec
         </Text>
         <View style={styles.scoreLine}>
           <View style={styles.team}>
-            <TeamLogo uri={m.home_logo} name={m.home_team} size={28} />
-            <Text style={[styles.abbr, !homeWon && styles.lost]} {...maxFontScale(FS)}>
+            <TeamLogo uri={m.home_logo} name={m.home_team} size={LOGO} />
+            <Text style={[styles.abbr, !homeWon && styles.lost]} numberOfLines={1} {...maxFontScale(FS)}>
               {abbr(m.home_team)}
             </Text>
           </View>
-          <Text style={styles.score} {...maxFontScale(FS)}>
+          <Text style={styles.score} {...maxFontScale(SCORE_FS)}>
             <Text style={homeWon ? null : styles.lost}>{h}</Text>
             <Text style={styles.lost}> – </Text>
             <Text style={awayWon ? null : styles.lost}>{a}</Text>
           </Text>
           <View style={[styles.team, styles.teamRight]}>
-            <Text style={[styles.abbr, !awayWon && styles.lost]} {...maxFontScale(FS)}>
+            <Text style={[styles.abbr, !awayWon && styles.lost]} numberOfLines={1} {...maxFontScale(FS)}>
               {abbr(m.away_team)}
             </Text>
-            <TeamLogo uri={m.away_logo} name={m.away_team} size={28} />
+            <TeamLogo uri={m.away_logo} name={m.away_team} size={LOGO} />
           </View>
         </View>
         {recap?.recap ? (
           <Text style={styles.recap} {...maxFontScale(FS)} numberOfLines={4}>
-            {recap.recap}
+            {noBreakRanges(recap.recap)}
           </Text>
         ) : null}
       </Pressable>
       {/* Döngü 16 bulgu 5: her AI özeti ayrı bildirilir (satır Pressable'ının DIŞINDA; iç içe düğme yok) */}
       {recap?.source === 'gemini' ? (
-        <ReportAiButton fixtureId={m.fixture_id} surface="nba_digest" subject={`${m.home_team}–${m.away_team} özeti`} />
+        // Tasarım tur 9: sol kenar satır metniyle (row paddingHorizontal) hizalı
+        <View style={styles.reportWrap}>
+          <ReportAiButton fixtureId={m.fixture_id} surface="nba_digest" subject={`${m.home_team}–${m.away_team} özeti`} />
+        </View>
       ) : null}
     </View>
   );
@@ -135,23 +145,17 @@ export const NightRecapCard = memo(function NightRecapCard({ state, onShowAll }:
           <NbaRecapCard key={g.fixture_id} match={g} recap={state.recaps.get(g.fixture_id) ?? null} />
         ))}
       </View>
-      {more > 0 ? (
-        <Pressable accessibilityRole="button" onPress={onShowAll} style={styles.moreLink}>
-          <Text style={styles.moreText} {...maxFontScale(FS)}>
-            +{more} maç daha
-          </Text>
-        </Pressable>
-      ) : null}
+      {/* Tasarım tur 8 T8-1: "+N maç daha" ayrı bağlantı değil; sayı tek "Tümünü gör (+N)" bağlantısında */}
       <View style={styles.foot}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Tüm NBA maçlarını gör"
+          accessibilityLabel={more > 0 ? `Tüm NBA maçlarını gör, ${more} maç daha` : 'Tüm NBA maçlarını gör'}
           onPress={onShowAll}
           hitSlop={{ top: 4, bottom: 4 }}
           style={styles.allLink}
         >
           <Text style={styles.allText} {...maxFontScale(FS)}>
-            Tümünü gör
+            {more > 0 ? `Tümünü gör (+${more})` : 'Tümünü gör'}
           </Text>
         </Pressable>
       </View>
@@ -199,17 +203,19 @@ const styles = StyleSheet.create({
     gap: space(1),
   },
   meta: { color: colors.textDim, fontSize: 12, lineHeight: 16 },
-  scoreLine: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
+  scoreLine: { flexDirection: 'row', alignItems: 'center', gap: space(1) },
   team: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space(2),
+    gap: space(1),
     minWidth: 0,
   },
   teamRight: { justifyContent: 'flex-end' },
-  abbr: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '700' },
+  // Tasarım tur 9 T9-1: kısaltma daralır (tek satır), skor asla daralmaz → x1.3'te "COM" skora binmez
+  abbr: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '700', flexShrink: 1, minWidth: 0 },
   score: {
+    flexShrink: 0,
     color: colors.text,
     fontSize: 20,
     lineHeight: 24,
@@ -217,6 +223,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   lost: { color: colors.textMuted },
+  reportWrap: { paddingHorizontal: space(1) },
   recap: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   errorText: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   secondary: {
@@ -231,12 +238,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   secondaryText: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  moreLink: {
-    minHeight: hit,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
-  moreText: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
   foot: {
     flexDirection: 'row',
     alignItems: 'center',

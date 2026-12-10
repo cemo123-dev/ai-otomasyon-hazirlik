@@ -7,7 +7,9 @@ const initials = (name: string) =>
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w[0]!.toLocaleUpperCase('tr'))
+    // Tasarım tur 9 T9-2: 'tr' yerel ayarı İngilizce adlarda "i" → "İ" yapar (Indiana → "İP"). Türkçe adlar zaten
+    // büyük harfle başlar ("İstanbul" → "İ" korunur); 'en' iki durumda da doğru.
+    .map((w) => w[0]!.toLocaleUpperCase('en'))
     .join('');
 
 /**

@@ -1,9 +1,18 @@
 # Skor+ — Google Play Lansman Pazarlama Stratejisi (Türkiye)
 
-> Sürüm 3.4 — 10 Aralık 2026 (Sürüm 3.3, 3.2 ve 3.1: 10 Aralık 2026; Sürüm 3: 18 Kasım 2026). Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
+> Sürüm 3.6 — 10 Aralık 2026 (Sürüm 3.5, 3.4, 3.3, 3.2 ve 3.1: 10 Aralık 2026; Sürüm 3: 18 Kasım 2026). Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
 > **İşaret kuralı:** "⚠ doğrulanmalı" yazan her madde, platform kuralı / tarih / ücret gibi güncel bilgi içerir; uygulamadan önce resmî kaynaktan kontrol edilir. Uydurma istatistik yoktur. Hedef rakamlar hedeftir, tahmin değildir.
 
 ## Değişiklik notu
+
+**Sürüm 3.6 (10 Aralık 2026):**
+- Yapan / zaman: pazarlama ajanı, 10.12.2026 16:34.
+- Yeni §11: Play kapalı test planı (1.1.1, versionCode 3). Şart resmî Yardım sayfasından yeniden doğrulandı (12 test kullanıcısı, 14 gün kesintisiz, 13.11.2023 sonrası kişisel hesaplar; başvuru formunun 3 bölümü). İçinde: test kullanıcısı kaynakları, Türkçe davet metni, 14 günlük takvim ve görevler, geri bildirim yöntemi, başvuru cevap taslakları.
+- Numaralar kaydı: eski §11 (reklamcı brief) → §12, eski §12 (APK geçişi) → §13. Başlıklarda eski numara notu var.
+
+**Sürüm 3.5 (10 Aralık 2026):**
+- Yapan / zaman: pazarlama ajanı, 10.12.2026 16:13.
+- Yeni §3.8: 1.1.1 "Bu sürümdeki yenilikler" metni (≤ 500; 418 / 378 / 182 / 142 karakter), yeni koşul işareti `[K-DIGEST]` (`nba_digest_enabled`), gece özeti için 2 sosyal paylaşım metni. `reklam-fikirleri.md` §10.8'e "Gece ne oldu?" kare önerisi eklendi.
 
 **Sürüm 3.4 (10 Aralık 2026):**
 - Yapan / zaman: pazarlama ajanı, 10.12.2026 15:33. Kaynak: `rakip-arastirmasi.md` §14 (ASO), `reklam-fikirleri.md` §10.3 (kare 5).
@@ -71,7 +80,7 @@ Durum: ✅ yapıldı · 🟡 geliştiricide / devam ediyor · 🔴 kullanıcıda
 | 7 | **1.1.0 AAB build'i** | 🟡 alınmadı | Kapalı test bu build olmadan başlayamaz. Native yama sürümleri değişti: bu ağaçtan OTA yayınlamadan önce build alınmalı. |
 | 8 | **Play geliştirici hesabı** | 🔴 ⏸ ertelendi | Lansman tarihinin çapası (H0). Hesap alınmadan kapalı testin 14 günü başlamaz. |
 | 9 | **RevenueCat kurulumu** | 🔴 | Hesap, Play ürünleri (`skor_pro_monthly`, `skor_pro_yearly`, 7 gün deneme), yetki `pro`, EAS ortam değişkenleri (`EXPO_PUBLIC_REVENUECAT_ANDROID_KEY`), webhook secret'ları (`REVENUECAT_WEBHOOK_AUTH`, `REVENUECAT_REST_KEY` zorunlu), "Restore behavior = Transfer". Play hesabı olmadan Play ürünleri tanımlanamaz. |
-| 10 | **İmza anahtarı kararı** | 🔴 | Play App Signing'de mevcut EAS anahtarı kullanılmazsa APK kullanıcıları Play sürümüne güncelleyemez ve takiplerini kaybeder (§12). Karar ilk AAB yüklemesinden önce verilmeli; sonradan değiştirilemez ⚠. |
+| 10 | **İmza anahtarı kararı** | 🔴 | Play App Signing'de mevcut EAS anahtarı kullanılmazsa APK kullanıcıları Play sürümüne güncelleyemez ve takiplerini kaybeder (§13). Karar ilk AAB yüklemesinden önce verilmeli; sonradan değiştirilemez ⚠. |
 | 11 | **Gizlilik politikası URL'si** | 🔴 | src/lib/legal.ts yer tutucuları ([VERİ SORUMLUSU ADI], [İLETİŞİM E-POSTASI], [ADRES], [YAYIN TARİHİ]) doldurulmalı, metin herkese açık bir sayfada yayımlanmalı. Yeni eklenenler (AI hata bildirimleri, Google Play, RevenueCat, install referrer) hukukçu kontrolü ⚠. Web silme talebi sayfası da aynı sitede. |
 | 12 | **Kapalı test ekibi (20-25 kişi)** | 🔴 | Google hesabı olan gönüllüler. Liste şimdi toplanır; test hesap + build hazır olunca başlar. |
 | 13 | Vergi (20/B, ayrı banka hesabı) | 🔴 ilk ödemeden önce | Mali müşavir ⚠. Lansmanı engellemez, ilk ödemeyi engeller. |
@@ -103,7 +112,7 @@ Durum: ✅ yapıldı · 🟡 geliştiricide / devam ediyor · 🔴 kullanıcıda
 - Önce katkı, sonra tanıtım. Geliştirici kendini her tanıtımda açıkça belirtir.
 - Yasak: sahte hesap, bot, satın alınmış etkileşim, **sahte veya teşvikli Play yorumu**, izinsiz grup paylaşımı, toplu DM, telifli maç görüntüsü.
 - Kulüp, lig ve NBA logoları pazarlama görsellerinde ve mağaza grafiklerinde öne çıkarılmaz.
-- Bahis çağrışımı yok (§11).
+- Bahis çağrışımı yok (§12).
 - **Play yorumu karşılığında hiçbir ödül verilmez** (Pro süresi dahil). Yorum istemek serbesttir; ödüllendirmek politika ihlalidir ⚠ (Play "Ratings, Reviews and Installs" politikası).
 
 ---
@@ -248,6 +257,35 @@ Ek notlar:
 - **İçerik derecelendirmesi (IARC anketi):** şiddet, cinsellik, kumar yok; kullanıcılar arası etkileşim yok (Taktik Asistan yalnız kullanıcı ile AI arasında); dijital satın alma var. Beklenen sonuç en düşük yaş derecesi ⚠ (anket sonucu belirler).
 - **Hedef kitle ve içerik:** 18 yaş ve üzeri seçilmesi önerilir. Daha düşük yaş grubu Aileler politikası yükümlülüklerini getirir ⚠ (ürün kararı).
 - **Reklam beyanı:** "Reklam içermez".
+
+### 3.8 "Bu sürümdeki yenilikler" ve gece özeti paylaşımları (1.1.1)
+Yapan / zaman: pazarlama ajanı, 10.12.2026 16:13 (Sürüm 3.5). Kaynak: `inovasyon-onerileri.md` §0.9 (F1).
+
+**Koşul işareti `[K-DIGEST]`:** `app_config.nba_digest_enabled` = true ve en az bir sabah geçişi üretimde doğrulandı (bildirim gitti, kart doldu). Flag kapalıyken Ayarlar anahtarı görünür ama bildirim gitmez, kart boş kalır; bu yüzden F1 satırları flag açılmadan yazılmaz. `[K-API]` ve diğer işaret kuralları §3.3'teki gibidir. Play'e yüklenmeden önce işaretler silinir, koşulu sağlanmayan satır tamamen silinir.
+
+**Play metni (≤ 500 karakter):**
+```
+Skor+ 1.1.1
+[K-DIGEST] • Sabah NBA Özeti: Takip ettiğin NBA takımı gece oynadıysa sabah tek bildirim. Ayarlar'dan kapatabilirsin.
+[K-DIGEST] • "Gece ne oldu?" kartı: Ana ekranda NBA seçiliyken gece biten maçların skoru ve kısa özeti. AI ile yazılan özetler etiketlidir.
+[K-API] • Puan durumu bölümünde iyileştirmeler.
+• "Hata bildir" düğmesi: AI ile üretilen metinde hata görürsen uygulamadan bildirebilirsin.
+• Küçük düzeltmeler ve iyileştirmeler.
+```
+Karakter (Python `len()`, LF dahil, işaretler silinmiş): tüm satırlar **418**; `[K-API]` yok **378**; `[K-DIGEST]` yok **182**; ikisi de yok **142**.
+
+Kurallar:
+- Saat yazılmaz ("sabah" yeter). Saat Ayarlar açıklamasında zaten yazar; geçiş saati değişirse mağaza metni eskimez (Sürüm 3.3 F1 kuralı).
+- AI genellenmez: AI yalnız gece özeti kartı ve "Hata bildir" satırında, "AI ile yazılan özetler etiketlidir" biçiminde geçer. Özet AI üretilemezse kart deterministik metin gösterir; bu yüzden "AI özet" diye genel söz verilmez.
+- Pro geçmez. A döneminde de B döneminde de bu metin aynı kalır (F1 ücretsiz).
+- "Anlık", "hemen", "canlı" yok. Push metni deterministiktir; bildirimde AI yok.
+- Sürüm notu yayından sonra değiştirilemeyebilir ⚠. Flag yükleme günü kapalıysa `[K-DIGEST]` satırları çıkarılır. F1 sonradan açılırsa duyuru uygulama içi bant ve sosyal içerikle yapılır, tanıtım push'u gönderilmez (§4.1). Bir sonraki sürümün notunda bir satırla anılabilir.
+
+**Gece özeti sosyal paylaşımları (`[K-DIGEST]`; X, Telegram, Instagram açıklaması):**
+1. "Gece NBA'de ne oldu? Skor+ sabah söylüyor: takip ettiğin takım oynadıysa tek bildirim, uygulamada skor, kısa özet ve box score. Bildirimi Ayarlar'dan kapatabilirsin." (165) + Play bağlantısı (`utm_campaign=f1_gece_ozeti`, §9.1)
+2. "Uyanınca NBA: "Gece ne oldu?" kartında gece maçlarının skoru ve kısa Türkçe özeti. AI ile yazılan özetler etiketli; hatalıysa uygulamadan bildir." (145) + Play bağlantısı
+- Görselde gerçek gece maçı ve uygulamadaki gerçek özet kullanılır. Özet okunup kontrol edilir; AI etiketi kadrajda kalır. NBA logosu ve oyuncu fotoğrafı yok (§4.1).
+- 1.0.0 APK kullanıcılarına yönelik duyuru yok (özellik 1.1.x'te).
 
 ---
 
@@ -518,7 +556,132 @@ Raporlama: G0+7 (F2 tazelik kararı), G0+14 ve G0+30'da kısa not. P1 bir gün b
 
 ---
 
-## 11. Reklamcı ajan için özet brief
+## 11. Play kapalı test planı (1.1.1, versionCode 3)
+Yapan / zaman: pazarlama ajanı, 10.12.2026 16:34. §5'i (şart, ekip, ön kayıt) uygulanabilir gün gün plana çevirir. Çelişki olursa bu bölüm geçerlidir.
+
+### 11.0 Şartın doğrulaması (resmî kaynak, 10.12.2026'da yeniden okundu)
+Kaynak: Google Play Console Yardım, "App testing requirements for new personal developer accounts" (support.google.com/googleplay/android-developer/answer/14151465, en-GB).
+- **Doğrulandı:** 13 Kasım 2023'ten sonra açılan **kişisel** hesaplar, üretime çıkmadan önce **en az 12 test kullanıcısının en az 14 gün kesintisiz kayıtlı (opted-in)** olduğu bir **kapalı test** yapar. Üretim ve ön kayıt bu şart sağlanana kadar kapalıdır.
+- **Doğrulandı:** Başvuru, Play Console Panosu > "Apply for production". Formun üç bölümü var: "About your closed test", "About your app/game", "About your production readiness" (sorular §11.6).
+- **Doğrulandı:** İnceleme "genellikle 7 gün veya daha kısa", bazen daha uzun. 12'den az kayıtlı test kullanıcısı veya **yetersiz test etkileşimi** varsa ek test istenebilir.
+- **Doğrulandı (öneri düzeyinde):** Google, test kullanıcılarını hedef kitleden ve kişisel çevreden bulmayı, geri bildirim için bir mesajlaşma grubu kurmayı önerir.
+- **Doğrulanamadı ⚠:** Ayrılıp yeniden katılan kullanıcının sayacının sıfırlanması (§5.1'de 18.11.2026'da okunmuştu; bu turda sayfada aynı cümle bulunamadı). Açık testin şartı karşılamaması ve kuruluş hesaplarının muafiyeti yalnız üçüncü taraf kaynaklarda geçiyor. Güvenli varsayım: kimse 14 gün dolmadan ayrılmamalı.
+
+### 11.1 Önkoşullar (test başlamadan)
+1. Play geliştirici hesabı açıldı ve kimlik doğrulaması bitti (H0; §0.3 madde 8). Hesap olmadan Google Grubu ve davet listesi hazırlanır, test başlamaz.
+2. 1.1.1 AAB (versionCode 3) kapalı test kanalına yüklendi; mağaza girişi taslağı (§3, Sürüm A), Data Safety (§4.4), gizlilik URL'si (§4.5), içerik derecelendirmesi (§3.7) dolduruldu. Kapalı test sürümü de Google incelemesinden geçer ⚠ (süre değişken).
+3. Test listesi bir **Google Grubu** ile yönetilir (ör. `skorplus-test@googlegroups.com` ⚠ adı açılışta belli olur). Play Console > Kapalı test > Test kullanıcıları alanına grup eklenir.
+4. Aynı e-postalar **lisans test kullanıcısı** olarak eklenir (Play Console > Ayarlar > Lisans testi). Böylece Pro satın alma ve geri yükleme gerçek ödeme olmadan denenir (§5.2). Bu bir test akışıdır, Pro satışı değildir. Pazarlama dili Sürüm A'da kalır (§8.1).
+5. İmza anahtarı kararı (§0.3 madde 10) verildi. Play sürümü APK'dan farklı anahtarla imzalanıyorsa, APK kullanan test kullanıcısı önce APK'yı kaldırır; bu durumda takipleri kaybolur (§13). Davet metni bunu söyler.
+6. Sayaç günü (G1): **12. kayıtlı kullanıcının** opt-in olduğu gün. Hedef bu günde ≥ 18 kayıt.
+
+### 11.2 Test kullanıcısı: nereden, nasıl
+**Hedef:** 20-25 kayıtlı, ≥ 15 günlük aktif, hiçbir gün < 12 (KPI T1). Android telefon ve Google hesabı şart. Hedef kitleye yakın olanlar önce: NBA takip eden (S1), futbol taktik meraklısı (S2), tek takım taraftarı (S3).
+
+| Kaynak | Hedef kişi | Nasıl |
+|---|---|---|
+| Mevcut APK kullanıcıları | 6-10 | Telegram kanalı sabit mesajı; mümkünse uygulama içi bant (1.0.0 runtime'ına OTA, geliştirici kararı ⚠). En sıcak kitle. |
+| Telegram kanalı ve Pro bekleme listesi (F2) | 5-8 | Kanal duyurusu + bekleme listesine uygulama içi tek seferlik çağrı. Tanıtım push'u yok (§4.1). |
+| Kişisel çevre (arkadaş, aile, iş, okul) | 5-8 | Birebir mesaj. Google'ın önerdiği ana yol. NBA ve futbol izleyenler seçilir. |
+| Futbol / NBA toplulukları (Discord sunucuları, Reddit, spor forumları) | 2-5 | Yalnız kuralları izin veren yerde, moderatör onayıyla tek gönderi. Toplu DM yok (§2). |
+
+Kullanılmaz: ücretli "12 tester" hizmetleri (Fiverr vb.), karşılıklı test değişim grupları, sahte veya ikinci hesaplar. Gerekçe: Google "yetersiz test etkileşimi"ne bakar; bu kaynaklar etkileşim üretmez, gerçek geri bildirim vermez ve §2 yasaklarına girer.
+
+Katılım adımları (davet metninde aynen):
+1. Google Grubu'na katıl (bağlantı).
+2. Play Console'un verdiği **kapalı test katılım bağlantısını** (opt-in URL) aç, "Test kullanıcısı ol"a dokun.
+3. Uygulamayı Play Store'dan indir. (APK yüklüyse önce kaldır: §11.1 madde 5.)
+4. Telegram test grubuna katıl.
+
+### 11.3 Davet metni (Türkçe)
+**Kısa (Telegram / WhatsApp, birebir):**
+```
+Selam! Skor+'ı Google Play'e çıkarıyorum. Play, yeni geliştiricilerden yayından önce 14 günlük kapalı test istiyor. Test ekibine katılır mısın?
+
+Ne gerekiyor: Android telefon ve Google hesabı. 14 gün boyunca testte kal (ayrılma), günde 2-3 dakika uygulamayı aç ve kısa görevi yap.
+Karşılığında: ücretsiz Skor+ (futbol ve NBA skorları, takım takibi) ve yayından önce ürünü birlikte şekillendirmek. Pro özelliklerini test hesabıyla ücret ödemeden deneyebilirsin.
+
+Katılım (5 dakika):
+1) Gruba katıl: [GOOGLE GRUBU BAĞLANTISI]
+2) Testi kabul et: [KAPALI TEST BAĞLANTISI]
+3) Play Store'dan indir. Eski APK yüklüyse önce kaldır.
+4) Geri bildirim grubu: [TELEGRAM TEST GRUBU]
+
+E-postanı yalnız bu test için kullanırım; test bitince listeden çıkabilirsin.
+```
+**Kanal duyurusu (Telegram sabit mesaj):**
+```
+Skor+ Google Play'e geliyor. Yayından önce 14 günlük kapalı test için 20 gönüllü arıyorum: Android + Google hesabı, 14 gün testte kalmak ve günde birkaç dakika. Katılmak için: [BAĞLANTILAR]. Gizlilik: e-postan yalnız test listesi için kullanılır.
+```
+Kurallar: Play yorumu istenmez ve ödüllendirilmez (kapalı testte herkese açık yorum zaten yok; geri bildirim özeldir). Ücretsiz Pro süresi **vaat edilmez**; promosyon kodu türleri doğrulanırsa ayrıca duyurulur ⚠ (§5.2). "Kurucu Test Ekibi" teşekkür listesi yalnız izinle.
+
+### 11.4 14 günlük takvim ve günlük görevler
+Görev günde ≤ 3 dakika. Telegram grubunda her sabah tek mesajla verilir. `[K-DIGEST]` (§3.8) kapalıysa NBA sabah görevi "NBA sekmesinde dünkü maçın Box Score'unu aç" olur. `[K-API]` kapalıysa puan durumu görevi atlanır.
+
+| Gün | Test kullanıcısı görevi | Geliştirici / pazarlama |
+|---|---|---|
+| G−3…G0 | Gruba katıl, testi kabul et, uygulamayı kur | Davetler; her katılımı listeye işaret; hedef G1'de ≥ 18 |
+| G1 | İlk açılışta takımlarını seç (F5); bildirim izni ver | Sayaç başladı (12. opt-in). Hoş geldin mesajı + görev listesi |
+| G2 | Bir futbol ve bir NBA takımı takip et; "maç başladı" bildirimini bekle | KPI T1, Android vitals (çökme/ANR) |
+| G3 | Sabah: NBA özeti bildirimi geldiyse dokun, Box Score açılıyor mu bak `[K-DIGEST]` | `opened_at` sayımı; gelmeyenlere ayar kontrolü |
+| G4 | Ana ekranda NBA seçiliyken "Gece ne oldu?" kartını oku; AI etiketli bir metinde **Hata bildir**'i dene (gerçek hata yoksa "test" yaz) | F7 kayıtlarını say; test kayıtlarını ayır |
+| G5 | Futbol maç ekranı: Kadro, diziliş, oyuncu puanları; puan durumu `[K-API]` | İlk hafta ara anketi hazırla |
+| G6 | Hafta sonu maçı: takip ettiğin maçta bildirimleri izle; gecikme veya fazla bildirim varsa yaz | Maç günü logları |
+| G7 | Kısa anket (5 soru, ≤ 3 dk) | Ara özet; ayrılmak isteyen var mı sor, 14. güne kadar kalmayı rica et |
+| G8 | Pro deneme: paywall'ı aç, lisans test hesabıyla satın al (ücret alınmaz), Pro raporunu aç | Billing test kaydı (`billing_events`, SANDBOX) |
+| G9 | Taktik Asistan'a bir maç için 1 soru sor; cevapta Hata bildir | Düzeltme sürümü (1.1.2 / OTA) hazırlığı: geri bildirimden ≥ 2 değişiklik |
+| G10 | Güncellemeyi kur (Play veya OTA); "Satın alımları geri yükle"yi dene | Değişiklik notu gruba: "Sizden gelen X ve Y düzeldi" (§11.6 Bölüm 3 kanıtı) |
+| G11 | Ayarlar: Sabah NBA Özeti anahtarını kapat-aç; bildirim tercihlerini gez | Ayar kayıtları |
+| G12 | Serbest kullanım; beğenmediğin 1 şeyi yaz | Play özel geri bildirimlerini topla |
+| G13 | Son anket (5 soru) | Başvuru taslağını (§11.6) gerçek verilerle doldur |
+| G14 | Serbest kullanım; testte kal | Sayaç 14 gün ve ≥ 12 doğrulandı mı? |
+| G15+ | Testte kalmaya devam (başvuru sonucu gelene kadar) | Üretim başvurusu; inceleme ≤ ~7 gün ⚠. Onaya kadar kapalı test sürer |
+
+Sayaç kuralı: Herhangi bir gün kayıtlı sayısı 12'nin altına düşerse yeni katılanların 14 günü o günden başlar; plan G1'den yeniden sayılır. Bu yüzden yedek ≥ 6 kişi.
+
+### 11.5 Geri bildirim toplama
+- **Telegram test grubu** (ana kanal; Google'ın önerdiği mesajlaşma grubu): günlük görev, sorular, ekran görüntüsü. Kural: kişisel veri ve maç yayını bağlantısı paylaşılmaz.
+- **Uygulama içi "Hata bildir" (F7):** AI metinleri için. Sayılar Supabase'den alınır.
+- **Play özel geri bildirimi:** test kullanıcısı Play'deki uygulama sayfasından gönderir; Console'dan haftada iki kez okunur.
+- **İki kısa anket (G7, G13):** Google Formlar ⚠ (KVKK aydınlatması formun başında; e-posta toplanmaz). Sorular: 1) Hangi özellikleri kullandın? (çoklu seçim) 2) En yararlı özellik? 3) Hata veya takılma yaşadın mı? 4) Bildirimler fazla / az / doğru? 5) Yayında kullanmaya devam eder misin, neden?
+- **Kanıt tablosu** (başvuru için, her gün bir satır): kayıtlı sayı (Console), aktif kullanıcı (sunucu sayımı), Hata bildir sayısı, digest açılma, çökme/ANR, gelen geri bildirim ve karar (düzeltildi / sonraya / reddedildi).
+
+### 11.6 Üretim başvurusu: cevap taslakları
+Form İngilizce olabilir; cevaplar Türkçe taslaktan İngilizceye çevrilerek yazılır ⚠. Köşeli parantezler test sonunda gerçek sayılarla doldurulur. Uydurma rakam yazılmaz.
+
+**Bölüm 1 — About your closed test**
+- *Test kullanıcısı bulmak ne kadar kolaydı?* (seçenek): gerçeğe göre seçilir; beklenen "orta".
+- *Test etkileşimi; testçiler tüm özellikleri kullandı mı; kullanım beklenen üretim davranışına benziyor mu?*
+  > [N] test kullanıcısı 14+ gün kayıtlı kaldı; ortalama [N] kişi günlük aktifti. Günlük görev listesiyle tüm ana özellikler denendi: takım seçimi ve takibi, maç başladı bildirimi, futbol kadro ve oyuncu puanları, NBA Box Score, sabah NBA özeti ve "Gece ne oldu?" kartı [K-DIGEST], puan durumu [K-API], AI raporlarında "Hata bildir", Pro satın alma ve geri yükleme (lisans test hesaplarıyla). Kullanım beklentiye büyük ölçüde benziyor: kullanım maç saatlerinde ve sabah yoğunlaşıyor. Fark: testçiler görev listesi nedeniyle Pro ekranlarını gerçek kullanıcıdan daha sık açtı; Taktik Asistan kullanımı [düşük/orta] kaldı.
+- *Geri bildirim özeti ve nasıl toplandığı:*
+  > Geri bildirim Telegram test grubu, uygulama içi "Hata bildir", Play özel geri bildirimi ve iki kısa anketle (7. ve 13. gün) toplandı. Toplam [N] geri bildirim, [N] Hata bildir kaydı. Başlıca konular: [ör. bildirim zamanlaması, NBA özetinde oyuncu adı, takım arama].
+
+**Bölüm 2 — About your app**
+- *Hedef kitle:*
+  > Türkiye'de futbol ve NBA takip eden, Türkçe içerik isteyen 18 yaş üstü spor izleyicileri; özellikle gece oynanan NBA maçlarını sabah takip edenler ve maçın taktik nedenini merak eden futbol taraftarları.
+- *Uygulama değeri:*
+  > Skor+, futbol ve NBA skorlarını, kadroları ve istatistikleri Türkçe tek ekranda verir. Kullanıcı takımını seçer ve yalnız seçtiği maçlar için bildirim alır. NBA maçları Türkiye'de gece oynandığı için sabah özeti, gece kaçırılanı tek bildirimle özetler. Ücretli Pro planı, maç verisinden üretilen Türkçe AI analizi sunar; AI içerikleri etiketlidir ve uygulama içinden bildirilebilir. Reklam ve bahis içeriği yoktur.
+- *İlk yıl tahmini kurulum aralığı* (seçenek): en küçük gerçekçi aralık seçilir ⚠ (seçenekler formda görülür). Abartılmaz.
+
+**Bölüm 3 — About your production readiness**
+- *Kapalı testten öğrenilenlerle yapılan değişiklikler:*
+  > Test geri bildirimiyle 1.1.2 sürümünde [N] değişiklik yapıldı: [ör. 1) bildirim metni kısaltıldı, 2) takım arama düzeltildi, 3) çökme giderildi]. Hata bildir kayıtları incelenip AI metin kuralları güncellendi. (Her madde §11.5 kanıt tablosundaki bir satıra dayanır.)
+- *Üretime hazır olduğuna nasıl karar verdiniz:*
+  > Son 7 günde çökme ve ANR [oran / yok]; ödeme akışı lisans test hesaplarıyla uçtan uca doğrulandı (satın alma, geri yükleme, iptal); kritik açık hata yok; Play politika kontrol listesi (veri güvenliği, gizlilik politikası, hesap silme, AI içerik bildirimi) tamam; son anketteki testçilerin [N]/[N]'i uygulamayı kullanmaya devam edeceğini söyledi.
+
+### 11.7 Riskler
+| Risk | Önlem |
+|---|---|
+| Kayıtlı sayısı 12'nin altına düşer | 20-25 hedef, ≥ 6 yedek; G7 hatırlatması; ayrılmak isteyenden G14'e kadar kalması rica edilir. |
+| "Yetersiz etkileşim" nedeniyle ek test | Günlük görev + kanıt tablosu; görev zorunlu değil ama G1-G14 boyunca günlük aktif ≥ 15 hedefi. |
+| Test sürümü incelemesi gecikir | AAB hesap açıldığı gün yüklenir; davetler inceleme sırasında toplanır. |
+| APK kullanıcısı takiplerini kaybeder | İmza kararı önce (§0.3 madde 10); davet metninde açıkça yazar. |
+| NBA özeti flag'i kapalı | `[K-DIGEST]` görevleri yerine Box Score görevi; başvuruda bu özellik iddia edilmez. |
+
+---
+
+## 12. Reklamcı ajan için özet brief
+(Sürüm 3.5'e kadar §11. Başka belgelerdeki "strateji §11" atıfları bu bölümü gösterir.)
 
 **Ürün:** Skor+ — Türkçe futbol ve NBA skor uygulaması, Pro'da Türkçe AI maç analizi. Android, Google Play'de (lansmandan önce "yakında Google Play'de"). iOS yok.
 
@@ -559,7 +722,8 @@ Raporlama: G0+7 (F2 tazelik kararı), G0+14 ve G0+30'da kısa not. P1 bir gün b
 
 ---
 
-## 12. APK kullanıcılarının geçişi
+## 13. APK kullanıcılarının geçişi
+(Sürüm 3.5'e kadar §12.)
 - OTA ile uygulama içi bant: önce "Test ekibine katıl" (H−2), lansmanda "Skor+ artık Google Play'de" + Play bağlantısı (`utm_source=apk_banner`).
 - İmza anahtarı aynıysa Play sürümü APK'nın üstüne güncellenir ve takipler korunur ⚠ (§0.3). Değilse bant "kaldırıp Play'den kur" der ve takip kaybı dürüstçe yazılır; bu durumda F14 (takip taşıma kodu) lansmandan önce yapılmalı.
 - GitHub Releases'teki APK'lar lansmandan sonra kaldırılır veya "artık güncellenmiyor" notu alır; destek sitesi Play'e yönlendirir.

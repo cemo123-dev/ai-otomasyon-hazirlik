@@ -37,6 +37,9 @@ const B = {
   note: blk("set value = '5'::jsonb"),
   // 3.39: bölüm D bakım sorgusu (0022 olmadan da hatasız; satırlar yoksa null)
   d1: blk('football_plan_state', 'kalan_gun'),
+  // Döngü 22: A3b 0028 kontrolü ve [K-API] bayrak kapatma
+  a3b: blk('select public.football_paid_config();'),
+  kapi: blk("key = 'football_features'"),
   // 3.45: bölüm D2 NBA zamanlayıcı kontrolü (0026 sonrası)
   d2: blk('sync_poll_log', 'en_dusuk_kalan'),
   // 3.46 (Döngü 13 bulgu 1): D2 kurulum sırası — 0026'dan önce elle tick doğrulaması
@@ -71,7 +74,7 @@ insert into vault.secrets values ('project_url', 'https://x.supabase.co'), ('int
 // Üretim durumu: 0001–0018
 for (const f of files.filter((f) => f < '0019')) await db.exec(read(f));
 const f19 = files.find((f) => f.startsWith('0019_'));
-expect('doküman: 15 sql bloğu bulundu (3.39: + bölüm D; 3.45: + D2; 3.46: + D2 tick doğrulaması)', blocks.length, (n) => n === 15);
+expect('doküman: 17 sql bloğu bulundu (3.39: + bölüm D; 3.45: + D2; 3.46: + D2 tick doğrulaması; 3.51: + A3b, [K-API])', blocks.length, (n) => n === 17);
 {
   // D2 tick doğrulaması 0026 olmadan çalışır (0002 call_edge_function) ve yalnız sync-nba'ya mode=tick gönderir
   const before = (await db.query('select count(*)::int n from net.calls')).rows[0].n;
@@ -211,6 +214,29 @@ expect('D2: doküman nba-sync-tick ve skor-poll-log-cleanup takvimleri 0026 ile 
   `select jobname, schedule from cron.job where jobname in ('nba-sync-tick', 'skor-poll-log-cleanup', 'nba-sync-live') order by 1`)).rows.map((r) => [r.jobname, r.schedule]),
   (g) => JSON.stringify(g) === '[["nba-sync-tick","2-59/5 * * * *"],["skor-poll-log-cleanup","52 4 * * *"]]'
     && doc.includes('`nba-sync-tick` (`2-59/5 * * * *`)') && doc.includes('`skor-poll-log-cleanup` (`52 4 * * *`)'));
+
+// Döngü 22 (3.51): 0028 + A3b kontrolü + [K-API] kapatma bloğu, belgedeki metinle (ayrı, tam zincirli veritabanı:
+// yukarıdaki R3 geri dönüşü 0018 fonksiyonlarını sildi)
+{
+  const z = new PGlite();
+  await z.exec(STUB);
+  for (const f of files.filter((f) => f < '0028')) await z.exec(read(f));
+  const f28 = files.find((f) => f.startsWith('0028_'));
+  const cron = async () => JSON.stringify((await z.query('select jobname, schedule, command from cron.job order by 1')).rows);
+  const before = await cron();
+  const r28 = await z.exec(read(f28)).then(() => 'ok', (e) => e.message);
+  expect('0028 dosyası hatasız, cron değişmez', [r28, (await cron()) === before], ([r, same]) => r === 'ok' && same);
+  const q = async (sql) => z.exec(sql).then((r) => r.map((x) => x.rows), (e) => 'ERR ' + e.message);
+  const a3b = await q(B.a3b);
+  expect('A3b: football_paid_config belgedeki beklenen değer', Array.isArray(a3b) ? a3b[0]?.[0]?.football_paid_config : a3b,
+    (c) => c?.paid === false && c?.active === false && c?.features?.standings === true);
+  const k = await q(B.kapi);
+  const v = (await z.query(`select value from public.app_config where key = 'football_features'`)).rows[0]?.value;
+  expect('[K-API] kapatma bloğu hatasız, yalnız standings false', [typeof k === 'string' ? k : 'ok', v],
+    ([e, x]) => e === 'ok' && x?.standings === false && x?.smart_alarm === true);
+  expect('doküman: B5 tek komut npm run verify:api, anahtar env\'den', doc.includes('npm run verify:api') && doc.includes("$env:API_FOOTBALL_KEY = Read-Host"), (x) => x);
+  expect('doküman: B6 secret ayarlatmaz (Döngü 22)', /B6\. Secret yok/.test(doc) && !/B6[^\n]*API_FOOTBALL_PAID=1/.test(doc), (x) => x);
+}
 
 console.log(fails ? `\n${fails} FAIL` : '\nhepsi OK');
 process.exit(fails ? 1 : 0);

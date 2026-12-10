@@ -195,7 +195,8 @@ Deno.test('d16 8 (P2-6): send-nba-digest — team_follows / digest_log hatası �
   assert(!/error: 'team_follows' \}, 500\)|error: 'digest_log' \}, 500\)/.test(src), '500 erken dönüşü kalmamalı');
   assert(src.includes("return { error: 'team_follows' as const }") && src.includes("return { error: 'digest_log' as const }"));
   const push = serve.indexOf('await pushDigests(');
-  const rec = serve.indexOf('ensureRecaps(admin, games');
+  // Döngü 23 (P2-3): özet görevi startRecaps() içinde tanımlı, push'tan SONRA finally'de başlar
+  const rec = serve.indexOf('recapsP = startRecaps()');
   assert(push > 0 && rec > push, `${push} ${rec}`);
   assert(!serve.slice(push, rec).includes('return json('), 'push ile özet arasında erken dönüş yok');
 });

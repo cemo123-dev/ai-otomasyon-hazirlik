@@ -105,6 +105,23 @@ check('?paid=0: puan durumu kartı yok', (await p.getByText(/^Puan durumu/).coun
 check('?paid=0: "ücretli veri" metni yok', !(await p.evaluate(() => /ücretli veri/i.test(document.body.innerText))));
 await p.screenshot({ path: 'e2e/shots/s4-puan-ucretsiz-360.png' });
 
+// 3b) Döngü 22 [K-API] bayrakları: ücretli mod açık ama app_config.football_features.standings=false → kart yok;
+//     smart_alarm kapalı + halftime_auto açık → takip bandı yalnız devre arası raporunu vaat eder
+await p.goto(`${BASE}/match/9001?paid=1&featoff=standings,smart_alarm`, { timeout: 60000 });
+await p.getByRole('tab', { name: 'Özet' }).waitFor({ timeout: 30000 });
+await p.waitForTimeout(1500);
+check('featoff=standings: puan durumu kartı yok', (await p.getByText(/^Puan durumu/).count()) === 0);
+// takip bandı başlamamış maçta çizilir (9005)
+await p.goto(`${BASE}/match/9005?paid=1&featoff=standings,smart_alarm`, { timeout: 60000 });
+await p.getByText('🔔 Maçı takip et · devre arası raporu al', { exact: true }).waitFor({ timeout: 30000 });
+check('featoff=smart_alarm: takip bandı alarm vaat etmez, devre arası raporunu vaat eder', (await p.getByText(/akıllı alarm/).count()) === 0);
+await p.goto(`${BASE}/match/9005?paid=1`, { timeout: 60000 });
+await p.getByText('🔔 Maçı takip et · akıllı alarm ve devre arası raporu al', { exact: true }).waitFor({ timeout: 30000 });
+check('bayraklar açık: takip bandı iki özelliği vaat eder', true);
+await p.goto(`${BASE}/match/9001?paid=1&featoff=live_detail`, { timeout: 60000 });
+await p.getByText(/^Puan durumu/).first().waitFor({ timeout: 30000 });
+check('ilgisiz bayrak kapalıyken puan durumu görünür', true);
+
 // 4) Tablosu olmayan lig (önizlemede Premier League örneği): "Puan durumu yok"
 await p.goto(`${BASE}/match/9002`, { timeout: 60000 });
 await p.getByText('Puan durumu yok', { exact: true }).waitFor({ timeout: 30000 });

@@ -8,7 +8,7 @@ import { InviteCard } from '@/components/InviteCard';
 import { WaitlistSettingsCard } from '@/components/ProWaitlist';
 import { TeamLogo } from '@/components/TeamLogo';
 import { Card, CardTitle, InfoStrip } from '@/components/ui';
-import { useApiPaid } from '@/hooks/useApiPaid';
+import { useApiPaid, usePaidFeature } from '@/hooks/useApiPaid';
 import { useFollows } from '@/hooks/useFollows';
 import { resetInviteCache } from '@/hooks/useInvite';
 import { usePremium } from '@/hooks/usePremium';
@@ -47,6 +47,11 @@ export default function SettingsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const paidBySport: Record<Sport, boolean | null> = { football: useApiPaid('football'), nba: useApiPaid('nba') };
+  // Döngü 22: futbol alarm satırları kendi [K-API] bayrağına bakar (app_config.football_features)
+  const paidByKey: Partial<Record<keyof NotificationPrefs, boolean | null>> = {
+    pressure: usePaidFeature('smart_alarm'),
+    red_card: usePaidFeature('red_card'),
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,7 +109,7 @@ export default function SettingsScreen() {
         <Card>
           {ITEMS.map((it, i) => {
             // paid === null (bilinmiyor): anahtar açık kalır, yalnız nötr not gösterilir
-            const paid = it.paidOnly ? paidBySport[it.paidOnly] : null;
+            const paid = !it.paidOnly ? null : it.key in paidByKey ? (paidByKey[it.key] ?? null) : paidBySport[it.paidOnly];
             const soon = !!it.paidOnly && paid === false;
             return (
               <View key={it.key} style={[styles.row, i > 0 && styles.divider]}>

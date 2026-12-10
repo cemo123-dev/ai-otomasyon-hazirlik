@@ -65,7 +65,8 @@ Deno.test('D11 kod yolu: /standings yalnız sync-matches schedule içinde, paid 
   // API yolu tek yerde ve syncStandings bağımlılığı içinde
   assertEquals(src.match(/\/standings\?/g)?.length, 1);
   const call = src.slice(src.indexOf('await syncStandings('), src.indexOf('await syncStandings(') + 500);
-  assert(/\bpaid,/.test(call) && call.includes('/standings?league='), 'syncStandings paid + fetch birlikte');
+  // Döngü 22: paid = etkin mod VE [K-API] standings bayrağı
+  assert(/\bpaid: paid && footballFeature\('standings'\),/.test(call) && call.includes('/standings?league='), 'syncStandings paid + fetch birlikte');
   // syncStandings yalnız syncSchedule gövdesinde (canlı mod dakikalık; orada olmamalı)
   const sched = src.slice(src.indexOf('async function syncSchedule'), src.indexOf('async function claimStandings'));
   assert(sched.includes('await syncStandings('), 'syncStandings schedule içinde');

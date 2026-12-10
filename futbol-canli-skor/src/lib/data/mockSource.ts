@@ -30,6 +30,7 @@ import {
 import { NBA_SCENARIO_ID, nbaMatches, nbaScenarioBox, nbaScenarioPayload } from './nbaMockData';
 import { MOCK_LEAGUE_IDS, mockStandings } from './standingsMockData';
 import { normalizeInviteInput } from '../share';
+import { allFeatures, FOOTBALL_FEATURES } from '../paidFeatures';
 import type { ShowcaseItem, WaitlistStatus } from '../showcase';
 import { STORE_MODE } from '../storeMode';
 import type { DataSource, InviteState } from './types';
@@ -118,6 +119,12 @@ export function createMockSource(): DataSource {
     !(globalThis as { __skorMockOk?: boolean }).__skorMockOk;
   const failList = failOn('list');
   const failRecaps = failOn('recaps');
+  // e2e (Döngü 23, T8-1): ?digestmore=N → senaryo maçının N kopyası daha (toplam N+1 maç) (aynı gece, FT) → kartta "Tümünü gör (+N)"
+  const moreM = /[?&]digestmore=(\d)(?:&|$)/.exec(globalThis.location?.search ?? '');
+  const scenario = matches.get(NBA_SCENARIO_ID);
+  if (moreM && scenario) {
+    for (let i = 1; i <= Number(moreM[1]); i++) matches.set(9000009900 + i, { ...structuredClone(scenario), fixture_id: 9000009900 + i });
+  }
   // F1 önizlemesi: ?digest=1 → senaryo maçının iki takımı takipte, Gemini özeti hazır ("Gece ne oldu?" kartı;
   // saat kapısı önizlemede kalkar — bkz. hooks/useNbaRecaps.ts)
   const DIGEST_ON = /[?&]digest=1(?:&|$)/.test(globalThis.location?.search ?? '');
@@ -339,6 +346,15 @@ export function createMockSource(): DataSource {
       // (Pro futbol + ücretsiz NBA, 0018 senaryosu: e2e ?paid=1&nbapaid=0)
       if (urlOff('paid')) return false;
       return sport === 'nba' ? !urlOff('nbapaid') : true;
+    },
+
+    async footballPaidConfig() {
+      // e2e: ?paid=0 → ücretsiz; ?featoff=standings,smart_alarm → o [K-API] bayrakları kapalı (app_config.football_features)
+      const m = /[?&]featoff=([a-z_,]+)/.exec(globalThis.location?.search ?? '');
+      const off = new Set(m ? m[1].split(',') : []);
+      const features = allFeatures(true);
+      for (const f of FOOTBALL_FEATURES) if (off.has(f)) features[f] = false;
+      return { active: !urlOff('paid'), features };
     },
 
     async getStandings(leagueId) {

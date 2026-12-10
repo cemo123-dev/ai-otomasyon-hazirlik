@@ -86,5 +86,7 @@ Deno.test('kaynak: futbol tarafı FOOTBALL_PAID, "maç başladı" metni spora g�
   assert(/export const PAID = FOOTBALL_PAID;/.test(api));
   assert(!/NBA_PAID/.test(api));
   const te = code(files.find((f) => f.rel === '_shared/teamEvents.ts')!.text);
-  assert(/paid: paidFor\(sport, PAID_FLAGS\)/.test(te), 'teamEvents: kickoffBody spora göre bayrak almalı');
+  // Döngü 22: futbolda sync-matches etkin modu (paidOverride) verir; verilmezse spora göre secret bayrağı
+  assert(/const paid = paidOverride \?\? paidFor\(sport, PAID_FLAGS\);/.test(te), 'teamEvents: kickoffBody spora göre bayrak almalı');
+  assert(/kickoffBody\(\{ sport, paid, /.test(te));
 });

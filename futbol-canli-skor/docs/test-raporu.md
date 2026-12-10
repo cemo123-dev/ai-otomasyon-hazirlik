@@ -1646,3 +1646,81 @@ Yapan / zaman: test ajanı (kalite döngüsü 16), `date`: Thu Dec 10 15:56 TSS 
 
 **send-nba-digest deploy güvenli: EVET.** `nba_digest_enabled=false` iken `disabled` döner. Push özete bağlı değil.
 **1.1.0 istemciye OTA: HAYIR.** Bulgu 1: native yama sürümleri ve eklenti değişti. Önce yeni build (1.1.1) gerekli.
+
+## Döngü 17
+
+Yapan / zaman: test ajanı (kalite döngüsü 17), `date`: Thu Dec 10 16:15 TSS 2026. Kapsam: commit `67d6d77` (GELISTIRMELER 3.50, Döngü 21): sürüm 1.1.1, `src/lib/nightRecap.ts`, `useNbaRecaps` / `listNightNba`, `_shared/nbaRecaps.ts` (sahiplenme), `send-nba-digest` okuma hatası yolu, `ReportAi` `subject`.
+
+**Kontroller:** `tsc` 0 · `eslint src` 0 · `test:functions` 348 geçti / 0 başarısız · yeni `tests/nbaDigest_d17.test.ts` 3 geçti + 1 ignored (bulgu 1) · `deno check */index.ts` temiz · PGlite 7/7, 0 FAIL · `expo-doctor` 20/20 · e2e `night_recap_ui`, `digest_ui`, `ai_report_ui`, `largefont_ui`, `settings_error_ui`, `account_ui` geçti.
+
+**Doğrulananlar:**
+- Sürüm: app.json `version` 1.1.1, `runtimeVersion` `appVersion` (OTA'lar 1.1.0 ikilisine gitmez), eas.json `appVersionSource: remote` + preview/production `autoIncrement`. Ayarlardaki sürüm satırı `Constants.expoConfig.version` okuyor → 1.1.1.
+- TSİ: `nightWindow` sunucudaki `digestWindow` ile 6 anda birebir; AB yaz saati geçişleri (28 Mar / 31 Eki) etkilemiyor, çünkü `istanbulDayStartMs` sabit +3. Kart 08:59:59.999Z'de görünür, 09:00Z'de gizli (`d17 1-2`).
+- NBA sekmesinde ek sorgu yok: `useMatches.all` kullanılıyor; `screenIds` dizgesi canlı yoklamada değişmediği için yeniden okuma da yok. Futbol sekmesinde dar `listNightNba` sorgusu atılıyor: FT + pencere + `or(home/away in)`, en çok 20 satır, kimlikler `Number.isFinite` süzgeçli. `matches` herkese okunur (listMatches ile aynı). Yenileme ve odak `nightRefresh` ile kartı tazeliyor.
+- Sahiplenme: `upsert ignoreDuplicates` + `select` yalnız ekleyene satır döndürüyor. Eşzamanlı iki çalıştırma aynı maç için tek Gemini çağrısı yapıyor (`d16 6`).
+- Okuma hatasında 500: pg_cron/pg_net yeniden denemez. Sonraki geçiş (06:35) ya da elle çağrı `claim_nba_digest` sayesinde çift push yapmaz.
+- `subject`: her AI özetinde ayrı "Hata bildir"; etiket "Rockets–Lakers özeti: Hata bildir" biçiminde.
+
+| # | Önem | Bulgu | Yer / öneri |
+|---|---|---|---|
+| 1 | P2 | Sahip Gemini'de hata alırsa ya da Edge `waitUntil` sırasında ölürse satır `template`'te kalıyor. Satır var sayıldığı için sonraki geçişte yeniden denenmiyor; o maç kalıcı olarak AI özetsiz kalır. Şablon doğru metin olduğu için yalnız kalite kaybı. | `nbaRecaps.ts:59-68`. Öneri: `source='template' and model is null and created_at > now()-6h` satırlarını bir kez daha dene. Dene işareti için `model='attempt'` gibi bir alan kullan, böylece bekçi reddi tekrar denenmez. Test `d17 4` (ignored). |
+| 2 | P2 | Günlük sınır yalnız DB'deki `gemini` satırlarını sayıyor. Eşzamanlı iki çalıştırma aynı sayımı okuyup sınırı en çok 2 katına çıkarabilir. Bekçi reddi ve hatalı çağrılar sayılmıyor, ama maç başına en çok 1 deneme olduğu için toplam ≤ maç sayısı. | Kabul edilebilir (yalnız elle çalıştırma çakışmasında). İstenirse sayımı `model is not null` ile yap. |
+| 3 | P2 | `pushDigests` içinde `deliver` (Expo ağı) fırlatırsa yakalanmıyor: 500 döner, özet görevi hiç başlamaz. Sahiplenilmiş kullanıcılar o gün bildirimsiz kalır (çift gönderim yok). | `send-nba-digest/index.ts:195` çağrısını try/catch'e al; özeti `finally`'de başlat. |
+
+**1.1.1 AAB build'ine hazır: EVET.** Kapılar ve `expo-doctor` temiz, `runtimeVersion` 1.1.1'e geçti, versionCode EAS'ta otomatik artıyor. Bulgular yalnız sunucu (Edge) tarafında ve build'i engellemiyor.
+
+## 1.1.1 cihaz test listesi
+
+Yapan / zaman: test ajanı, `date`: Thu Dec 10 16:31 TSS 2026. Derleme: 1.1.1 AAB (versionCode 3, commit `67d6d77`), EAS `production` ortamı. Ortamda yalnız `EXPO_PUBLIC_SUPABASE_URL` ve `EXPO_PUBLIC_SUPABASE_ANON_KEY` var. RevenueCat, `PLAY_URL` ve `DOWNLOAD_URL` yok. Cihaz: Android (Play iç test ya da AAB'den `bundletool` APK). Hesap kimliği Ayarlar'da görünür. Test hesabı = `app_config.test_user_ids` listesindeki kimlik.
+
+**Ortam değişkeni yokluğu: kod kontrolü**
+
+| Değişken | Kod | Sonuç |
+|---|---|---|
+| `DOWNLOAD_URL` / `PLAY_URL` yok | `src/lib/growth.ts:23-31` `getDownloadUrl()` → `null` (önizleme değil) | "Paylaş" düğmesi ve davet kartı çizilmez. Davet kodu girme ve Install Referrer önerisi URL'den bağımsız çalışır. |
+| `REVENUECAT_ANDROID_KEY` yok | `purchases.ts:18`, `usePremium.tsx` `purchasesEnabled=false`, `paywall.tsx:34-37` | Normal kullanıcı `ComingSoonPaywall` görür; hap "✦ Pro · yakında" der. Simülasyon yalnız test hesabında açılır. `simulate_subscription` sunucuda `is_test_user()` ile korunuyor (0012). |
+| Supabase değişkenleri | `supabase.ts:13` | Biri eksikse uygulama sessizce ÖNİZLEME moduna (örnek veri) düşer. Madde 1.3 bunu yakalar. |
+| `PREVIEW_MODE` | yok → kapalı | `?digest=1`, `mockFail` vb. kapılar yalnız önizlemede (`useNbaRecaps.ts`, `mockSource.ts`). |
+
+**Riskler (P sırasıyla):**
+- **P2: test hesabında satın alma görünümü.** Test hesabında hap "Pro'ya geç" der ve paywall fiyatlı simülasyon planları gösterir (T6-2). Play incelemecisinin hesabı `test_user_ids`'e eklenmemeli.
+- **P2: OTA ortamı.** Bu derlemeye OTA yalnız `npm run update:prod` ile gider (`--channel production --environment production`, aynı değişken kümesi). `update:apk` preview kanalına gider, bu derlemeye ulaşmaz.
+
+| # | Adım | Beklenen | PASS/FAIL |
+|---|---|---|---|
+| 1.1 | Temiz kurulum, ilk açılış | Çökme yok. Splash ekranı, ardından "Takım seç" (F5) ekranı | |
+| 1.2 | Takım seçimini "Atla" ile geç | Ana ekran açılır; ikinci açılışta F5 yeniden çıkmaz | |
+| 1.3 | Ana ekran başlığı | "Skor+" ve uzun tarih ("10 Aralık Perşembe"). **ÖNİZLEME rozeti YOK** (rozet varsa Supabase değişkenleri gömülmemiş demektir: FAIL) | |
+| 1.4 | Ayarlar → sürüm satırı | "Sürüm 1.1.1" | |
+| 2.1 | İlk takip / zil (Android 13+) | Sistem bildirim izni istenir | |
+| 2.2 | İzni reddet, sonra Ayarlar'a gir | Uygulama çökmez. İzin uyarısı ya da yönlendirme görünür; anahtarlar okunur | |
+| 2.3 | Sistem ayarından izni ver, uygulamaya dön | Push token kaydı (Supabase `push_tokens` satırı) | |
+| 3.1 | Futbol ve NBA takımı takip et (maç ekranı ya da F5) | "★ Takip" filtresinde maçlar görünür. Ayarlar'daki takım listesinde görünür | |
+| 3.2 | Takibi bırak | Listeden ve filtreden düşer | |
+| 4.1 | Takipli futbol maçında başlama ya da devre arası (ya da elle `notify` tetikleyicisi) | Tek bildirim. Dokununca ilgili maç ekranı açılır | |
+| 4.2 | Uygulama kapalıyken (öldürülmüş) bildirime dokun | Uygulama açılır, doğru maç gelir | |
+| 5.1 | Test hesabıyla NBA takımı takip et (gece maçı olan) | `team_follows` satırı | |
+| 5.2 | **Elle aç (yalnız test):** SQL Editor'de `update public.app_config set value='true'::jsonb where key='nba_digest_enabled';` ardından HEMEN `select public.call_edge_function('send-nba-digest','{"pass":2}'::jsonb);` ve sonra **kapat**: `update public.app_config set value='false'::jsonb where key='nba_digest_enabled';` (açık kalırsa 06:05/06:35 UTC cron'u tüm takipçilere gönderir) | Fonksiyon logunda `pass=2 … claimed=1 sent=1`. Telefonda "Gece ne oldu?" bildirimi; gövde ≤ 178 karakter, "canlı/anlık" yok | |
+| 5.3 | Bildirime dokun | NBA maçı **Box Score** sekmesinde açılır. `nba_digest_log.opened_at` dolu | |
+| 5.4 | 5.2'deki çağrıyı tekrarla (yine aç → çağır → kapat) | İkinci bildirim YOK (`claimed=0`) | |
+| 5.5 | Ayarlar → "🌅 Sabah NBA Özeti" kapat, test satırını sil (`delete from public.nba_digest_log where user_id='<uuid>' and digest_date=current_date;`), 5.2'yi tekrarla | Bildirim yok. `pref_off=1`, log satırı yazılmaz | |
+| 5.6 | Test sonu | `nba_digest_enabled` = `false` (kontrol: `select value from app_config where key='nba_digest_enabled'`) | |
+| 6.1 | TSİ 12:00'den önce, takipli NBA takımı gece oynamışsa ana ekran | Listenin üstünde "🌙 Gece ne oldu?" kartı: skor satırı, varsa özet. AI özetinde "AI" hapı ve satır başına "Hata bildir" | |
+| 6.2 | Satıra dokun / "Tüm NBA maçları" | Maç ekranı açılır / NBA sekmesine geçer | |
+| 6.3 | Aşağı çekip yenile; uygulamadan çıkıp dön | Kart tazelenir, çift kart yok | |
+| 6.4 | TSİ 12:00 sonrası ya da NBA takibi yokken | Kart yok, boşluk yok | |
+| 7.1 | Ayarlar: tüm bildirim anahtarlarını değiştir, uygulamayı kapatıp aç | Değerler korunur (sunucu) | |
+| 7.2 | Hesap kimliği, gizlilik/KVKK, hesap silme girişleri | Açılır. Silme onay ister (gerçek hesapta denemeyin) | |
+| 8.1 | AI içeriğinde (maç analizi ya da gece özeti) "Hata bildir" | Sayfa açılır. Seçim yokken "Gönder" pasif (gri). Seç → Gönder → "Hata bildirildi" | |
+| 8.2 | Aynı içerikte tekrar bildir | Tekrar kayıt yok (`ok`). Arayüz "bildirildi" kalır | |
+| 9.1 | Normal hesapla Pro hapına dokun | "✦ Pro · yakında" ekranı. Fiyat ya da satın alma düğmesi YOK | |
+| 9.2 | Test hesabıyla Pro hapı | Simülasyon paywall'u. Abone ol → Pro içerik açılır (yalnız test) | |
+| 9.3 | Maç ekranı / ayarlar | "Paylaş" düğmesi ve davet kartı GÖRÜNMEZ (`DOWNLOAD_URL` yok) | |
+| 10.1 | Android yazı boyutu en büyük / ekran boyutu varsayılan, 360 dp cihaz | Başlık iki satır, marka bölünmez. Tarih kırpılmaz. Gece kartı, puan durumu, hata bildir sayfası taşmaz | |
+| 10.2 | ×1.3 ile Ayarlar ve maç sekmeleri | Metin kırpılmaz, düğmeler ≥ 48 dp | |
+| 11.1 | Uçak modunda soğuk açılış | Hata durumu ve "Yeniden dene". Çökme yok | |
+| 11.2 | Açıkken ağ kesilir, sonra gelir | Yenileme hatası bandı; ağ gelince yenile çalışır | |
+| 11.3 | Çevrimdışı ayar değiştir | Hata mesajı. Değer geri alınır ya da uyarılır (sessiz kayıp yok) | |
+| 12.1 | `npx eas-cli@latest update:list` (ya da EAS panosu) | Kanal `production`, runtime `1.1.1`. Derlemenin `expo-updates` kanalı production | |
+| 12.2 | (İsteğe bağlı, zararsız bir metin değişikliğiyle) `npm run update:prod` → uygulamayı iki kez soğuk aç | Yeni JS iner, ikinci açılışta görünür. 1.1.0 cihazlar bu OTA'yı ALMAZ | |
+| 12.3 | 1.1.0'dan Play üzerinden 1.1.1'e güncelle | Takipler, ayarlar ve oturum korunur (aynı anonim hesap) | |

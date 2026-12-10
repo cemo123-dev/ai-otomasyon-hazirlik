@@ -13,6 +13,7 @@ import {
   mapPlayerMatchRows,
   paidActive,
   primeQuota,
+  refreshPaidConfig,
   type PlayerMatchRow,
 } from '../_shared/apiFootball.ts';
 import { generateJson } from '../_shared/gemini.ts';
@@ -88,6 +89,7 @@ Deno.serve(async (req) => {
     // Kota bekçisi: maç önü raporu isteğe bağlıdır; futbolun günlük sabit işlerinin rezervi yenmez
     // (NBA kotası ayrıdır). Maç başına ilk 11 sorgusu ayrıca request_match_preview'da sınırlıdır
     // (0016: en fazla 4, 10 dk arayla); burada sorgu atılmadığı için sorgu hakkı iade edilir.
+    await refreshPaidConfig(admin); // Döngü 22: tek anahtar (app_config.api_paid)
     await primeQuota(KEY);
     if (!hasQuotaForOptional()) {
       return notReady(`kota rezervi korunuyor (kalan ${lastQuotaRemaining()})`, match.preview_attempts, true);

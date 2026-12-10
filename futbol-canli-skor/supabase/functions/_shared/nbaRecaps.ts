@@ -6,6 +6,12 @@
 // sahiplendi ya da özet zaten var) o maç için Gemini çağırmaz. Sahip, Gemini özeti bekçiden geçerse satırı
 // `source='gemini'` olarak günceller (yalnız hâlâ 'template' ise). Migration gerekmez (0027 kısıtları yeterli:
 // recap boş olamaz, source gemini|template). Kart bu arada şablon metni gösterebilir; sonra AI metni gelir.
+//
+// Yeniden deneme (Döngü 23, test-raporu Döngü 17 P2-1): Gemini hatası, bekçi reddi, sınır/anahtar yokluğu ya da
+// waitUntil ölümü satırı `source='template', model=null` bırakır. Sonraki geçiş bu satırı BİR KEZ daha dener:
+// `model` null → RECAP_RETRY_MARK koşullu güncellemesiyle (compare-and-set) sahiplenir; yalnız güncelleyen çalıştırma
+// Gemini çağırır. İkinci deneme de olmazsa işaret kalır → bir daha denenmez (sınırsız döngü yok). Migration gerekmez
+// (0027 `model text` boş olabilir; şablon satırında başka anlamı yok).
 import type { GeminiUsage } from './gemini.ts';
 import {
   allowedNumbers,
@@ -20,6 +26,8 @@ import {
 import { chunk } from './syncUtils.ts';
 
 export const RECAP_CAP_DEFAULT = 20;
+/** Şablon satırında "ikinci deneme sahiplenildi" işareti (nba_game_recaps.model). Gemini satırında model adı durur */
+export const RECAP_RETRY_MARK = 'retry';
 const IN_CHUNK = 100;
 
 // deno-lint-ignore no-explicit-any
@@ -43,7 +51,16 @@ export type RecapOpts = {
   nowMs?: number;
 };
 
-export type RecapStat = { gemini: number; template: number; skipped: number; failed: number; input: number; output: number };
+export type RecapStat = {
+  gemini: number;
+  template: number;
+  skipped: number;
+  failed: number;
+  /** ikinci deneme sahiplenilen şablon satırı sayısı */
+  retried: number;
+  input: number;
+  output: number;
+};
 
 /** Özet üretilecek maç: FT + skorlu + box'lı */
 export const recapReady = (g: DigestGame) =>
@@ -52,17 +69,23 @@ export const recapReady = (g: DigestGame) =>
 /** FT + box'lı + özeti olmayan maçlara özet. Maç başına try/catch; bir maçın hatası diğerlerini durdurmaz. */
 export async function ensureRecaps(db: RecapDb, games: DigestGame[], o: RecapOpts): Promise<RecapStat> {
   const tag = o.tag ?? 'nba-recaps';
-  const stat: RecapStat = { gemini: 0, template: 0, skipped: 0, failed: 0, input: 0, output: 0 };
+  const stat: RecapStat = { gemini: 0, template: 0, skipped: 0, failed: 0, retried: 0, input: 0, output: 0 };
   const cands = games.filter(recapReady);
   if (!cands.length) return stat;
   const have = new Set<number>();
+  /** şablon + henüz yeniden denenmemiş (model null): bir kez daha denenir */
+  const retry = new Set<number>();
   for (const part of chunk(cands.map((g) => g.fixture_id), IN_CHUNK)) {
-    const { data, error } = await db.from('nba_game_recaps').select('fixture_id').in('fixture_id', part);
+    const { data, error } = await db.from('nba_game_recaps').select('fixture_id, source, model').in('fixture_id', part);
     if (error) {
       console.error(`[${tag}] nba_game_recaps okunamadı:`, error.message);
       return stat;
     }
-    for (const r of data ?? []) have.add(Number(r.fixture_id));
+    for (const r of data ?? []) {
+      const id = Number(r.fixture_id);
+      if (r.source === 'template' && r.model === null) retry.add(id);
+      else have.add(id);
+    }
   }
   const todo = cands.filter((g) => !have.has(g.fixture_id));
   if (!todo.length) return stat;
@@ -79,15 +102,36 @@ export async function ensureRecaps(db: RecapDb, games: DigestGame[], o: RecapOpt
 
   for (const g of todo) {
     try {
-      // 1) Sahiplen: şablon satırı ekle; yalnız ekleyen çalıştırma satırı geri alır
-      const { data: claimed, error: insErr } = await db
-        .from('nba_game_recaps')
-        .upsert({ fixture_id: g.fixture_id, recap: fallbackRecap(g), source: 'template' }, { onConflict: 'fixture_id', ignoreDuplicates: true })
-        .select('fixture_id');
-      if (insErr) throw new Error(insErr.message);
-      if (!claimed?.length) {
-        stat.skipped++; // başka çalıştırma sahiplendi / özet var: Gemini çağrılmaz
-        continue;
+      if (retry.has(g.fixture_id)) {
+        // 1b) İkinci deneme: çağrı yapılamayacaksa hak harcanmaz (işaret konmaz, sonraki geçiş dener)
+        if (!o.apiKey || used >= cap) {
+          stat.skipped++;
+          continue;
+        }
+        const { data: re, error: reErr } = await db
+          .from('nba_game_recaps')
+          .update({ model: RECAP_RETRY_MARK })
+          .eq('fixture_id', g.fixture_id)
+          .eq('source', 'template')
+          .is('model', null)
+          .select('fixture_id');
+        if (reErr) throw new Error(reErr.message);
+        if (!re?.length) {
+          stat.skipped++; // başka çalıştırma yeniden denemeyi sahiplendi
+          continue;
+        }
+        stat.retried++;
+      } else {
+        // 1) Sahiplen: şablon satırı ekle; yalnız ekleyen çalıştırma satırı geri alır
+        const { data: claimed, error: insErr } = await db
+          .from('nba_game_recaps')
+          .upsert({ fixture_id: g.fixture_id, recap: fallbackRecap(g), source: 'template' }, { onConflict: 'fixture_id', ignoreDuplicates: true })
+          .select('fixture_id');
+        if (insErr) throw new Error(insErr.message);
+        if (!claimed?.length) {
+          stat.skipped++; // başka çalıştırma sahiplendi / özet var: Gemini çağrılmaz
+          continue;
+        }
       }
       // 2) Sahip: sınır altındaysa Gemini; bekçiden geçerse satırı yükselt
       let recap: string | null = null;

@@ -139,7 +139,15 @@ async function pushDigests(games: DigestGame[], pass: 1 | 2, dayKey: string, fea
       });
     }
   }
-  const sent = await deliver(admin, messages, TAG);
+  // Döngü 23 (test-raporu Döngü 17 P2-3): gönderim hatası fırlatmaz; sahiplenilen kullanıcılar bugün tekrar almaz
+  // (claim yazıldı), hata 500 ile cron loguna düşer ve özet görevi yine başlar.
+  let sent: number;
+  try {
+    sent = await deliver(admin, messages, TAG);
+  } catch (e) {
+    console.error(`[${TAG}] push gönderilemedi (${messages.length} mesaj):`, e instanceof Error ? e.message : String(e));
+    return { error: 'deliver' as const, claimed: claimed.size };
+  }
   return {
     error: null,
     users: digests.size,
@@ -191,30 +199,42 @@ Deno.serve(async (req) => {
   // 3) Maç başına özet push'tan SONRA üretilir (Döngü 15 bulgu 2): yavaş Gemini push'u geciktirmesin ve pg_net'in
   // 60 sn zaman aşımında geçiş kaybolmasın. Bkz. 9).
 
-  // 4-8) Push (özetten ÖNCE; Döngü 15 bulgu 2). Alıcı/log okunamazsa push atlanır, özet yine üretilir (Döngü 16 bulgu 7).
-  const push = await pushDigests(games, pass, dayKey, featured);
-
   // 9) Özetler: EdgeRuntime.waitUntil varsa arka planda (yanıt hemen döner), yoksa push'tan sonra sıralı.
   // Push yalnız DB sayılarından kurulduğu için özete bağlı değildir.
-  const recapTask = ensureRecaps(admin, games, {
-    capCfg: cfg.nba_recap_daily_cap,
-    apiKey: Deno.env.get('GEMINI_API_KEY') ?? null,
-    model: MODEL,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    generate: generateJson,
-    tag: TAG,
-  })
-    .then((r) => {
-      console.log(
-        `[${TAG}] recaps pass=${pass} +${r.gemini + r.template}(gemini ${r.gemini}, template ${r.template}, skipped ${r.skipped}, failed ${r.failed}) in=${r.input} out=${r.output}`,
-      );
-      return r;
+  const startRecaps = () => {
+    const recapTask = ensureRecaps(admin, games, {
+      capCfg: cfg.nba_recap_daily_cap,
+      apiKey: Deno.env.get('GEMINI_API_KEY') ?? null,
+      model: MODEL,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      generate: generateJson,
+      tag: TAG,
     })
-    .catch((e) => {
-      console.error(`[${TAG}] recaps HATA`, e instanceof Error ? e.message : String(e));
-      return null;
-    });
-  const recaps = edgeRuntime ? (edgeRuntime.waitUntil(recapTask), 'background' as const) : await recapTask;
+      .then((r) => {
+        console.log(
+          `[${TAG}] recaps pass=${pass} +${r.gemini + r.template}(gemini ${r.gemini}, template ${r.template}, retried ${r.retried}, skipped ${r.skipped}, failed ${r.failed}) in=${r.input} out=${r.output}`,
+        );
+        return r;
+      })
+      .catch((e) => {
+        console.error(`[${TAG}] recaps HATA`, e instanceof Error ? e.message : String(e));
+        return null;
+      });
+    return edgeRuntime ? (edgeRuntime.waitUntil(recapTask), Promise.resolve('background' as const)) : recapTask;
+  };
+
+  // 4-8) Push (özetten ÖNCE; Döngü 15 bulgu 2). Alıcı/log okunamazsa push atlanır, özet yine üretilir (Döngü 16 bulgu 7).
+  // Döngü 23 (P2-3): push beklenmedik biçimde fırlatsa da özet görevi finally'de başlar.
+  let push: Awaited<ReturnType<typeof pushDigests>> | { error: 'push' } = { error: 'push' };
+  let recapsP: ReturnType<typeof startRecaps> | null = null;
+  try {
+    push = await pushDigests(games, pass, dayKey, featured);
+  } catch (e) {
+    console.error(`[${TAG}] push HATA`, e instanceof Error ? e.message : String(e));
+  } finally {
+    recapsP = startRecaps();
+  }
+  const recaps = await recapsP;
 
   const out = { ok: push.error === null, pass, day: dayKey, games: games.length, ft, recaps, ...push };
   console.log(

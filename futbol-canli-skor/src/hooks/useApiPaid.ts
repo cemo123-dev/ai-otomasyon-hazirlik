@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { dataSource } from '@/lib/data';
+import { featureEnabled, type FootballFeature, type FootballPaidConfig } from '@/lib/paidFeatures';
 import type { Sport } from '@/lib/types';
 
 // Sunucu yapılandırması (plan bayrağı, fikstür gün sayısı) nadiren değişir: anahtar başına tek istek paylaşılır.
@@ -77,4 +78,13 @@ export function useApiPaid(sport: Sport = 'football'): boolean | null {
  */
 export function useFixtureDaysAhead(enabled: boolean): number | null {
   return useServerValue<number>(enabled ? 'fixtureDaysAhead' : null, () => dataSource.fixtureDaysAhead());
+}
+
+/**
+ * Döngü 22: futbol [K-API] özelliği açık mı (ücretli mod etkin VE app_config.football_features'ta kapatılmamış).
+ * Tek anahtar api_paid; plan 'degraded' iken false. null = bilinmiyor (nötr metin, ücretli vaat yok).
+ */
+export function usePaidFeature(feature: FootballFeature): boolean | null {
+  const cfg = useServerValue<FootballPaidConfig>('footballConfig', () => dataSource.footballPaidConfig());
+  return featureEnabled(cfg, feature);
 }

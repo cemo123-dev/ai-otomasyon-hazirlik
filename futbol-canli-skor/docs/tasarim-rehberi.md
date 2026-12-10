@@ -1416,3 +1416,47 @@ Amaç: sabah açılışta takip edilen NBA takımının gece sonucunu tek bakı�
 - **AI özeti yoksa/geç gelirse:** özet satırı hiç çizilmez; skor tek başına kalır, AI etiketi gösterilmez. Özet yüklenirken iskelet yok (skor önce gelir, metin sonradan gelir, yükseklik sıçraması kabul edilir ama kart `minHeight` ile sabitlenir).
 - **Hata bildir:** özet gösteriliyorsa kartın altında `ReportAi` (tek yer, satır başına değil kart başına).
 - **Kontrol:** 360 px x1.3 ekran görüntüsü (`gece-kart-360-x1.3`), boş/yükleniyor/hata için ayrı üç çekim; taşma ve 44 px hit alanı `check()` ile doğrulanır.
+
+
+## Tasarım incelemesi (tur 8)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-10 16:15, commit `67d6d77` ("Gece ne oldu?" + NbaRecapCard).
+Yöntem: kod incelemesi (`NbaRecapCard.tsx`, `index.tsx`, `ReportAi.tsx`). Önizleme açık (HTTP 200) ama 360 px / x1.3 ekran görüntüsü alınmadı; piksel doğrulaması AÇIK (`?digest=1`, `gece-kart-360-x1.3`, boş/yükleniyor/hata çekimleri).
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| Kart yerleşimi | **ONAY** | surface/border/radius.lg/space(4); başlık 16/22/800, AI hapı 11/14, `maxFontScale(1.3)` her metinde. Gizliyken `null` (boşluk yok). |
+| Durumlar | **ONAY** | hidden: çizilmez. error: "Gece sonuçları alınamadı." + `secondary` "Yeniden dene" (48). Yükleniyor: kart maçlar bilinene dek çizilmez (iskelet yerine; spec'ten bilinçli sapma, sıçrama yok, kabul). |
+| AI etiketi | **ONAY** | Yalnız `source === 'gemini'` özet varken, a11y etiketi var. |
+| Satır (NbaRecapCard) | **ONAY** | minHeight 64, kazanan `text`/kaybeden `textMuted`, tabular-nums, özet 14/20 en çok 4 satır, `resultLabel` sonuç cümlesi. Pressable içinde iç içe düğme yok. |
+| Hata bildir | **ONAY (sapma kabul)** | Spec "kart başına" demişti; kod satır başına, özet başına (her AI özeti ayrı bildirilir, daha doğru). `minHeight` 44, hitSlop var. |
+| "+N maç daha" / "Tümünü gör" | **DÜZELT (P3)** | T8-1: ikisi de aynı `onShowAll`'a gidiyor ve alt alta iki bağlantı oluyor; N>0 iken "+N maç daha" satırı "Tümünü gör" ile birleşsin ("Tümünü gör (+N)") ya da biri kaldırılsın. Görsel gürültü, işlev kaybı yok. |
+| Hata bildir rengi | **NOT** | `accent` 13/18 bağlantı; kart içinde "Tümünü gör" ile aynı renk, ayrım için yeterli (ikon ⚑). |
+
+### Mağaza görseli 07
+`store/07-bildirim-ayarlari.png` ayarlar listesini gösteriyor; yeni "🌅 Sabah NBA Özeti" satırı listeyi uzatıyor ve ekran görüntüsü mevcut uygulamayla uyuşmuyor. **Tavsiye: GÜNCELLE**, ama Play Store gönderimi bekliyorsa tek seferde, diğer eksik çekimlerle birlikte. Eski görsel yanıltıcı değil (eksik özellik gösteriyor, olmayan bir şey vaat etmiyor); acil değil. Yeni çekimde satır görünür kalmalı (ilk 5 satır içinde).
+
+### T5-7 eksik çekim listesi (güncel)
+- `f2-vitrin-etiket-360`: hâlâ yok (AÇIK).
+- `f2-ayarlar-liste-360`: hâlâ yok (AÇIK); artık "Sabah NBA Özeti" satırını da içermeli.
+- Yeni: `gece-kart-360-x1`, `gece-kart-360-x1.3`, `gece-kart-hata-360`, `gece-kart-bos` (kartın olmadığını doğrulayan çekim), `07-bildirim-ayarlari` yenilenmiş.
+- Mevcut `f2-*` çekimleri: bant, paywall, rozet, ucretsiz-takip, vitrin-ai, vitrin-listede (tamam).
+
+
+## Tasarım incelemesi (tur 9)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-10 16:30. Piksel doğrulaması: Playwright, 360 px, deviceScaleFactor 2, `scaleFonts(1.3)`. Görüntüler repo dışında: `C:\Users\silve\AppData\Local\Temp\claude\3b2f0e4a415f28a1\81f016d0-c05e-45db-ba40-2473d9780348\scratchpad\shots9` (gece-kart-360-x1, gece-kart-360-x1.3, gece-ana-360-x1.3, gece-kart-hata-360, gece-kart-bos-360, f2-ayarlar-liste-360, f2-vitrin-etiket-360).
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| Kart x1, 360 px | **ONAY** | Kart 328 px, taşma yok, sayfa 360 px. Düğmeler: satır 128, Hata bildir 44, Tümünü gör 44. |
+| Kart x1.3 skor satırı | **DÜZELT (P2)** | **T9-1:** x1.3'te "COM" kısaltması "104" skoruna biniyor (ekranda "COM104 – 115 VİP"). `overflow` kontrolü bunu yakalamadı (metin kutusu taşmıyor, komşu kutuya biniyor). Çözüm: `score` `flexShrink: 0`, `team` `flex: 1` + `minWidth: 0`, kısaltma `numberOfLines: 1`; ya da x1.3'te logoyu 24 px yap / kısaltmayı gizle. e2e'ye ardışık kutuların kesişmediği kontrolü eklenmeli. |
+| Kısaltma büyük harf | **DÜZELT (P3)** | **T9-2:** `toLocaleUpperCase('tr')` "Vipers" → "VİP" (noktalı İ). İngilizce takım adları için 'en' / locale'siz `toUpperCase()`. |
+| Hata bildir / Tümünü gör | **ONAY (küçük)** | Mavi 13/18 `accent` (5.57:1), 44 px. Hata bildir sol kenarı başlıktan ~5 px solda (satır dolgusu space(1) yok); P3, kabul edilebilir. T8-1 (iki bağlantı) bu çekimde N=0 olduğundan görünmüyor. |
+| Özet metni x1.3 | **ONAY** | 3 satır, kırpılma yok; "34-/22'lik" satır sonunda bölünüyor (P3, kabul). |
+| Hata durumu | **ONAY** | "Gece sonuçları alınamadı." textMuted + "Yeniden dene" 48 px, kart başlığı AI hapsız, ton sakin. |
+| Boş durum | **ONAY** | Kart sayısı 0, boşluk yok. |
+| Ayarlar: Sabah NBA Özeti | **ONAY (not)** | Anahtar listede **6.** satır (5 değil); 360x780'de tamamen görünür (üst 665 px). Kısa ekranda (≤700 px) kaydırma gerekir. Mağaza 07 için çekimde satır görünür kalıyor, kaydırma gerekmez. Metin en dash "09:00–09:35" tamam, kontrast textMuted 6.0:1. Anahtarlar aralıklı, hit alanı yeterli. |
+| Vitrin etiketi (f2-vitrin-etiket) | **ONAY** | Altın (`pro`) başlık 12/16, açıklama textMuted, kutu taşmıyor (28–332 px). AI Taktik sekmesi seçili, kilit yok. |
+
+Eksik çekim durumu (T5-7): `f2-vitrin-etiket-360` ve `f2-ayarlar-liste-360` artık var (yalnız scratchpad'de; repoya `e2e/shots/` altına alınması koordinatöre bırakıldı). Gece kartı çekimleri tamam. Açık: T9-1 düzelmeden mağaza çekimi yapılmasın.

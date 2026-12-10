@@ -1,5 +1,17 @@
 import { FOOTBALL_PAID } from './paidFlags.ts';
 import {
+  ALL_FEATURES_ON,
+  featureOn,
+  type FeatureFlags,
+  type FootballFeature,
+  footballConfigured,
+  nextPlanGate,
+  paidModeActive,
+  parsePaidConfig,
+  type PlanGate,
+  UNVERIFIED_RETRY_MS,
+} from './paidMode.ts';
+import {
   createQuotaGuard,
   DEFAULT_RESERVES,
   envNumber,
@@ -57,17 +69,58 @@ type Json = any;
 
 // Ücretsiz plan: dakikada en fazla 10 istek → istekler arası ~6,5 sn bekle (ücretli planda bekleme yok)
 // Bayrak YALNIZ futbolun (API_FOOTBALL_PAID); NBA kendi bayrağını okur (bkz. paidFlags.ts)
-// PAID = secret (API_FOOTBALL_PAID). Gerçek mod paidActive(): secret açık VE /status planı ücretli (3.39).
+// PAID = secret (API_FOOTBALL_PAID; Döngü 22'den beri isteğe bağlı). Tek anahtar app_config.api_paid (paidMode.ts):
+// paidConfigured() = secret açık YA DA DB api_paid=true. Gerçek mod paidActive(): yapılandırıldı VE /status planı
+// ücretli DOĞRULANDI (3.39 + Döngü 22: doğrulanmadan ücretli moda girilmez).
 export const PAID = FOOTBALL_PAID;
 /**
- * 3.39 Ücretli plan sona erme emniyeti: secret açıkken /status "ücretli değil" derse (Free, active=false, end geçti,
+ * 3.39 Ücretli plan sona erme emniyeti: /status "ücretli değil" derse (Free, active=false, end geçti,
  * limit_day ≤ 100) bu instance ücretsiz moda düşer: 6,5 sn aralık, ücretsiz rezerv, ids= yok, ücretsiz takvim.
  * Plan yeniden ücretli görünürse kendiliğinden geri döner. Yalnız futbol; NBA (nbaApi.ts) bunu okumaz.
  */
-let planDegraded = false;
-export const paidActive = () => PAID && !planDegraded;
+let planGate: PlanGate = 'unverified';
+/** DB api_paid (0028 football_paid_config, yoksa 0018 api_paid_for); okunamadıysa null (yalnız secret) */
+let dbPaid: boolean | null = null;
+let featureFlags: Readonly<FeatureFlags> = ALL_FEATURES_ON;
+let configReadAt = 0;
+export const PAID_CONFIG_TTL_MS = 60_000;
+export const paidConfigured = () => footballConfigured(PAID, dbPaid);
+export const paidActive = () => paidModeActive(paidConfigured(), planGate);
+/** [K-API] özelliği bu çağrıda açık mı (ücretli mod etkin VE app_config.football_features'ta kapatılmamış) */
+export const footballFeature = (f: FootballFeature) => featureOn(paidActive(), featureFlags, f);
 const minGapMs = () => (paidActive() ? 0 : 6500);
 let lastCallAt = 0;
+
+type RpcDb = { rpc(fn: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }> };
+
+/**
+ * Döngü 22: tek anahtar. app_config.api_paid ve football_features en çok PAID_CONFIG_TTL_MS'de bir okunur.
+ * 0028 yoksa (PGRST202) 0018 api_paid_for('football') okunur, özellikler açık sayılır. Hata → son bilinen değer.
+ */
+export async function refreshPaidConfig(db: RpcDb, now = Date.now()): Promise<void> {
+  if (configReadAt && now - configReadAt < PAID_CONFIG_TTL_MS) return;
+  configReadAt = now;
+  try {
+    const { data, error } = await db.rpc('football_paid_config');
+    if (!error) {
+      const cfg = parsePaidConfig(data);
+      if (cfg) {
+        dbPaid = cfg.dbPaid;
+        featureFlags = cfg.features;
+        return;
+      }
+    }
+    const old = await db.rpc('api_paid_for', { p_sport: 'football' });
+    if (!old.error && typeof old.data === 'boolean') {
+      dbPaid = old.data;
+      featureFlags = ALL_FEATURES_ON;
+    } else if (old.error) {
+      console.warn('[api-football] plan ayarı okunamadı; son bilinen değer:', old.error.message);
+    }
+  } catch (e) {
+    console.warn('[api-football] plan ayarı okunamadı; son bilinen değer:', e instanceof Error ? e.message : e);
+  }
+}
 
 /**
  * KOTA BEKÇİSİ — API-Football kendi 100/gün kotasına sahiptir (NBA ayrı; bkz. _shared/quota.ts).
@@ -96,8 +149,8 @@ export const hasQuotaForStatus = () => quota.allows(STATUS_QUOTA_FLOOR);
  * UTC gününe aitse (gece yarısı sıfırlama) ya da ~10 dk'dan eskiyse yeniden sorulur. Hata akışı durdurmaz.
  */
 export async function primeQuota(key: string): Promise<void> {
-  // Ücretli secret: /status zaten plan kontrolünde okunur (kalan kotayı da tazeler)
-  if (PAID) {
+  // Ücretli mod yapılandırıldıysa /status zaten plan kontrolünde okunur (kalan kotayı da tazeler)
+  if (paidConfigured()) {
     await checkPaidPlan(key);
     return;
   }
@@ -116,13 +169,15 @@ export type PlanCheck = { status: FootballPlanStatus | null; verdict: PlanVerdic
 let planCheckedAt = 0;
 
 /**
- * 3.39: secret açıkken /status ile planı doğrular (en çok QUOTA_TTL_MS'de bir; /status günlük kotaya sayılmaz).
- * Yeni bilgi yoksa (secret kapalı ya da TTL dolmadı) null döner. Ağ/biçim hatasında mod DEĞİŞMEZ (unknown).
- * Kararlar saf fonksiyonlardadır (quota.ts: parsePlanStatus, paidPlanVerdict; Deno testli).
+ * 3.39: ücretli mod yapılandırıldıysa /status ile planı doğrular (/status günlük kotaya sayılmaz). Doğrulanmışken
+ * en çok QUOTA_TTL_MS'de bir, doğrulanmamışken UNVERIFIED_RETRY_MS'de bir. Yeni bilgi yoksa null döner.
+ * Ağ/biçim hatasında kapı DEĞİŞMEZ (unknown; doğrulanmamışsa ücretsiz yol sürer).
+ * Kararlar saf fonksiyonlardadır (quota.ts: parsePlanStatus, paidPlanVerdict; paidMode.ts: nextPlanGate).
  */
 export async function checkPaidPlan(key: string, now = Date.now()): Promise<PlanCheck | null> {
-  if (!PAID) return null;
-  if (planCheckedAt && now - planCheckedAt < QUOTA_TTL_MS) return null;
+  if (!paidConfigured()) return null;
+  const ttl = planGate === 'paid' ? QUOTA_TTL_MS : UNVERIFIED_RETRY_MS;
+  if (planCheckedAt && now - planCheckedAt < ttl) return null;
   planCheckedAt = now;
   let status: FootballPlanStatus | null = null;
   try {
@@ -135,17 +190,16 @@ export async function checkPaidPlan(key: string, now = Date.now()): Promise<Plan
     console.warn('[quota] /status okunamadı; plan modu korunuyor:', e instanceof Error ? e.message : e);
   }
   const verdict = paidPlanVerdict(status, now);
+  const prev = planGate;
+  planGate = nextPlanGate(prev, verdict.state);
   if (verdict.state === 'degraded') {
-    // Yüksek sesli: her kontrolde (≤ 10 dk'da bir) tekrarlanır ki loglarda kaçmasın
+    // Yüksek sesli: her kontrolde tekrarlanır ki loglarda kaçmasın
     console.error(`[quota] ÜCRETLİ PLAN AKTİF DEĞİL — ücretsiz moda düşüldü (${verdict.reasons.join(', ')})`);
-    planDegraded = true;
-    idsParamBlocked = true; // ücretsiz plan ids= kabul etmez; boşa istek harcanmasın
   } else if (verdict.state === 'paid') {
-    if (planDegraded) console.warn('[quota] ücretli plan yeniden aktif — ücretli moda dönüldü');
-    planDegraded = false;
-    idsParamBlocked = idsRejected;
+    if (prev === 'degraded') console.warn('[quota] ücretli plan yeniden aktif — ücretli moda dönüldü');
+    else if (prev === 'unverified') console.log('[quota] ücretli plan doğrulandı — ücretli mod açık');
   } else {
-    console.warn(`[quota] plan bilgisi okunamadı; mod korunuyor (${planDegraded ? 'ücretsiz' : 'ücretli'})`);
+    console.warn(`[quota] plan bilgisi okunamadı; mod korunuyor (${planGate === 'paid' ? 'ücretli' : 'ücretsiz'})`);
   }
   return { status, verdict, at: now };
 }
@@ -168,10 +222,10 @@ export async function apiGet(path: string, key: string): Promise<Json[]> {
 
 /** Ücretsiz planda tek çalıştırmada tek tek çekilecek en fazla maç (günlük 100 istek kotası) */
 export const MAX_SINGLE_FETCH = Number(Deno.env.get('API_FOOTBALL_MAX_SINGLE_FETCH') ?? 3);
-// Ücretli plana geçince Edge Function secret'ı API_FOOTBALL_PAID=1 yapın (toplu ids= çekimi açılır)
-let idsParamBlocked = !PAID;
+// Toplu ids= çekimi yalnız ücretli modda (paidActive; ücretsiz plan ids= kabul etmez, boşa istek harcanmasın)
 /** API ids= parametresini gerçekten reddetti mi (plan ücretliye dönünce yeniden denenmesin) */
-let idsRejected = !PAID;
+let idsRejected = false;
+const idsParamBlocked = () => !paidActive() || idsRejected;
 
 /**
  * Olay, istatistik, kadro ve oyuncu verisiyle maç detayı.
@@ -180,7 +234,7 @@ let idsRejected = !PAID;
  */
 export async function getFixturesByIds(ids: number[], key: string): Promise<Json[]> {
   const out: Json[] = [];
-  if (!idsParamBlocked) {
+  if (!idsParamBlocked()) {
     try {
       for (let i = 0; i < ids.length; i += 20) {
         out.push(...(await apiGet(`/fixtures?ids=${ids.slice(i, i + 20).join('-')}`, key)));
@@ -188,8 +242,7 @@ export async function getFixturesByIds(ids: number[], key: string): Promise<Json
       return out;
     } catch (e) {
       if (!(e instanceof Error && /ids parameter/i.test(e.message))) throw e;
-      idsParamBlocked = true; // aynı instance'ta tekrar denenmez
-      idsRejected = true;
+      idsRejected = true; // aynı instance'ta tekrar denenmez
     }
   }
   for (const id of ids.slice(0, MAX_SINGLE_FETCH)) {

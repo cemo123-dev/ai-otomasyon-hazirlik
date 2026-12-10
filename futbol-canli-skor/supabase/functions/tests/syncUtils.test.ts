@@ -179,8 +179,8 @@ Deno.test('sync-matches: ücretli plan emniyeti sıralaması (kaynak tarama)', a
   assert(src.includes("admin.rpc('record_football_plan'"));
   // Gerçek kod satırlarında (yorumlar hariç) secret bayrağıyla karar kalmadı; api_paid yazılmaz
   const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-  // Yalnız import satırı ve log metnindeki `PAID ?` kalır
-  assertEquals(code.match(/\bPAID\b(?! \?)/g)?.length ?? 0, 1);
+  // Döngü 22: secret bayrağı (PAID) sync-matches'te hiç okunmaz; mod paidConfigured()/paidActive() (tek anahtar api_paid)
+  assertEquals(code.match(/\bPAID\b/g)?.length ?? 0, 0);
   assert(!/['"]api_paid['"]/.test(code) && !code.includes("from('app_config')"));
   const af = await Deno.readTextFile(new URL('../_shared/apiFootball.ts', import.meta.url));
   assert(af.includes("console.error(`[quota] ÜCRETLİ PLAN AKTİF DEĞİL — ücretsiz moda düşüldü"));

@@ -95,8 +95,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[0-7])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_', '0028_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-8])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -762,6 +762,47 @@ expect('0027 GERİ DÖNÜŞ: set_notification_prefs 5 parametre, tablolar yok', 
   (g) => g?.n === '5' && g.a && g.b && g.c === 0);
 expect('0027 geri dönüşten sonra yeniden uygulanabilir', await post27db.exec(prep(src27)).then(async () =>
   (await post27db.query(`select count(*)::int n from cron.job where jobname like 'skor-nba-digest%'`)).rows[0].n, (e) => e.message), (n) => n === 2);
+
+// ─────────────────────────────────────────────── 6p) 0028 tek anahtar + [K-API] bayrakları (Döngü 22, GELISTIRMELER 3.51)
+const F28 = files.find((x) => /^0028_/.test(x));
+const src28 = readFileSync(new URL(F28, DIR), 'utf8');
+const U28 = U(2880);
+const cfg28 = async () => (await run('authenticated', U28, 'select public.football_paid_config() c'))[0]?.c;
+const setCfg = (k, v) => run(null, null, `insert into public.app_config (key, value) values ('${k}', '${v}'::jsonb)
+  on conflict (key) do update set value = excluded.value, updated_at = now()`);
+await run(null, null, `delete from public.app_config where key = 'football_plan_state'`);
+expect('0028: anon çağıramaz', await run('anon', null, 'select public.football_paid_config()'), denied);
+expect('0028: api_paid false → active false, bayraklar varsayılan açık', await cfg28(),
+  (g) => g?.paid === false && g?.active === false && g?.plan_state === null && g?.features?.standings === true && g?.features?.live_detail === true);
+await setCfg('api_paid', 'true');
+expect('0028: api_paid true, plan_state yok → active true (Edge ayrıca /status ister)', await cfg28(), (g) => g?.paid === true && g?.active === true);
+await setCfg('football_plan_state', '{"state":"degraded","reasons":["plan=Free"]}');
+expect('0028: plan degraded → active false (istemci ücretsiz arayüz)', await cfg28(), (g) => g?.paid === true && g?.active === false && g?.plan_state === 'degraded');
+await setCfg('football_plan_state', '{"state":"paid","reasons":[]}');
+await run(null, null, `update public.app_config set value = value || '{"standings": false}'::jsonb where key = 'football_features'`);
+expect('0028: plan paid + standings kapalı', await cfg28(), (g) => g?.active === true && g?.features?.standings === false && g?.features?.smart_alarm === true);
+await setCfg('football_features', '"bozuk"');
+expect('0028: bozuk football_features → {} (istemci/Edge açık sayar)', await cfg28(), (g) => JSON.stringify(g?.features) === '{}');
+expect('0028: api_paid metin "true" yazılamaz (0018/0019 koruması; runbook Kural 5)', await setCfg('api_paid', '"true"'), (g) => typeof g === 'string' && g.startsWith('ERR'));
+await setCfg('api_paid', 'false');
+await run(null, null, `delete from public.app_config where key in ('football_plan_state', 'football_features')`);
+expect('0028: 0028 cron\'a dokunmaz (yeniden uygulama öncesi/sonrası aynı)', await (async () => {
+  const a = await cronOf(db);
+  await db.exec(prep(src28));
+  const b = await cronOf(db);
+  return Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+})(), (g) => g.length === 0);
+expect('0028: yeniden uygulama football_features satırını geri koyar', (await run(null, null, `select value from public.app_config where key = 'football_features'`))[0]?.value,
+  (v) => v?.standings === true && v?.halftime_auto === true);
+expect('0028 security definer + search_path boş', (await db.query(
+  `select prosecdef, proconfig from pg_proc where proname = 'football_paid_config'`)).rows[0], (g) => g?.prosecdef === true && g?.proconfig?.[0] === 'search_path=""');
+const rb28 = src28.slice(src28.lastIndexOf('GERİ DÖNÜŞ')).split('\n').slice(1)
+  .filter((l) => /^--   (begin;|commit;|drop|delete)/.test(l)).map((l) => l.slice(5)).join('\n');
+const db28 = await applyAll(files, 'zincir-28');
+expect('0028 GERİ DÖNÜŞ: hatasız, fonksiyon ve satır yok', await db28.exec(rb28).then(async () => (await db28.query(
+  `select to_regprocedure('public.football_paid_config()') is null f, (select count(*)::int from public.app_config where key = 'football_features') n`)).rows[0],
+  (e) => e.message), (g) => g?.f === true && g?.n === 0);
+expect('0028 geri dönüşten sonra yeniden uygulanabilir', await db28.exec(prep(src28)).then(() => 'ok', (e) => e.message), (g) => g === 'ok');
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);

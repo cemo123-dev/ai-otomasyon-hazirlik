@@ -1003,7 +1003,7 @@ Kanal başına APK dosyası (7.7 madde 3) isteğe bağlıdır ve en fazla üç d
 | NBA | 0: F12b yayında değil | "NBA skorları ~30 dk aralıkla güncellenir; her maçta son güncelleme saati yazar." |
 | NBA | 1–2 | 8.3 T2 / T3 cümleleri, başına "NBA'de" eklenerek. Box score yalnız biten maçta. |
 
-**Güncel yasaklı liste (strateji §11).** 8.3'teki listeye eklenenler:
+**Güncel yasaklı liste (strateji §12).** 8.3'teki listeye eklenenler:
 - Deneme dışında "ücretsiz Pro" ve "ömür boyu Pro".
 - Ücretlendirmeyi söylemeyen "ücretsiz dene" metni.
 - Sosyal içerikte fiyat.
@@ -1027,7 +1027,7 @@ Kanal başına APK dosyası (7.7 madde 3) isteğe bağlıdır ve en fazla üç d
 | A1 | 0. bölüm kontrol listesi 5: "\"Play Store'da\" yazıyor mu? Geçiş bitene kadar sil." | Değişti | "L'den önce 'Google Play'de' yazıyor mu? Varsa 'yakında Google Play'de' yap. L'den sonra serbest." |
 | A2 | 0. bölüm kontrol listesi 4: "Pro için sadece \"yakında\" ve \"bekleme listesi\"." | Değişti | "Fiyat yok. Pro anılıyorsa 9.0'daki deneme cümlesi var mı?" |
 | A3 | 0. bölüm kontrol listesi 7: "\"İndirme sayfası\" **veya** \"bekleme listesi\"" | Emekli | 9.0 CTA kuralı |
-| A4 | 1. bölüm Konsept C, 8.3 R18 sonrası hâli bile ("Kurucu Destekçi" + davet) | Değişti | **Konsept C → "Tek Kişilik Takım, Play yolunda"**. H−2…H+2 boyunca kapalı test hikâyesi (9.2). L'den sonra "Google Play'de; tek geliştirici, bağımsız proje" (strateji §11 mesaj 4). |
+| A4 | 1. bölüm Konsept C, 8.3 R18 sonrası hâli bile ("Kurucu Destekçi" + davet) | Değişti | **Konsept C → "Tek Kişilik Takım, Play yolunda"**. H−2…H+2 boyunca kapalı test hikâyesi (9.2). L'den sonra "Google Play'de; tek geliştirici, bağımsız proje" (strateji §12 mesaj 4). |
 | A5 | 2.2 Video 1, 2 ve 4 kapanışı: "İndirme sayfası profilde." / "Link profilde." | Değişti | "Google Play bağlantısı profilde." Bio bağlantısı 9.5'e göre. |
 | A6 | 2.2 Video 5 (SHA-256 / VirusTotal sahnesi, "Kontrolü sana bırakıyorum", "Play Store'da değilim") ve 8.3 R19 | Emekli | **Video P1 — "14 gün, 12 kişi"** (9.2): kapalı test çağrısı. L'den sonra **Video L1** (9.3). |
 | A7 | 2.3 carousel 2, slayt 7: "Neden Play Store'da değil? … SHA-256 ve VirusTotal sonucu indirme sayfasında." | Emekli | Slayt 7: "Google Play'de. Tek geliştirici, bağımsız proje." + Play rozeti (L'den sonra). |
@@ -1170,7 +1170,7 @@ Kanal başına APK dosyası (7.7 madde 3) isteğe bağlıdır ve en fazla üç d
 
 **Lansman duyurusu (Telegram kanalı; bildirim değil, kanal mesajı).** CTA: Google Play'den indir.
 > Skor+ artık Google Play'de. 14 gün boyunca test eden herkese teşekkürler; test bu sayede geçti.
-> APK kullanıyorsan: [imza anahtarı aynıysa] Play sürümü uygulamanın üstüne kurulur, takiplerin korunur. / [aynı değilse] Önce APK'yı kaldırıp Play'den kurman gerekiyor. Takiplerin taşınmıyor, bunun için üzgünüm. (Gerçek duruma göre **tek** cümle seçilir ⚠ strateji §12.)
+> APK kullanıyorsan: [imza anahtarı aynıysa] Play sürümü uygulamanın üstüne kurulur, takiplerin korunur. / [aynı değilse] Önce APK'yı kaldırıp Play'den kurman gerekiyor. Takiplerin taşınmıyor, bunun için üzgünüm. (Gerçek duruma göre **tek** cümle seçilir ⚠ strateji §13.)
 > Pro'yu 7 gün ücretsiz deneyebilirsin. Deneme bitince seçtiğin plan ücretlendirilir; Google Play > Abonelikler'den istediğin zaman iptal edebilirsin.
 > Google Play: [Play bağlantısı, `utm_source=telegram&utm_medium=social&utm_campaign=launch`]
 
@@ -1370,7 +1370,7 @@ Tanımlar strateji §3.3 ile aynıdır.
 Sınırlar: başlık ≤ 30, açıklama ≤ 90 karakter ⚠ (Google Ads Yardım'da doğrulanmalı; bir kampanyada en çok 5 başlık ve 5 açıklama ⚠). Sayım Python `len()`; Türkçe harfler 1 karakterdir.
 
 **Birleştirme kuralı:** UAC başlık ve açıklamaları rastgele eşler. Bu yüzden **her varlık tek başına doğru olmalıdır.**
-- Deneme teklifi başlıkta **yer almaz**. Başlık, ücretlendirme cümlesi olmayan bir açıklamayla eşleşebilir. Bu, strateji §11'deki "ücretlendirmeyi söylemeyen ücretsiz dene" yasağını çiğner.
+- Deneme teklifi başlıkta **yer almaz**. Başlık, ücretlendirme cümlesi olmayan bir açıklamayla eşleşebilir. Bu, strateji §12'deki "ücretlendirmeyi söylemeyen ücretsiz dene" yasağını çiğner.
 - Deneme yalnız, ücretlendirmeyi aynı cümlede söyleyen tek bir açıklamada geçer.
 
 **Başlıklar (≤ 30):**
@@ -1434,3 +1434,11 @@ Strateji §8.1'deki mağaza adımlarıyla **aynı gün** yapılır:
 4. Kare 1, 4, 8 ve öne çıkan grafik yeniden yüklendiyse sosyal içerikte kullanılan mağaza görselleri de yenilenir.
 5. Satış açılış duyurusu yalnız kanal mesajı ve uygulama içi banttır. Tanıtım push'u gönderilmez (strateji §4.1).
 6. `[K-API]` ve `[K-VİTRİN]` süzgeci o günkü duruma göre yeniden yapılır.
+
+### 10.8 "Gece ne oldu?" kare önerisi (1.1.1, F1) — pazarlama ajanı, 10.12.2026 16:13
+Koşul: `[K-DIGEST]` (strateji §3.8: `nba_digest_enabled` açık ve bir sabah geçişi doğrulandı). Koşul yoksa mevcut kareler değişmez.
+- **Mağaza ekran görüntüsü, kare 4 (A dönemi):** Pro simülasyonlu NBA AI analizi yerine ana ekrandaki **"Gece ne oldu?" kartı** (NBA seçili, gerçek gece maçları, AI etiketi görünür). Altyazı: **"Gece maçlarının sabah özeti"** (27). Gerekçe: özellik ücretsiz ve gerçek; "PRO · YAKINDA" hapı gerekmez, satışta olmayan özelliği gösterme riski düşer. B döneminde kare 4 eski Pro NBA analizine dönebilir; karar §8.1 geçiş gününde verilir.
+- **Sosyal kart (1080×1350):** üstte "Gece ne oldu?", ortada uygulamadaki kart (2-3 maç, skor + özetin ilk cümlesi), altta "Skor+ · Google Play". Saat, "anlık", "canlı", Pro ve fiyat yok. NBA ve kulüp logosu büyütülmez; oyuncu fotoğrafı yok.
+- Özet AI ile yazıldıysa etiket kadrajda kalır. Deterministik özet (AI'sız) gösterilecekse "AI" kelimesi karede geçmez.
+- Paylaşım metinleri: strateji §3.8.
+

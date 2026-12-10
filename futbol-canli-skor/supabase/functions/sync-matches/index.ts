@@ -5,9 +5,12 @@
 // 0018 (Pro API): cron dakikalık tetikler ama app_config.api_paid false iken SQL yalnız ücretsiz takvim
 // dakikalarında çağırır; cadence='paid' gelip API_FOOTBALL_PAID kapalıysa burada da ücretsiz takvime inilir.
 // 3.39: secret açık olsa da /status planı ücretli göstermiyorsa (abonelik bitti) aynı ücretsiz yola inilir.
+// Döngü 22 tek anahtar: Edge modu app_config.api_paid'den okunur (refreshPaidConfig; secret isteğe bağlı).
+// [K-API] özellikleri app_config.football_features ile tek tek kapatılabilir (footballFeature).
 import {
   apiGet,
   checkPaidPlan,
+  footballFeature,
   getFixturesByIds,
   hasQuotaForOptional,
   hasQuotaForStatus,
@@ -17,12 +20,14 @@ import {
   mapDetails,
   mapPlayerMatchRows,
   MAX_SINGLE_FETCH,
-  PAID,
   paidActive,
+  paidConfigured,
   type PlanCheck,
+  refreshPaidConfig,
 } from '../_shared/apiFootball.ts';
 import { runFootballAlerts } from '../_shared/alertStore.ts';
 import { storeLineupFields } from '../_shared/lineups.ts';
+import { budgetVerdict, estimateFootballDay } from '../_shared/footballBudget.ts';
 import { planStateRecord, shouldWarnExpiry, utcDay } from '../_shared/quota.ts';
 import { type StandingRow, standingsTargets, type StandingsTarget, syncStandings } from '../_shared/standings.ts';
 import { admin, authorized, json } from '../_shared/supabaseAdmin.ts';
@@ -43,13 +48,14 @@ Deno.serve(async (req) => {
 
   // 3.39 Üçüncü emniyet: secret açıkken /status planı doğrulanır (≤ 10 dk'da bir, kotaya sayılmaz). Abonelik
   // bittiyse paidActive() false olur → aşağıdaki ücretsiz takvim/rezerv yolu, DB api_paid true kalsa da.
+  await refreshPaidConfig(admin);
   const check = await checkPaidPlan(KEY);
   if (check) await recordPlanState(check);
   const paid = paidActive();
 
   // İkinci emniyet (0018): DB "ücretli" dese de secret kapalıysa ücretsiz takvim dışında API'ye gidilmez
   if (!shouldRunSync({ mode: mode === 'schedule' ? 'schedule' : 'live', paid, cadence, slot, now: new Date() })) {
-    const why = PAID ? 'ücretli plan aktif değil (/status)' : 'API_FOOTBALL_PAID kapalı';
+    const why = paidConfigured() ? 'ücretli plan doğrulanmadı ya da aktif değil (/status)' : 'ücretli mod kapalı (api_paid false)';
     console.log(`[sync-matches] ${mode} atlandı: ücretsiz plan takvimi dışında (${why})`);
     return json({ ok: true, skipped: 'free_plan_cadence', mode });
   }
@@ -127,8 +133,10 @@ async function syncSchedule() {
   }
 
   // F10 Puan durumu: yalnız ücretli plan (ücretsizde 0 istek), lig+sezon başına ≤ 6 saatte 1, kota rezervi korunur
-  const standings = await syncStandings(standingsTargets(tracked), {
-    paid,
+  const targets = standingsTargets(tracked);
+  const budget = paid ? logBudget(tracked, targets.length) : null;
+  const standings = await syncStandings(targets, {
+    paid: paid && footballFeature('standings'),
     hasQuota: () => hasQuotaForOptional(),
     claim: claimStandings,
     existingRows: existingStandingsRows,
@@ -136,7 +144,25 @@ async function syncSchedule() {
     fetch: (t) => apiGet(`/standings?league=${t.league_id}&season=${t.season}`, KEY),
     store: storeStandings,
   });
-  return { scheduled: count, enriched, skipped, standings, quota: lastQuotaRemaining() };
+  return { scheduled: count, enriched, skipped, standings, budget, quota: lastQuotaRemaining() };
+}
+
+/**
+ * Döngü 22: bugünün ve yarının (UTC) tahmini istek sayısı (footballBudget.ts). Fikstürün zaten çekilmiş verisinden;
+ * ek istek yok. Tahmin × 1,5 + 500 rezerv 7.500'ü aşarsa yüksek sesli uyarı (rezerv freni yine korur).
+ */
+function logBudget(tracked: unknown[], targets: number) {
+  const ko = (tracked as { fixture?: { date?: string } }[]).map((f) => Date.parse(f.fixture?.date ?? ''));
+  const today = Math.floor(Date.now() / 86400_000) * 86400_000;
+  const out = [today, today + 86400_000].map((day) => {
+    const est = estimateFootballDay(ko, day, { standingsTargets: targets });
+    const v = budgetVerdict(est.total);
+    return { day: new Date(day).toISOString().slice(0, 10), matches: est.matches, total: est.total, withMargin: v.withMargin, ok: v.ok };
+  });
+  for (const d of out.filter((x) => !x.ok)) {
+    console.error(`[quota] GÜNLÜK TAHMİN LİMİTİ AŞIYOR ${d.day}: ${d.total} istek (×1,5 = ${d.withMargin}) + 500 rezerv > 7500`);
+  }
+  return out;
 }
 
 /**
@@ -241,12 +267,15 @@ async function syncLive(minutely: boolean) {
     coreRows.filter((r) => r.status_short === '1H') as { fixture_id: number; home_team: string; away_team: string; elapsed_minute: number | null }[],
     'football',
     kickoffWindowMinutes(minutely),
+    footballFeature('smart_alarm') && footballFeature('halftime_auto'),
   );
 
   // 1b) Devre arası tespiti → "Soyunma Odası Reçetesi" otomatik kuyruğa (singleflight; her rapor 1 istek).
-  //     Ücretli planda cron dakikalık olduğundan HT ~1 dk içinde yakalanır.
+  //     Ücretli planda cron dakikalık olduğundan HT ~1 dk içinde yakalanır. Döngü 22: otomatik kuyruk YALNIZ
+  //     ücretli modda ([K-API] halftime_auto); ücretsizde rapor yalnız Pro isteğiyle (request_halftime_report) üretilir.
   let halftimeQueued = 0;
-  for (const r of coreRows.filter((x) => x.status_short === 'HT')) {
+  const autoHalftime = footballFeature('halftime_auto');
+  for (const r of autoHalftime ? coreRows.filter((x) => x.status_short === 'HT') : []) {
     // Kuyruktaki işler henüz istek atmadı: her biri 1 istek harcayacağı için rezerv birikimli sınanır
     // (kalan 8'de 4 maç aynı anda HT'ye girerse yalnız 1'i kuyruğa girer; 6'lık rezerv korunur).
     if (!hasQuotaForOptional(halftimeQueued + 1)) break;
@@ -312,8 +341,9 @@ async function syncLive(minutely: boolean) {
   //    yeni biten maçlar; ücretli planda canlı maçlar da (20 maç = 1 istek). Döngü 8 bulgu 7: canlı maç
   //    detayı ücretli planda da isteğe bağlıdır → kalan FOOTBALL_QUOTA_RESERVE_PAID'in (varsayılan 500) altına
   //    inecekse yalnız biten maçlar çekilir (skor/dakika 1. adımdaki canlı listeden gelmeye devam eder).
-  const liveDetail = paidActive() && liveIds.size > 0 && hasQuotaForOptional(Math.ceil((liveIds.size + needDetail.length) / 20));
-  if (paidActive() && liveIds.size > 0 && !liveDetail) console.warn('[sync-matches] kota rezervi korunuyor; canlı maç detayı atlandı');
+  const liveDetailOn = footballFeature('live_detail');
+  const liveDetail = paidActive() && liveIds.size > 0 && hasQuotaForOptional(Math.ceil((liveIds.size + needDetail.length) / 20)) && liveDetailOn;
+  if (paidActive() && liveDetailOn && liveIds.size > 0 && !liveDetail) console.warn('[sync-matches] kota rezervi korunuyor; canlı maç detayı atlandı');
   const ids = liveDetail ? [...new Set([...liveIds, ...needDetail])] : needDetail;
   const base = { live: liveIds.size, status_dates: statusDates, status_fixed: statusFixed, halftime_queued: halftimeQueued, kickoffs };
   if (!ids.length) return { ...base, finished: 0, quota: lastQuotaRemaining() };
@@ -337,7 +367,8 @@ async function syncLive(minutely: boolean) {
   await storePlayerRows(fixtures.filter((f) => FINISHED.includes(f.fixture?.status?.short)));
 
   // 4) Akıllı alarm (yalnız ücretli plan: canlı istatistik + dakikalık senkron gerekir)
-  const alerts = paidActive() ? await runFootballAlerts(rows, LIVE) : 0;
+  const alertKinds = { pressure: footballFeature('smart_alarm'), redCard: footballFeature('red_card') };
+  const alerts = paidActive() && (alertKinds.pressure || alertKinds.redCard) ? await runFootballAlerts(rows, LIVE, alertKinds) : 0;
   return { ...base, finished, alerts, quota: lastQuotaRemaining() };
 }
 

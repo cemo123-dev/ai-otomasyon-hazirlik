@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useApiPaid } from '@/hooks/useApiPaid';
+import { usePaidFeature } from '@/hooks/useApiPaid';
 import { useStandings } from '@/hooks/useStandings';
 import {
   groupLabel,
@@ -55,7 +55,8 @@ const fmtUpdated = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export function StandingsSection({ match }: { match: Match }) {
-  const paid = useApiPaid('football');
+  // Döngü 22: [K-API] standings bayrağı (ücretli mod + app_config.football_features.standings)
+  const paid = usePaidFeature('standings');
   const { state, retry } = useStandings(match, paid, true);
   const [expanded, setExpanded] = useState(false);
 

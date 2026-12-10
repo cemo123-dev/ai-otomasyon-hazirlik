@@ -20,6 +20,7 @@ import type {
 } from '../types';
 import type { RedeemResult } from '../share';
 import type { ShowcaseItem, WaitlistSource, WaitlistStatus } from '../showcase';
+import type { FootballPaidConfig } from '../paidFeatures';
 import type { Standing } from '../standings';
 
 export type { RedeemResult };
@@ -43,6 +44,11 @@ export interface DataSource {
   /** Ücretli API planı mı (akıllı alarmlar yalnız o zaman üretilir). null = bilinmiyor (0015 kurulmadı) */
   /** Spor başına API planı (0018 api_paid_for; yoksa futbol için eski api_paid). null = bilinmiyor */
   isApiPaid(sport?: Sport): Promise<boolean | null>;
+  /**
+   * Döngü 22: futbol ücretli modu + [K-API] özellik bayrakları (0028 football_paid_config). 0028 yoksa
+   * api_paid_for ile, özellikler açık. null = bilinmiyor
+   */
+  footballPaidConfig(): Promise<FootballPaidConfig | null>;
   /**
    * Ücretli futbol planında fikstürün kaç gün ileri çekildiği (0019 fixture_days_ahead, 1…7; sunucu ile aynı
    * kaynak). 0019 kurulmadıysa 7 (sunucu da varsayılan 7 kullanır). null = bilinmiyor (oturum yok / ağ hatası)

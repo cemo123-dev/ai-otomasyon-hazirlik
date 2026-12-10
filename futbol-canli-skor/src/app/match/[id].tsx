@@ -34,7 +34,7 @@ import { TeamLogo } from '@/components/TeamLogo';
 import { Badge, Card, CardTitle, LiveMinute, maxFontScale } from '@/components/ui';
 import { useAlerts } from '@/hooks/useAlerts';
 import { useAnalysis } from '@/hooks/useAnalysis';
-import { useApiPaid } from '@/hooks/useApiPaid';
+import { usePaidFeature } from '@/hooks/useApiPaid';
 import { teamKey, useFollows } from '@/hooks/useFollows';
 import { useHalftime, type HalftimeState } from '@/hooks/useHalftime';
 import { useMatch } from '@/hooks/useMatch';
@@ -326,16 +326,22 @@ function HalftimeSection({ state, retry, match }: { state: HalftimeState; retry:
 function FollowBar({ fixtureId }: { fixtureId: number }) {
   const { followed, toggle, pushNotice } = useFollows();
   // Takip bandı yalnız futbol maçında çizilir: futbolun planı (NBA ücretsiz kalır, 0018)
-  const paid = useApiPaid('football');
+  // Döngü 22: [K-API] bayrakları (smart_alarm, halftime_auto); kapalı özellik vaat edilmez
+  const alarm = usePaidFeature('smart_alarm') === true;
+  const halftime = usePaidFeature('halftime_auto') === true;
   const on = followed.has(fixtureId);
   // Ücretsiz planda (veya plan bilinmiyorken) çalışmayan özellik vaat edilmez
   const label = on
-    ? paid
+    ? alarm
       ? '🔔 Takip ediliyor · akıllı alarmlar açık'
       : '🔔 Takip ediliyor · maç başlayınca bildirim gelir'
-    : paid
+    : alarm && halftime
       ? '🔔 Maçı takip et · akıllı alarm ve devre arası raporu al'
-      : '🔔 Maçı takip et · maç başlayınca bildirim al';
+      : alarm
+        ? '🔔 Maçı takip et · akıllı alarm al'
+        : halftime
+          ? '🔔 Maçı takip et · devre arası raporu al'
+          : '🔔 Maçı takip et · maç başlayınca bildirim al';
   return (
     <View style={{ gap: space(1.5) }}>
       <Pressable

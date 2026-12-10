@@ -1676,6 +1676,67 @@ google-services.json           Firebase (Android FCM) yapılandırması
        kullanıcıları OTA almaz; mağaza güncellemesiyle geçer. send-nba-digest deploy'u bağımsız (nba_digest_enabled=false).
      - Commit / deploy / OTA / build yapılmadı.
 
+3.51 API-Football Pro geçiş hazırlığı: tek anahtar, [K-API] bayrakları, kota tahmini, doğrulama betiği (Döngü 22)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 22) · Thu Dec 10 2026, başlangıç 16:12 TSS,
+       bitiş 20:36 TSS (arada rate limit beklemesi).
+     - Kaynak: koordinatör Döngü 22 görevi, docs/ucretli-gecis.md, pazarlama §3.3 [K-API].
+     - Tek anahtar: app_config.api_paid. Yeni _shared/paidMode.ts (saf): footballConfigured = secret '1' VEYA DB
+       api_paid; paidModeActive = yapılandırıldı VE /status kapısı 'paid'. Kapı 'unverified' başlar: ödeme işlenmeden
+       api_paid=true yapılırsa futbol ücretsiz yolda kalır; doğrulanmamışken /status 1 dk'da bir, doğrulanmışken 10 dk'da
+       bir okunur; ağ hatası kapıyı değiştirmez. apiFootball.ts: refreshPaidConfig(db) (≤ 60 sn önbellek; 0028
+       football_paid_config, yoksa 0018 api_paid_for), paidConfigured/paidActive/footballFeature; ids= engeli artık
+       paidActive'ten türetilir. sync-matches ve generate-preview her çağrıda önce refreshPaidConfig. API_FOOTBALL_PAID
+       secret'ı artık gerekmez (tanımlıysa eski davranış).
+     - [K-API] bayrakları (app_config.football_features, 0028; ücretli modda varsayılan açık, yalnız false kapatır):
+       standings (puan durumu çekimi + istemci kartı), smart_alarm (baskı alarmı + takip bandı/ayarlar metni), red_card
+       (kırmızı kart alarmı), halftime_auto (HT otomatik kuyruğu; ÜCRETSİZDE ARTIK KUYRUĞA ALINMAZ, rapor yalnız Pro
+       isteğiyle), live_detail (canlı maç detayı). Ücretsiz modda hepsi kapalı. "Maç başladı" metni etkin moda göre.
+     - İstemci: src/lib/paidFeatures.ts (saf, Edge ile aynı adlar), DataSource.footballPaidConfig, usePaidFeature.
+       isApiPaid('football') 0028 varsa `active` okur: plan 'degraded' iken uygulama ücretsiz arayüze döner (3 gün şerit,
+       alarm vaadi yok). StandingsSection → standings; FollowBar → smart_alarm + halftime_auto (4 metin);
+       ayarlar Baskı/Kırmızı kart satırları kendi bayrağına bakar. Mock: ?featoff=standings,smart_alarm.
+     - Kota tahmini: _shared/footballBudget.ts estimateFootballDay (canlı liste 900 + canlı detay dakika başına
+       ceil(n/20) + fikstür 2×(gün+2) + puan durumu 2×lig + devre arası 1/maç + maç önü 8/maç + temizlik 2) ve
+       budgetVerdict (tahmin × 1,5 + 500 rezerv ≤ 7.500). sync-matches schedule ok logunda `budget` (bugün + yarın);
+       aşımda `[quota] GÜNLÜK TAHMİN LİMİTİ AŞIYOR`. Ölçüm: maçsız gün 952; en kötü cumartesi 60 maç 2.002 (×1,5 =
+       3.003); 120 maç 2.926 (×1,5 = 4.389) → limit altında.
+     - Migration 0028_paid_features.sql (YALNIZ DOSYA; prod'a UYGULANMADI): football_features satırı +
+       football_paid_config() (security definer, search_path '', authenticated + service_role; anon yok). Tek işlem,
+       idempotent, cron'a dokunmaz, GERİ DÖNÜŞ bloğu var.
+     - Doğrulama betiği: scripts/verify-paid-api.mjs, `npm run verify:api` (/status + 1 örnek istek /fixtures?live=all;
+       `-- --no-sample` ile 0 istek). Anahtar YALNIZ env API_FOOTBALL_KEY; yazdırılmaz, dosyaya yazılmaz. Çıkış 0/1/2.
+       Anahtarsız (2) ve geçersiz anahtarla (1, "token" hatası) denendi; gerçek anahtar kullanılmadı.
+     - docs/ucretli-gecis.md (Sürüm Döngü 22): tek anahtar özeti, [K-API] bayrak komutu, Kural 1–2, A1 (secret tanımsız),
+       A2 (9 fonksiyon), yeni A3b (0028), B5 tek komut, B6/B7 artık secret/dağıtım yok, B8 tek anahtar, B10 `budget`
+       alanı ve yeni atlama metinleri, R2 çoğunlukla gereksiz, D'de uygulamanın degraded davranışı.
+     - Testler: tests/paidSwitch_d22.test.ts (8: tek anahtar kapısı, ayrıştırma, istemci/Edge ad eşliği, kota tahmini
+       maçsız/cumartesi/2× ve aşım, kaynak taraması, betikte anahtar yok). paidFlags / syncUtils / standings_cycle11
+       kaynak taramaları yeni biçime güncellendi. PGlite chain 6p (0028: 12 kontrol) ve 0019_runbook (17 sql bloğu;
+       A3b + [K-API] blokları tam zincirde çalıştırılır). e2e standings_ui: featoff (kart yok, takip bandı metinleri).
+     - Deploy gerektirir (YAPILMADI): sync-matches, generate-preview (paylaşılan apiFootball/alertStore/teamEvents yüzünden
+       generate-halftime da yeniden paketlenmeli). Sıra: deploy → 0028 → (ödeme) → verify:api → api_paid=true.
+
+3.52 Test turu 17 (P2-1, P2-3) + tasarım tur 8 T8-1 + tur 9 T9-1..4 (Döngü 23)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 23) · Thu Dec 10 2026, başlangıç ~19:40 TSS, bitiş 20:36 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 17", docs/tasarim-rehberi.md tur 8 ve tur 9.
+     - P2-1 (nbaRecaps.ts): şablon satırı (source template, model null) sonraki geçişte BİR KEZ yeniden denenir.
+       Sahiplenme koşullu güncelleme: update model = 'retry' where source = 'template' and model is null (yalnız
+       güncelleyen çağırır). İkinci deneme de olmazsa işaret kalır, bir daha denenmez. Sınır dolu / anahtar yoksa hak
+       harcanmaz. Migration YOK (0027 model kolonu). RecapStat.retried. d17 4 etkin; d23 1–4 (tek yeniden deneme,
+       waitUntil ölümü, eşzamanlı CAS, sınır/anahtar) eklendi; d17 sahte DB source/model döndürür ve koşulları uygular.
+     - P2-3 (send-nba-digest): deliver try/catch içinde (hata → error 'deliver', 500); pushDigests çağrısı try/catch,
+       özet görevi finally içinde startRecaps() ile başlar. d23 5 (kaynak), d16 8 yeni sıraya güncellendi.
+     - T8-1: NightRecapCard'da ayrı "+N maç daha" kaldırıldı; tek bağlantı "Tümünü gör (+N)", etiket "Tüm NBA maçlarını
+       gör, N maç daha". Mock ?digestmore=N (toplam N+1 maç). e2e night_recap 1b (5 kontrol).
+     - T9-1: skor flexShrink 0 ve maxFontScale 1.15; kısaltma numberOfLines 1 + flexShrink 1 + minWidth 0; logo 24;
+       satır içi boşluk space(1). 360 px x1.3'te "COM" ve "VIP" tam görünür, skorla kesişmez. e2e: üst düzey metin kutusu
+       kesişme kontrolü (overlaps).
+     - T9-2: kısaltma toLocaleUpperCase('en') ("VIP"). Grep: aynı hata TeamLogo baş harflerinde de vardı ("Indiana" → "İ");
+       'en' yapıldı. BoxScoreTab zaten toUpperCase(); PreviewCards rozeti Türkçe metin ('tr-TR' doğru).
+     - T9-3: Hata bildir satır metniyle hizalı (reportWrap paddingHorizontal space(1)); e2e ±1 px kontrolü.
+     - T9-4: özet metninde rakam-rakam kısa çizgisi U+2011 (bölünmez) ile gösterilir (noBreakRanges; yalnız ekranda).
+     - Tümü JS-only (OTA ile 1.1.1'e). Edge deploy gerektirir (YAPILMADI): send-nba-digest.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

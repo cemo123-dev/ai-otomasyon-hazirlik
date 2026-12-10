@@ -20,6 +20,7 @@ import {
 } from '../types';
 import { istanbulDayStartMs } from '../days';
 import { SHOWCASE_WINDOW_MS } from '../showcase';
+import { allFeatures, parseFootballConfig } from '../paidFeatures';
 import type { Standing } from '../standings';
 import { localizeTeams, trTeam } from '../teamNames';
 import type { DataSource, RedeemResult } from './types';
@@ -107,6 +108,12 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       // 0018: spor başına api_paid_for(p_sport). Kurulmadıysa 0015'in api_paid()'i (futbolun bayrağı):
       // futbol için doğrudan; NBA için yalnız "false" güvenilir (futbol ücretsizse NBA de), "true" → bilinmiyor.
       if (!(await ensureSession())) return null;
+      // Döngü 22 (0028): futbolda plan 'degraded' iken de ücretsiz arayüz (active = api_paid VE plan bitmedi)
+      if (sport === 'football') {
+        const c = await sb.rpc('football_paid_config');
+        if (!c.error) return parseFootballConfig(c.data)?.active ?? null;
+        if (!isMissingRpc(c.error)) return null;
+      }
       const { data, error } = await sb.rpc('api_paid_for', { p_sport: sport });
       if (!error) return data === true;
       if (!isMissingRpc(error)) return null;
@@ -114,6 +121,16 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       if (old.error) return null;
       if (sport === 'nba') return old.data === true ? null : false;
       return old.data === true;
+    },
+
+    async footballPaidConfig() {
+      if (!(await ensureSession())) return null;
+      const { data, error } = await sb.rpc('football_paid_config');
+      if (!error) return parseFootballConfig(data);
+      if (!isMissingRpc(error)) return null;
+      // 0028 kurulmadı: plan api_paid_for'dan, özellikler açık (eski davranış)
+      const paid = await this.isApiPaid('football');
+      return paid === null ? null : { active: paid, features: allFeatures(true) };
     },
 
     async getStandings(leagueId) {

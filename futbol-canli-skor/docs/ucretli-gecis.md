@@ -1,8 +1,16 @@
 # Ücretli API planına geçiş — kontrol listesi (API-Football Pro)
 
-Sürüm: Döngü 9 (test ajanının doğruladığı sıra + 0019 + Döngü 9 düzeltmeleri). Kaynaklar: `docs/test-raporu.md` "Döngü 8" / "Döngü 9", `supabase/migrations/0018_pro_api.sql` (üretimde uygulandı), `supabase/migrations/0019_paid_switch_safety.sql`, GELISTIRMELER 3.34 / 3.35 / 3.36.
+Sürüm: Döngü 22 (tek anahtar `api_paid` + 0028 + doğrulama betiği; önceki: Döngü 9 sırası + 0019 + Döngü 9 düzeltmeleri). Kaynaklar: `docs/test-raporu.md` "Döngü 8" / "Döngü 9", `supabase/migrations/0018_pro_api.sql` (üretimde uygulandı), `supabase/migrations/0019_paid_switch_safety.sql`, GELISTIRMELER 3.34 / 3.35 / 3.36.
 
 Kapsam: yalnız **futbol** ücretli plana geçer (7.500 istek/gün). **NBA ücretsiz kalır** (100/gün).
+
+**Döngü 22 özeti: tek anahtar.** Ücretli mod yalnız `app_config.api_paid` ile açılır ve kapanır. Bu satır cron takvimini (0018/0019 tetikleyicisi), Edge modunu (`sync-matches` ve `generate-preview` ≤ 60 sn içinde okur) ve uygulamanın planını (0028 `football_paid_config`, ön plana dönüşte) birlikte değiştirir. `API_FOOTBALL_PAID` secret'ı artık **gerekmez**; tanımlıysa eski davranışla "yapılandırıldı" sayılır. Edge, `/status` planı Pro olarak doğrulamadan ücretli moda girmez: ödeme işlenmeden `api_paid=true` yapılırsa futbol ücretsiz yolda kalır (logda `ÜCRETLİ PLAN AKTİF DEĞİL`). Bu emniyet B5'teki kontrolün yerini tutmaz; B5'i yine yapın.
+
+`[K-API]` özellikleri (pazarlama §3.3) ücretli modda varsayılan **açık**tır: `standings` (puan durumu), `smart_alarm` (baskı alarmı), `red_card` (kırmızı kart alarmı + analiz), `halftime_auto` (devre arası raporu otomatik kuyruğu), `live_detail` (canlı maç detayı). Her biri `app_config.football_features` içinde tek tek kapatılır; deploy gerekmez, Edge ≤ 60 sn, uygulama ön plana dönüşte görür:
+```sql
+update public.app_config set value = value || '{"standings": false}'::jsonb, updated_at = now() where key = 'football_features';
+```
+Açmak için aynı komutta `true`. Ücretsiz modda bu bayrakların hepsi kapalı sayılır.
 
 ## 0. Satın almadan önce
 
@@ -19,8 +27,8 @@ Ayrıntı ve kaynaklar: `docs/rakip-arastirmasi.md` bölüm 13. Saat saat akış
 
 ## Kurallar (okumadan başlamayın)
 
-1. Hiçbir an **DB ücretli + secret kapalı** durumunda kalmayın. Bu durumda Döngü 8 kodu fikstürü yine çeker, ama canlı veri 30 dakikada bir gelir.
-2. **Secret açık + DB ücretsiz** aralığını dakikalarla sınırlı tutun. İstek fırtınası olmaz, ama "maç başladı" bildirimleri kaçabilir.
+1. (Döngü 22) Kural 1 ve 2'deki "secret + DB" sırası artık yoktur: secret tanımsız kalır, tek anahtar `api_paid`'dir. Tek koşul: A2'deki dağıtım (Döngü 22 kodu) **B8'den önce** bitmiş olmalı. Eski kod DB'yi okumaz; secret'sız eski kodla B8 yapılırsa canlı veri 30 dakikada bir gelir.
+2. `API_FOOTBALL_PAID` eski kılavuzdan kalma olarak `1` ise ücretli mod `api_paid`'den bağımsız "yapılandırıldı" sayılır. A1'de silin ki R1 tek başına geri dönüş olsun.
 3. Adım 5–8'i **09:00–19:30 UTC (12:00–22:30 TSİ)** arasında yapın. Bu saatlerde NBA işleri çalışmaz ve ücretli canlı iş (`* 9-23` UTC) her dakika çalışır; B11 kontrolleri ancak bu pencerede gözlenir. :00 ve :30'dan uzak bir dakika seçin.
 4. **`nba-sync-live`'a dokunmayın.** Hiçbir `cron.alter_job` komutu çalıştırmayın. Eski migration notları (0002/0006/0007) kaldırıldı. O notlar NBA kotasını bir gecede bitirir ve tetikleyiciyi atlar.
 5. `app_config.api_paid` değerini yalnız `'true'::jsonb` / `'false'::jsonb` ile yazın. `'"true"'` (metin) hata verir ve hiçbir şey değişmez.
@@ -32,12 +40,17 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
 
 ## A. Hazırlık (bugün, ücretsiz planda — davranış değişmez)
 
-- [ ] **A1. Secret kontrolü.** `API_FOOTBALL_PAID` ve `API_NBA_PAID` tanımsız ya da `0` olmalı. `FIXTURE_DAYS_AHEAD` tanımsız olmalı. Eski kılavuzdan kalan bir `FOOTBALL_QUOTA_RESERVE` secret'ı tanımlıysa (ör. `500`) silin; ücretsiz plan varsayılanı 6'dır.
+- [ ] **A1. Secret kontrolü.** `API_FOOTBALL_PAID` **tanımsız** olmalı (Döngü 22: gerekmez; `0` da zararsızdır). `API_NBA_PAID` tanımsız ya da `0` olmalı. `FIXTURE_DAYS_AHEAD` tanımsız olmalı. Eski kılavuzdan kalan bir `FOOTBALL_QUOTA_RESERVE` secret'ı tanımlıysa (ör. `500`) silin; ücretsiz plan varsayılanı 6'dır.
 - [ ] **A2. Fonksiyonları dağıtın (bayraklar kapalıyken).**
   ```
   npm run deploy:functions
   ```
-  7 fonksiyonun hepsi "Deployed" olmalı. `sync-nba` başarısızsa **DURUN**. Bu adım bayrak ayrımlı kodu ve Döngü 8 düzeltmelerini üretime çıkarır. Bayraklar kapalı olduğu için istek sayısı değişmez.
+  9 fonksiyonun hepsi "Deployed" olmalı. `sync-nba` ya da `sync-matches` başarısızsa **DURUN**. Bu adım tek anahtar kodunu (Döngü 22) üretime çıkarır. `api_paid` false olduğu için istek sayısı değişmez.
+- [ ] **A3b. 0028'i çalıştırın (Döngü 22).** `supabase/migrations/0028_paid_features.sql` dosyasının tamamını SQL Editor'de çalıştırın. Tek işlemdir, tekrar çalıştırılabilir, cron'a dokunmaz, API isteği atmaz. Kontrol:
+  ```sql
+  select public.football_paid_config();
+  ```
+  Beklenen: `{"paid": false, "active": false, "features": {"standings": true, ...}, "plan_state": null}` (0022 kaydı varsa `plan_state` dolu olabilir). Fonksiyon bulunamadı hatası: dosyayı yeniden çalıştırın.
 - [ ] **A3. 0019'u çalıştırın.** 0018 zaten uygulandı. `supabase/migrations/0019_paid_switch_safety.sql` dosyasının tamamını SQL Editor'de çalıştırın. Dosya tekrar çalıştırılabilir; `api_paid` false iken API isteği atmaz.
 - [ ] **A4. Doğrulayın.** İki ayrı sorgu; her birini ayrı çalıştırın (SQL Editor yalnız son ifadenin sonucunu gösterir).
   ```sql
@@ -78,6 +91,24 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
 
 - [ ] **B5. Planı doğrulayın.** `/status` kotaya sayılmaz.
 
+  **Tek komut (Döngü 22, önerilen).** Proje klasöründe. Anahtar yalnız ortam değişkeninden okunur; betik onu ekrana ya da dosyaya yazmaz. Çıktı: plan, `active`, bitiş, kalan gün, günlük limit, bugün kullanılan, kalan kota; ardından 1 örnek istek (`/fixtures?live=all`, 1 istek harcar) ve yanıt başlığındaki kalan kota. Çıkış kodu 0 = Pro doğrulandı, 1 = Pro değil ya da istek hatası, 2 = anahtar yok.
+
+  PowerShell 5.1:
+  ```
+  $env:API_FOOTBALL_KEY = Read-Host 'API-Football anahtari'
+  npm run verify:api
+  Remove-Item Env:API_FOOTBALL_KEY
+  ```
+  bash / Git Bash:
+  ```
+  read -rs -p 'API-Football anahtari: ' API_FOOTBALL_KEY; echo; export API_FOOTBALL_KEY
+  npm run verify:api
+  unset API_FOOTBALL_KEY
+  ```
+  İstek harcamadan yalnız plan için: `npm run verify:api -- --no-sample`. `SONUÇ: Pro DEĞİL` görünürse **DURUN**.
+
+  **Elle (betik çalışmazsa):**
+
   Anahtar: API-Football panosu (dashboard.api-football.com) → hesap sayfasındaki API anahtarı. Supabase'deki `API_FOOTBALL_KEY` secret'ıyla aynı değerdir; Supabase secret'ı geri göstermez, bu yüzden panodan kopyalayın. Yerelde `.env` / `.env.example` içinde **yoktur** ve olmamalıdır.
 
   **Windows PowerShell 5.1** (`curl` orada `Invoke-WebRequest` takma adıdır; `curl.exe` yazın). Üç satırı sırayla çalıştırın. İlk satır anahtarı sorar: panodan kopyaladığınız değeri olduğu gibi yapıştırıp Enter'a basın. `Read-Host` ile girilen değer komut geçmişine yazılmaz.
@@ -97,21 +128,13 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
   {"get":"status", ..., "response":{"account":{...},"subscription":{"plan":"Pro","end":"...","active":true},"requests":{"current":<sayı>,"limit_day":7500}}}
   ```
   `"plan":"Pro"`, `"active":true` ve `"limit_day":7500` görünmeli. `"plan":"Free"` / `"limit_day":100` görünüyorsa ödeme henüz işlenmemiştir. `"errors":{"token":...}` görünüyorsa anahtar yanlış yapıştırılmıştır. Her iki durumda **DURUN**. Anahtarı hiçbir dosyaya kaydetmeyin.
-- [ ] **B6. Secret'ları ayarlayın.**
-  - `API_FOOTBALL_PAID=1` (tam olarak `1`). Bu adımda ayarlanacak **tek** secret budur.
-  - `FOOTBALL_QUOTA_RESERVE` ve `FOOTBALL_QUOTA_RESERVE_PAID` ayarlanmaz (Kural 7). Ücretli planda rezerv kendiliğinden 500'dür.
-  - `API_NBA_PAID` tanımsız ya da `0` kalır.
-  - `FIXTURE_DAYS_AHEAD` tanımlanmaz.
-- [ ] **B7. Fonksiyonları yeniden dağıtın.** Sıcak örnekler secret'ı modül yüklenirken okur; dağıtım şarttır.
-  ```
-  npm run deploy:functions
-  ```
-  Hemen ardından B8'e geçin.
-- [ ] **B8. Planı açın.**
+- [ ] **B6. Secret yok (Döngü 22).** Hiçbir secret ayarlanmaz. `API_FOOTBALL_PAID` tanımsız kalır (A1). `FOOTBALL_QUOTA_RESERVE` ve `FOOTBALL_QUOTA_RESERVE_PAID` ayarlanmaz (Kural 7); ücretli planda rezerv kendiliğinden 500'dür. `API_NBA_PAID` ve `FIXTURE_DAYS_AHEAD` tanımlanmaz.
+- [ ] **B7. Dağıtım yok (Döngü 22).** Kod A2'de dağıtıldı; Edge `api_paid`'i her çağrıda (≤ 60 sn önbellek) okur. A2'yi atladıysanız şimdi `npm run deploy:functions` çalıştırın ve bitmesini bekleyin.
+- [ ] **B8. Planı açın (tek anahtar).**
   ```sql
   update public.app_config set value = 'true'::jsonb, updated_at = now() where key = 'api_paid';
   ```
-  Tetikleyici futbol cron'unu dakikalık takvime geçirir. 0019 ile fikstür senkronunu da **bir kez** kuyruğa alır.
+  Tetikleyici futbol cron'unu dakikalık takvime geçirir. 0019 ile fikstür senkronunu da **bir kez** kuyruğa alır. Edge ilk çağrıda `api_paid`'i okur, `/status` ile Pro planı doğrular (logda `[quota] ücretli plan doğrulandı — ücretli mod açık`) ve ücretli moda geçer. Doğrulama olmazsa 1 dk sonra yeniden dener; bu arada ücretsiz yolda kalır.
 - [ ] **B9. Takvimi doğrulayın.**
   ```sql
   select jobname, schedule, command from cron.job
@@ -138,7 +161,8 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
   - `"skipped":[]` boş olmalı. İçinde tarih varsa o günler reddedilmiştir (plan henüz Pro değil ya da geçici API hatası).
   - `quota` = Pro kotasında kalan istek. 7.500'e yakın olmalı (ör. 7.4xx). 100'ün altındaysa plan Pro değildir: **DURUN**.
   - `enriched` istatistiği eksik biten maç sayısıdır; `0` da olabilir. Bu partiler yüzünden istek sayısı 9'dan fazla olabilir.
-  - `schedule atlandı: ücretsiz plan takvimi dışında` satırı görünüyorsa secret etkin değildir: B6 ve B7'yi tekrarlayın, sonra aşağıdaki elle çağrıyı yapın.
+  - `budget` (Döngü 22): bugünün ve yarının (UTC) tahmini istek sayısı, ör. `[{"day":"…","matches":60,"total":2002,"withMargin":3003,"ok":true}]`. `withMargin` = tahmin × 1,5; `ok` = `withMargin` + 500 rezerv ≤ 7.500. `ok:false` olursa logda `[quota] GÜNLÜK TAHMİN LİMİTİ AŞIYOR` satırı da çıkar; o gün `live_detail` bayrağını kapatmayı düşünün (rezerv freni yine korur). Model: `supabase/functions/_shared/footballBudget.ts` (en kötü cumartesi 60 maç ≈ 2.000 istek; 120 maçta ≈ 2.900).
+  - `schedule atlandı: ücretsiz plan takvimi dışında (ücretli plan doğrulanmadı ya da aktif değil (/status))` satırı görünüyorsa plan Pro doğrulanmadı: B5'i tekrarlayın. `(ücretli mod kapalı (api_paid false))` görünüyorsa B8 uygulanmadı ya da eski kod çalışıyor (A2). Sonra aşağıdaki elle çağrıyı yapın.
 
   **2) Veri.** Bugüne göre gün farkı başına futbol maçı sayısı:
   ```sql
@@ -182,7 +206,7 @@ Sıra önemlidir: önce DB, sonra secret.
   update public.app_config set value = 'false'::jsonb, updated_at = now() where key = 'api_paid';
   ```
   Tetikleyici 0004 takvimine döner. B9'daki sorguyla doğrulayın: `*/30 12-22 * * *` ve `0 9 * * *`, gövdede `cadence` **yok**.
-- [ ] **R2. Hemen secret'ı kapatın.** `API_FOOTBALL_PAID=0` yapın ya da silin. Eski `FOOTBALL_QUOTA_RESERVE` secret'ı tanımlıysa (ör. eski kılavuzdan kalan `500`) onu da silin; ücretsiz plan varsayılanı 6'dır. (Döngü 9 kodu ücretsiz planda bu değeri en fazla 50'ye kırpar, ama silmek doğru durumdur.) `FOOTBALL_QUOTA_RESERVE_PAID` tanımlıysa kalabilir; ücretsiz planda okunmaz. Ardından:
+- [ ] **R2. Secret kontrolü (Döngü 22: çoğunlukla gereksiz).** R1 Edge'i de ≤ 60 sn içinde ücretsiz moda alır. Yalnız `API_FOOTBALL_PAID` tanımlıysa (eski kılavuz) silin. Eski `FOOTBALL_QUOTA_RESERVE` secret'ı tanımlıysa (ör. eski kılavuzdan kalan `500`) onu da silin; ücretsiz plan varsayılanı 6'dır. (Döngü 9 kodu ücretsiz planda bu değeri en fazla 50'ye kırpar, ama silmek doğru durumdur.) `FOOTBALL_QUOTA_RESERVE_PAID` tanımlıysa kalabilir; ücretsiz planda okunmaz. Ardından:
   ```
   npm run deploy:functions
   ```
@@ -213,7 +237,8 @@ Sıra önemlidir: önce DB, sonra secret.
 
 ## D. Bakım (abonelik bitişi — GELISTIRMELER 3.39)
 
-Pano aboneliği otomatik yenilenmez. `API_FOOTBALL_PAID=1` iken `sync-matches` en çok 10 dakikada bir `/status` okur (günlük kotaya sayılmaz):
+Pano aboneliği otomatik yenilenmez. Ücretli mod açıkken (`api_paid=true`; Döngü 22 öncesi `API_FOOTBALL_PAID=1`) `sync-matches` en çok 10 dakikada bir `/status` okur (günlük kotaya sayılmaz). Elle kontrol: `npm run verify:api -- --no-sample` (B5).
+- Uygulama da (0028) plan `degraded` iken ücretsiz arayüze döner: puan durumu ve alarm vaatleri kalkar, şerit 3 gün olur.
 
 - Plan `Free`, `active=false`, `end` geçmiş ya da `limit_day` ≤ 100 ise Edge **kendiliğinden ücretsiz moda düşer**: canlı iş yalnız :00/:30 (12–22 UTC) API'ye gider, fikstür −1…+1 gün, ücretsiz rezerv. Logda `[quota] ÜCRETLİ PLAN AKTİF DEĞİL — ücretsiz moda düşüldü` görünür. Plan yenilenince sonraki kontrolde ücretli moda döner.
 - `end`'e 3 gün ya da daha az kaldıysa logda günde bir `[quota] ÜCRETLİ PLAN … GÜN İÇİNDE BİTİYOR` uyarısı çıkar.

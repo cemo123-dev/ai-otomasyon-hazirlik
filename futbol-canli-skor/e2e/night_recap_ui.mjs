@@ -25,6 +25,25 @@ const smallHits = (p) => p.evaluate(() => {
     .map((el) => ({ t: (el.getAttribute('aria-label') ?? el.textContent ?? '').slice(0, 30), h: el.getBoundingClientRect().height }))
     .filter((x) => x.h < 44);
 });
+// Tasarım tur 9 T9-1: kart içindeki üst düzey metin kutuları birbirine binmesin ("COM" + "104" kesişmesi;
+// overflow kontrolü komşu kutuya binmeyi yakalamaz). İç içe metin (skorun parçaları) hariç.
+const overlaps = (p) => p.evaluate(() => {
+  const c = document.querySelector('[data-testid="night-recap-card"]');
+  if (!c) return ['kart yok'];
+  const els = [...c.querySelectorAll('div[dir="auto"]')].filter((el) => !el.parentElement?.closest('div[dir="auto"]') && el.textContent?.trim());
+  const boxes = els.map((el) => ({ t: el.textContent.trim().slice(0, 12), r: el.getBoundingClientRect() })).filter((b) => b.r.width && b.r.height);
+  const out = [];
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r;
+      const b = boxes[j].r;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 0.5 && h > 0.5) out.push(`${boxes[i].t} × ${boxes[j].t}`);
+    }
+  }
+  return out;
+});
 const overflow = (p) => p.evaluate(() => {
   const c = document.querySelector('[data-testid="night-recap-card"]');
   if (!c) return ['kart yok'];
@@ -44,13 +63,16 @@ const overflow = (p) => p.evaluate(() => {
   check('kart: başlık "🌙 Gece ne oldu?"', (await card(p).getByText('🌙 Gece ne oldu?').count()) === 1);
   check('kart: AI etiketi (Gemini özeti var)', (await card(p).getByText('AI', { exact: true }).count()) === 1);
   check('kart: "Dün gece · Final"', (await card(p).getByText('Dün gece · Final').count()) === 1);
-  check('kart: özet metni', (await card(p).getByText('115-104 kazandı', { exact: false }).count()) >= 1);
+  check('kart: özet metni', (await card(p).getByText('115\u2011104 kazandı', { exact: false }).count()) >= 1);
   const row = card(p).getByRole('button', { name: 'Desert Vipers, Lakeshore Comets karşısında 115-104 kazandı, ayrıntı için dokun' });
   check('satır etiketi sonuç cümlesi (özet değil)', (await row.count()) === 1);
   // Döngü 16 bulgu 5: her AI özeti kendi butonu (etiket maçı söyler)
   check('kart: satır başına ⚑ Hata bildir', (await card(p).getByRole('button', { name: 'Lakeshore Comets–Desert Vipers özeti: Hata bildir' }).count()) === 1);
   check('kart: AI hapı erişilebilir', (await card(p).getByLabel('Yapay zekâ özeti içerir').count()) === 1);
   check('kart: Tümünü gör', (await card(p).getByRole('button', { name: 'Tüm NBA maçlarını gör' }).count()) === 1);
+  // T8-1: maç ≤ 2 iken sayı yok, ayrı "+N maç daha" bağlantısı yok
+  check('T8-1: ≤2 maçta "Tümünü gör" sayısız, "+N maç daha" yok',
+    (await card(p).getByText('Tümünü gör', { exact: true }).count()) === 1 && (await card(p).getByText(/maç daha$/).count()) === 0);
   check('360 px x1: taşma yok', (await overflow(p)).length === 0, JSON.stringify(await overflow(p)));
   check('dokunma alanı ≥ 44 (düğmeler)', (await smallHits(p)).length === 0, JSON.stringify(await smallHits(p)));
   await card(p).screenshot({ path: OUT + 'gk1-gece-kart-360.png' });
@@ -58,6 +80,15 @@ const overflow = (p) => p.evaluate(() => {
   await p.waitForTimeout(300);
   check('360 px x1.3: taşma yok', (await overflow(p)).length === 0, JSON.stringify(await overflow(p)));
   check('360 px x1.3: sayfa yatay taşmıyor', (await p.evaluate(() => document.documentElement.scrollWidth)) <= 360);
+  check('T9-1: x1.3 metin kutuları kesişmiyor (kısaltma × skor)', (await overlaps(p)).length === 0, JSON.stringify(await overlaps(p)));
+  check('T9-2: kısaltma İngilizce büyük harf ("VIP", "VİP" değil)', (await card(p).getByText('VIP', { exact: true }).count()) >= 1 && (await card(p).getByText('VİP').count()) === 0);
+  check('T9-4: skor aralığı bölünmez çizgiyle ("34‑22")', (await card(p).getByText('34\u201122', { exact: false }).count()) >= 1);
+  check('T9-3: Hata bildir sol kenarı satır metniyle hizalı (±1 px)', await p.evaluate(() => {
+    const c = document.querySelector('[data-testid="night-recap-card"]');
+    const meta = [...c.querySelectorAll('div[dir="auto"]')].find((e) => e.textContent?.startsWith('Dün gece'));
+    const rep = [...c.querySelectorAll('div[dir="auto"]')].find((e) => e.textContent?.includes('Hata bildir'));
+    return !!meta && !!rep && Math.abs(meta.getBoundingClientRect().left - rep.getBoundingClientRect().left) <= 1;
+  }));
   await card(p).screenshot({ path: OUT + 'gece-kart-360-x1.3.png' });
   // Tümünü gör → NBA sekmesi
   await card(p).getByRole('button', { name: 'Tüm NBA maçlarını gör' }).click();
@@ -68,6 +99,23 @@ const overflow = (p) => p.evaluate(() => {
   await p.waitForURL(/\/match\/9000009101/, { timeout: 20000 }).then(() => check('satır → maç ekranı', true), () => check('satır → maç ekranı', false, p.url()));
   await p.close();
 }
+{ // 1b) Tasarım tur 8 T8-1: 2'den fazla maç → tek bağlantı "Tümünü gör (+N)"; ayrı "+N maç daha" yok
+  const p = await page('/?digest=1&digestmore=3');
+  await card(p).waitFor({ timeout: 150000 });
+  check('T8-1: 4 maç → 2 satır + "Tümünü gör (+2)"', (await card(p).getByText('Tümünü gör (+2)', { exact: true }).count()) === 1);
+  check('T8-1: ayrı "+2 maç daha" bağlantısı yok', (await card(p).getByText(/maç daha$/).count()) === 0);
+  check('T8-1: kartta tek "tümünü gör" düğmesi, etiket sayıyı söyler',
+    (await card(p).getByRole('button', { name: /^Tüm NBA maçlarını gör/ }).count()) === 1 &&
+      (await card(p).getByRole('button', { name: 'Tüm NBA maçlarını gör, 2 maç daha' }).count()) === 1);
+  check('T8-1: 360 px taşma yok', (await overflow(p)).length === 0, JSON.stringify(await overflow(p)));
+  await scaleFonts(p, 1.3);
+  await p.waitForTimeout(300);
+  check('T8-1: x1.3 taşma yok', (await overflow(p)).length === 0, JSON.stringify(await overflow(p)));
+  await card(p).screenshot({ path: OUT + 'gk-tumunu-gor-arti-360-x1.3.png' });
+  await card(p).getByRole('button', { name: 'Tüm NBA maçlarını gör, 2 maç daha' }).click();
+  await p.getByText('Northgate Titans').first().waitFor({ timeout: 10000 }).then(() => check('T8-1: Tümünü gör (+2) → NBA listesi', true), () => check('T8-1: Tümünü gör (+2) → NBA listesi', false));
+  await p.close();
+}
 { // 2) Döngü 16 bulgu 3: iskelet yok — skor önce, özet sonra (?mockSlow=recaps); NBA sekmesinde ek maç sorgusu yok
   const p = await page('/?digest=1&mockSlow=recaps');
   await card(p).waitFor({ timeout: 150000 });
@@ -76,7 +124,7 @@ const overflow = (p) => p.evaluate(() => {
   check('özet henüz yok (AI hapı yok)', (await card(p).getByText('AI', { exact: true }).count()) === 0);
   await card(p).screenshot({ path: OUT + 'gk2-gece-kart-ozet-bekliyor.png' });
   await p.evaluate(() => { globalThis.__skorMockOk = true; });
-  await card(p).getByText('115-104 kazandı', { exact: false }).first().waitFor({ timeout: 15000 })
+  await card(p).getByText('115\u2011104 kazandı', { exact: false }).first().waitFor({ timeout: 15000 })
     .then(() => check('özet sonradan geldi', true), () => check('özet sonradan geldi', false));
   // NBA sekmesine geç: kart ekranın verisini kullanır, listNightNba çağrı sayısı artmaz
   const before = await p.evaluate(() => globalThis.__skorNightNbaCalls ?? 0);
