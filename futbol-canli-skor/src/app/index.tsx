@@ -19,6 +19,7 @@ import { useMatches, type MatchFilter } from '@/hooks/useMatches';
 import { useNightRecap } from '@/hooks/useNbaRecaps';
 import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
 import { DAY_OFFSETS, dayLabel, dayOffsetsFor, type DayOffset } from '@/lib/days';
+import { cacheLabel } from '@/lib/listCache';
 import { shouldShowOnboarding } from '@/lib/onboarding';
 import { bannerBody, dismissKey, pickBannerShowcase } from '@/lib/showcase';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
@@ -69,7 +70,7 @@ export default function MatchesScreen() {
   const day: DayOffset = offsets.includes(pickedDay) ? pickedDay : 0;
   const { followed, teams } = useFollows();
   const followSets = useMemo(() => ({ fixtures: followed, teams: new Set(teams.keys()) }), [followed, teams]);
-  const { groups, liveCount, loading, error, refreshError, reload, all } = useMatches(
+  const { groups, liveCount, loading, error, refreshError, reload, all, cachedAt } = useMatches(
     sport,
     filter,
     followSets,
@@ -233,9 +234,22 @@ export default function MatchesScreen() {
           title="Liste yenilenemedi"
           body="Son yüklenen maçlar gösteriliyor. Aşağı çekerek tekrar dene."
         />
-      ) : fresh.visible && fresh.freshness && !loading ? (
+      ) : fresh.visible && fresh.freshness && !loading && cachedAt === null ? (
+        // N3: önbellekten gösterilirken şerit yok (etiket "eski veri" der; ağ yanıtından sonra N1 yeniden değerlendirilir)
         // N1 (Döngü 27): kaynak gecikince dürüst durum; yenileme hatası varken görünmez (tek şerit kuralı)
         <FreshnessBanner style={styles.refreshNotice} freshness={fresh.freshness} nowMs={fresh.nowMs} onClose={fresh.dismiss} />
+      ) : null}
+
+      {cachedAt !== null && !loading ? (
+        // N3 (Döngü 28): ağ yanıtı gelene kadar son başarılı liste; ilk başarılı yüklemede kalkar
+        <Text
+          testID="cache-label"
+          style={styles.cacheLabel}
+          accessibilityLabel={`Önbellekteki liste gösteriliyor, ${cacheLabel(cachedAt, fresh.nowMs).replace('önbellek · ', '')} kaydı. Güncel liste yükleniyor.`}
+          {...maxFontScale(1.3)}
+        >
+          {cacheLabel(cachedAt, fresh.nowMs)}
+        </Text>
       ) : null}
 
       {loading ? (
@@ -267,7 +281,7 @@ export default function MatchesScreen() {
         <SectionList
           sections={groups}
           keyExtractor={(m) => String(m.fixture_id)}
-          renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} />}
+          renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} cached={cachedAt !== null} />}
           renderSectionHeader={({ section }) => (
             <View style={styles.leagueHeader}>
               <Text style={styles.leagueName}>{section.league_name}</Text>
@@ -283,6 +297,9 @@ export default function MatchesScreen() {
           ListEmptyComponent={
             filter === 'followed' ? (
               <StateMessage title="Takip ettiğin maç yok" body="🔔 zil veya ☆ Takip et ile ekleyebilirsin." />
+            ) : filter === 'live' && cachedAt !== null ? (
+              // Döngü 30 (test-raporu Döngü 22 bulgu 4): önbellekte canlı durum bilinmez → "maç yok" denmez
+              <StateMessage title="Güncel durum yükleniyor" body="Canlı maçlar bağlantı kurulunca görünür." />
             ) : filter === 'live' ? (
               <StateMessage
                 title={day === 0 ? 'Şu an canlı maç yok' : `${dayLabel(day).title} için canlı maç yok`}
@@ -441,6 +458,20 @@ const styles = StyleSheet.create({
   dayBtnActive: { borderColor: colors.live, backgroundColor: colors.liveGlow },
   dayTitle: { color: colors.text, fontWeight: '800', fontSize: 13 },
   daySub: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
+  cacheLabel: {
+    alignSelf: 'flex-start',
+    marginHorizontal: space(4),
+    marginBottom: space(2),
+    paddingHorizontal: space(2),
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
+    fontVariant: ['tabular-nums'],
+  },
   freshNote: { color: colors.textMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: space(4), paddingBottom: space(3) },
   // Büyük sistem yazı tipinde dar ekranda taşmasın
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), paddingHorizontal: space(4), paddingBottom: space(3) },

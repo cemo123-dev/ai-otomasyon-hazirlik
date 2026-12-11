@@ -39,9 +39,15 @@ export interface DataSource {
   listMatches(sport: Sport, daysAhead?: number): Promise<Match[]>;
   getMatch(fixtureId: number): Promise<Match | null>;
   /**
-   * N1 boş liste yedeği (Döngü 27): sporun kickoff'u geçmiş son `limit` satırı (yeniden eskiye; yalnız tazelik alanları).
+   * N1 boş liste yedeği (Döngü 27): sporun kickoff'u geçmiş son `limit` satırı (yeniden eskiye; yalnız tazelik alanları)
+   * + Döngü 29: sporun en son yazılan (updated_at) satırı (son veri yazımı; yoksa eklenmez).
    * Yalnız Dün–Yarın listesi boşken çağrılır (askıda fikstür de gelmez; liste boş kalır). Hata → [] (şerit çıkmaz).
    */
+  /**
+   * Döngü 30: sunucu nabzı (0029 sync_heartbeat; sporun son başarılı senkron anı, ms). Yoksa / okunamazsa null
+   * (istemci eski boş liste kuralına döner). Yalnız liste boşken çağrılır.
+   */
+  syncHeartbeat(sport: Sport): Promise<number | null>;
   recentPastMatches(sport: Sport, limit?: number): Promise<Pick<Match, 'fixture_id' | 'status_short' | 'kickoff_at' | 'updated_at'>[]>;
   /** matches tablosundaki (seçili spor) INSERT/UPDATE değişikliklerini dinler. Aboneliği iptal eden fonksiyonu döndürür. */
   subscribeMatches(sport: Sport, onChange: (m: Match) => void): () => void;

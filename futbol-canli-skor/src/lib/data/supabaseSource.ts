@@ -90,16 +90,28 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       return ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
     },
 
+    async syncHeartbeat(sport) {
+      if (!(await ensureSession())) return null;
+      const { data, error } = await sb.rpc('sync_heartbeat');
+      if (error || !data || typeof data !== 'object') return null; // 0029 yok → null (eski kural)
+      const v = (data as Record<string, unknown>)[sport];
+      const t = typeof v === 'string' ? Date.parse(v) : NaN;
+      return Number.isNaN(t) ? null : t;
+    },
+
     async recentPastMatches(sport, limit = 5) {
-      const { data, error } = await sb
-        .from('matches')
-        .select('fixture_id, status_short, kickoff_at, updated_at')
-        .eq('sport_type', sport)
-        .lt('kickoff_at', new Date().toISOString())
-        .order('kickoff_at', { ascending: false })
-        .limit(limit);
-      if (error) return [];
-      return (data ?? []) as Pick<Match, 'fixture_id' | 'status_short' | 'kickoff_at' | 'updated_at'>[];
+      const cols = 'fixture_id, status_short, kickoff_at, updated_at';
+      type Row = Pick<Match, 'fixture_id' | 'status_short' | 'kickoff_at' | 'updated_at'>;
+      // Döngü 29: + sporun en son yazılan satırı (son veri yazımı; freshness.assessFallback uzun kesinti yolu)
+      const [past, last] = await Promise.all([
+        sb.from('matches').select(cols).eq('sport_type', sport).lt('kickoff_at', new Date().toISOString())
+          .order('kickoff_at', { ascending: false }).limit(limit),
+        sb.from('matches').select(cols).eq('sport_type', sport).order('updated_at', { ascending: false }).limit(1),
+      ]);
+      if (past.error) return [];
+      const rows = (past.data ?? []) as Row[];
+      for (const r of (last.error ? [] : (last.data ?? [])) as Row[]) if (!rows.some((x) => x.fixture_id === r.fixture_id)) rows.push(r);
+      return rows;
     },
 
     async getMatch(fixtureId) {

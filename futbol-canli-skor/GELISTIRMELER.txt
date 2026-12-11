@@ -1828,6 +1828,95 @@ google-services.json           Firebase (Android FCM) yapılandırması
        gecikir ve şerit çıkar (doğru davranış).
      - Migration yok. Deploy yok (yalnız istemci; OTA ile gider). Commit/OTA yapılmadı.
 
+3.57 Takılı NS fikstürler (yedek 48 sa + bir kez tazeleme) ve N3 son listeyi önbellekten göster (Döngü 28)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 28) · Fri Dec 11 2026, başlangıç ~(10 Ara) 21:50 TSS, rate limit
+       arası, bitiş ~02:35 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 20" bulgu 1 (P2); inovasyon Sürüm 6 §0.10 madde 3 (N3, spesifikasyon yok).
+     - 1a (istemci): freshness.assessFallback 48 saatten eski NS/TBD/PST satırı saymaz (FALLBACK_MAX_AGE_MS). Liste
+       kuralı (assessFreshness) değişmedi. Bedeli: 48 saatten uzun askıda liste boşsa şerit çıkmaz. Önizleme
+       ?mockStale=empty artık 30 saat önce NS kalan maçla (16 gün → yedekte sayılmazdı). Deno freshness d28.
+     - 1b (Edge): yeni _shared/stuckFixtures.ts (pickStuck / refreshStuck / stuckLimit). Seçim: NS/TBD, başlama ≥ 3 sa
+       önce ve ≤ 30 gün, başlamadan sonra hiç kontrol edilmemiş (updated_at < kickoff_at); yeniden eskiye. Yanıttaki
+       satır yazılır (futbolda mapCore + mapDetails + biten maça şablon teaser + storeLineupFields; NBA mapGame + upsert),
+       istenip yanıtta olmayan id'nin yalnız updated_at'i damgalanır → iki durumda da bir daha seçilmez ("bir kez";
+       API'de yine NS dönen ertelenmiş NBA maçı tekrar istenmez). Askı kontrolünden sonra çalışır (askıda istek yok).
+       sync-matches syncSchedule sonu: ücretli ids= partisi (20 id/istek, en çok 40 id = 2 istek), ücretsiz tekil id=
+       en çok 6/çalıştırma (schedule günde 1: prod'daki 18 satır 3 günde biter). sync-nba syncSchedule sonu: games?id=
+       en çok 3/çalıştırma. Her istekten önce sporun kota bekçisi (hasQuotaForOptional / hasNbaQuota; rezerv korunur);
+       bekçi erken durdurursa istenmeyen id damgalanmaz. Env STUCK_REFRESH_MAX yalnız düşürür (0 = kapalı).
+       Kota bütçesi: footballBudget.estimateFootballDay yeni `stuck` alanı (ücretli 2 × 2 = 4 istek/gün tavan).
+       apiFootball.idsParamBlocked dışa açıldı. Testler: stuckFixtures_d28 (7), suspended_d24 sayıları (futbol 3, NBA 5).
+     - 2 N3 kısa tasarım:
+       · Depolama: mevcut @react-native-async-storage/async-storage (web: localStorage). Yeni native paket YOK, OTA uyumlu.
+       · Saf modül src/lib/listCache.ts: anahtar skor:listCache:v1:{spor}; {v, sport, savedAt, rows ≤ 400}. 48 saatten
+         eski, ileri tarihli (>5 dk), başka sürüm/spor, bozuk ya da boş kayıt yok sayılır.
+       · useMatches: her başarılı listMatches sonrası yazar; spor açılışında veri yoksa önbelleği okur ve `cachedAt` ile
+         gösterir (ağ önce geldiyse dokunmaz); ilk başarılı yükleme cachedAt'i kaldırır; Realtime önbellekli listeye de
+         birleşir. Önbellek varken iskelet yok; ilk yükleme hatası tam ekran hata yerine "Liste yenilenemedi" şeridi.
+       · index.tsx: liste üstünde küçük etiket "önbellek · HH:MM" (başka gün "dd.MM HH:MM"; N1 ile aynı saat biçimi,
+         freshnessLabel). Önbellek gösterilirken N1 tazelik şeridi çıkmaz (tek uyarı; etiket zaten eski veri der).
+       · Testler: listCache_d28 (4 Deno), e2e/cache_ui.mjs (10 kontrol; e2e zincirine eklendi). Görüntüler e2e/shots/c1, c2.
+     - Migration yok. Deploy gerektirir (YAPILMADI): sync-matches, sync-nba; paylaşılan apiFootball (export) nedeniyle
+       generate-preview, generate-halftime (davranış değişmedi). İstemci (1a + N3) OTA ile gider; yayınlanmadı.
+
+3.58 Test turu 21 bulguları: boş liste son yazım kuralı, takılı fikstür alt sınırı, yazım hatası, önbellekte canlı (Döngü 29)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 29) · Fri Dec 11 2026, başlangıç ~02:40 TSS, bitiş ~02:55 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 21" bulgu 1–4.
+     - Bulgu 1 (P1): freshness.assessFallback iki yollu. Kısa gecikme: 48 saatten genç satırlara satır kuralı (değişmedi).
+       Uzun kesinti: sporun SON VERİ YAZIMI (max updated_at) STALE_WRITE_MS = 26 sa'ten eski VE son yazımdan sonra
+       başlaması gereken (eşik: ücretli 20 / ücretsiz 45 dk), hâlâ NS ya da canlı bir satır varsa şerit. Askıda son yazım
+       ilerlemez; hesap açılınca schedule / takılı fikstür damgasıyla şerit kendiliğinden kalkar.
+       Eşik gerekçesi: fikstür döngüsü sağlıklıyken en seyrek günde 1 yazar (futbol 09:00Z ücretsiz, 03/15Z ücretli;
+       NBA 20:00Z) → maç dönemi son yazım ≤ 24 sa; +2 sa cron/pg_net/Edge payı = 26 sa. Sezon arası, NBA All-Star arası
+       (~6 gün), futbol milli ara: −1…+1 gün penceresi boşalınca yazım gerçekten durur, 26 sa tek başına yanlış alarm
+       verirdi; ikinci koşul (son yazımdan sonra başlaması gereken NS/canlı satır) bunu keser — kesintisiz senkron o maçı
+       ertesi gün yeniden yazar ya da 3 sa sonra damgalar (updated_at > kickoff). Bilinen sınır: kesinti maçsız arada
+       başlar ve sonraki fikstürler hiç çekilmezse uyarı çıkmaz.
+       recentPastMatches artık + sporun en son yazılan satırını da döndürür (2 hafif sorgu, yalnız boş listede).
+       ?mockStale=empty prod taklidi: son yazım 17 gün önce, ertesi gün maçı NS. stuck_cache_d21 BULGU 1 testi etkin.
+     - Bulgu 2 (P2): stuckFixtures 30 gün alt sınırı KALDIRILDI (kota sınırına güvenilir). "Son başarılı schedule − 2 gün"
+       seçilmedi: o an kalıcı yerde tutulmuyor (migration ister) ve ilk tazeleme yazımları onu ileri alıp ücretsiz planda
+       günlere yayılan tazelemenin kalanını pencereden düşürürdü. Her satır en çok bir kez istenir, çalıştırma tavanı +
+       kota bekçisi, yeniden eskiye sıra → maliyet takılı satır sayısıyla sınırlı, tek seferlik.
+     - Bulgu 3 (P3): refreshStuck yazım (upsert) ve damga hatasını fırlatmaz: loglar, reason write_error / touch_error;
+       yazılamayan tur damgalanmaz (sonraki schedule'da yeniden aday). Futbol ve NBA için ortak; puan durumu atlanmaz.
+     - Bulgu 4 (P3): önbellekten gösterilirken canlı satırlar canlı rozeti/rengi/dakika göstermez; durum sütununda
+       "önbellek" (MatchRow cached), Canlı çipinde sayı yok ve Canlı filtresi önbellek satırlarını saymaz; ekran okuyucu
+       "önbellekteki son durum". Ağ yanıtıyla normale döner.
+     - Testler: freshness d29 (+1, d28 güncellendi), stuckFixtures d28 (+1 d29), stuck_cache_d21 (BULGU 1 etkin, 30 gün
+       testi tersine), e2e cache_ui +4 kontrol. src/components/MatchRow.tsx çalışma kopyası CRLF idi (autocrlf), LF yazıldı.
+     - Migration yok. Deploy gerektirir (YAPILMADI): sync-matches, sync-nba (stuckFixtures). İstemci (1, 4) OTA ile gider.
+
+3.59 Test turu 22 bulguları: sunucu nabzı (0029), takılı aday süzgeci SQL'de, kalıcı yazım hatası, önbellekte Canlı (Döngü 30)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 30) · Fri Dec 11 2026, başlangıç ~02:57 TSS, bitiş ~03:10 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 22" bulgu 1–3 (+ inceleme 3. madde).
+     - Migration 0029_sync_heartbeat.sql (YAZILDI, prod'a UYGULANMADI). Gerekçe: app_config'te RLS açık, politika yok
+       (0011) → istemci okuyamaz; migration'sız okuma yolu yok (football_paid_config 0028'de ve yalnız kendi anahtarlarını
+       döndürür). İçerik: sync_heartbeat() (security definer, yalnız authenticated; {football, nba} ISO), anahtar yoksa
+       tohum = sporun son matches.updated_at (on conflict do nothing; askıda uygulanırsa prod NBA'de de şerit çıkar),
+       stuck_fixture_candidates(p_sport, p_before, p_limit) (yalnız service_role). GERİ DÖNÜŞ bloğu var. PGlite chain 6q
+       (+10 kontrol: tohum, anon reddi, yeniden uygulama nabzı ezmez, null, SQL süzgeci, yetki, definer, geri dönüş).
+     - Bulgu 1 (P2) nabız: _shared/heartbeat.ts stampHeartbeat → app_config 'sync_heartbeat_football' / '_nba' (ayrı
+       anahtar: iki fonksiyon birbirinin alanını ezmesin; yazım migration istemez, hata senkronu bozmaz). Damga yalnız
+       API'den en az bir yanıt alınan başarılı çalışmada: sync-matches live (live=all) ve schedule (≥ 1 tarih başarılı,
+       pencere boş olsa da); sync-nba schedule/live ve tick'te yalnız yoklama yapıldıysa (yoklamasız tick API'ye gitmez →
+       damga yok). Askıda çalışma fırlatır → damga yok → nabız ilerlemez.
+       İstemci: DataSource.syncHeartbeat (yalnız boş listede, recentPastMatches ile birlikte). assessFallback nabız varsa
+       ona bağlı: 26 sa+ eski → şerit, "en son" = nabız; satır kanıtı gerekmez (prod NBA: askı maçsız arada başladı).
+       Nabız taze → uzun yol kapalı (kısa gecikme satır kuralı sürer). Nabız yoksa Döngü 29 kuralı. d22 BULGU 1 etkin.
+       Önizleme ?heartbeat=none|old; ?mockStale=empty nabzı 17 gün önce.
+     - Bulgu 2 (P3): takılı aday süzgeci SQL'de (0029 RPC: damgasız, NS/TBD, kickoff < şimdi − 3 sa, yeniden eskiye,
+       ≤ 500). _shared/stuckFixtures.loadStuckCandidates önce RPC'yi dener, yoksa eski sorgu (500 satır + istemci süzgeci).
+     - Bulgu 3 (P3) kalıcı yazım hatası (migration'sız): toplu yazım düşerse satır satır denenir; yalnız hatalı id o
+       çalıştırmada atlanır (damgalanmaz), diğerleri yazılır. pickStuck aday > limit iken başlangıcı her UTC günü limit
+       kadar döndürür → hatalı en yeni id'ler eskileri aç bırakmaz (hepsi ceil(aday/limit) günde bir tur). Bedel: kalıcı
+       hatalı satır tur başına 1 istek harcar. Satır başına deneme sayacı migration ister (kolon/tablo) → yapılmadı.
+     - Bulgu 4 (P3): önbellek gösterilirken Canlı filtresi "Şu an canlı maç yok" yerine "Güncel durum yükleniyor".
+     - Testler: freshness d30, stuckFixtures d30 (+4; d29 güncellendi), stuck_cache_d21 d22 BULGU 1 etkin; e2e cache_ui
+       +1, stale_banner_ui +1 (nabız yok → eski kural). test:functions 419/0/0 yok sayılan.
+     - Deploy gerektirir (YAPILMADI): sync-matches, sync-nba. 0029 uygulanmadan da Edge çalışır (nabız yazılır, aday
+       yüklemesi eski yola düşer); istemci 0029 yoksa eski kurala döner. İstemci OTA ile gider.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

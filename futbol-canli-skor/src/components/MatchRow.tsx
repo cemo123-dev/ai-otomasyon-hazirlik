@@ -29,17 +29,24 @@ function FollowBell({ on, teams, onToggle }: { on: boolean; teams: string; onTog
 }
 
 /** Ekran okuyucu özeti: "Galatasaray 1, Fenerbahçe 0, 58. dakika" */
-function rowLabel(m: Match, live: boolean, done: boolean): string {
-  const status = statusSpeech(m.status_short, m.elapsed_minute, m.sport_type === 'nba' ? 'nba' : 'football');
-  const scored = (live || done) && m.home_score != null && m.away_score != null;
+function rowLabel(m: Match, live: boolean, done: boolean, cachedLive = false): string {
+  const status = cachedLive
+    ? 'önbellekteki son durum, güncel durum yükleniyor'
+    : statusSpeech(m.status_short, m.elapsed_minute, m.sport_type === 'nba' ? 'nba' : 'football');
+  const scored = (live || done || cachedLive) && m.home_score != null && m.away_score != null;
   const teams = scored ? `${m.home_team} ${m.home_score}, ${m.away_team} ${m.away_score}` : `${m.home_team} - ${m.away_team}`;
   const when = status || (m.status_short === 'TBD' ? 'saat belli değil' : `başlama ${kickoffTime(m.kickoff_at)}`);
   return `${teams}, ${when}`;
 }
 
-/** showcase: F2 vitrin maçı (0025, son 7 gün) → tek AI rozeti "✦ AI açık" (tasarım tur 4 C-4) */
-function MatchRowBase({ match: m, showcase = false }: { match: Match; showcase?: boolean }) {
-  const live = isLive(m.status_short);
+/**
+ * showcase: F2 vitrin maçı (0025, son 7 gün) → tek AI rozeti "✦ AI açık" (tasarım tur 4 C-4)
+ * cached: liste önbellekten (N3); Döngü 29 (test-raporu Döngü 21 bulgu 4): önbellekteki CANLI satır canlı rozeti/rengi
+ * göstermez, durum sütununda "önbellek" yazar (ağ yanıtına kadar; skor son kayıttaki gibi, nötr renkte).
+ */
+function MatchRowBase({ match: m, showcase = false, cached = false }: { match: Match; showcase?: boolean; cached?: boolean }) {
+  const cachedLive = cached && isLive(m.status_short);
+  const live = isLive(m.status_short) && !cached;
   const done = isFinished(m.status_short);
   const off = isOff(m.status_short);
   const homeWin = done && (m.home_score ?? 0) > (m.away_score ?? 0);
@@ -65,7 +72,7 @@ function MatchRowBase({ match: m, showcase = false }: { match: Match; showcase?:
       // Web'de rol verilmez: içteki zil butonu iç içe <button> olurdu (geçersiz HTML)
       accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
       // Takip durumu satır etiketinde de söylenir (Döngü 5, bulgu 7)
-      accessibilityLabel={`${rowLabel(m, live, done)}${bell && on ? ', takip ediliyor' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
+      accessibilityLabel={`${rowLabel(m, live, done, cachedLive)}${bell && on ? ', takip ediliyor' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
       accessibilityHint="Maç ayrıntılarını açar"
       accessibilityActions={bell ? [{ name: 'toggleFollow', label: on ? 'Takibi bırak' : 'Takip et' }] : undefined}
       onAccessibilityAction={
@@ -79,7 +86,11 @@ function MatchRowBase({ match: m, showcase = false }: { match: Match; showcase?:
       style={({ pressed }) => [styles.row, live && styles.rowLive, pressed && { backgroundColor: colors.surfaceAlt }]}
     >
         <View style={[styles.status, nba && styles.statusNba]}>
-          {live ? (
+          {cachedLive ? (
+            <Text style={styles.statusTbd} numberOfLines={1} adjustsFontSizeToFit>
+              önbellek
+            </Text>
+          ) : live ? (
             <LiveMinute minute={m.elapsed_minute} status={m.status_short} label={nba ? m.status_detail : undefined} />
           ) : done ? (
             <Text style={styles.statusText}>MS</Text>

@@ -14,6 +14,7 @@ import {
   isFootballSuspended,
   getFixturesByIds,
   hasQuotaForOptional,
+  idsParamBlocked,
   hasQuotaForStatus,
   isTracked,
   lastQuotaRemaining,
@@ -27,10 +28,12 @@ import {
   refreshPaidConfig,
 } from '../_shared/apiFootball.ts';
 import { runFootballAlerts } from '../_shared/alertStore.ts';
+import { stampHeartbeat } from '../_shared/heartbeat.ts';
 import { storeLineupFields } from '../_shared/lineups.ts';
 import { budgetVerdict, estimateFootballDay } from '../_shared/footballBudget.ts';
 import { planStateRecord, shouldWarnExpiry, utcDay } from '../_shared/quota.ts';
 import { type StandingRow, standingsTargets, type StandingsTarget, syncStandings } from '../_shared/standings.ts';
+import { loadStuckCandidates, refreshStuck, stuckLimit } from '../_shared/stuckFixtures.ts';
 import { admin, authorized, json } from '../_shared/supabaseAdmin.ts';
 import { fixtureDayOffsets, isMinutelyCadence, kickoffWindowMinutes, shouldRunSync, uniqueLocalDates } from '../_shared/syncUtils.ts';
 import { followTeamFixtures, notifyKickoffs } from '../_shared/teamEvents.ts';
@@ -64,6 +67,8 @@ Deno.serve(async (req) => {
   // Ücretsiz planda istekler arası bekleme yüzünden iş ~1-2 dk sürebilir;
   // pg_net 60 sn'de zaman aşımına uğramasın diye hemen 202 dönülür, iş arka planda biter.
   const task = (mode === 'schedule' ? syncSchedule() : syncLive(isMinutelyCadence(paid, cadence)))
+    // Döngü 30: sunucu nabzı — yalnız API'den en az bir yanıt alınan başarılı çalışmada (pencere boş olsa da)
+    .then(async (r) => ((r as { apiOk?: boolean }).apiOk !== false && (await stampHeartbeat(admin, 'football')), r))
     .then((r) => console.log(`[sync-matches] ${mode} ok`, JSON.stringify(r)))
     .catch((e) => console.error(`[sync-matches] ${mode} HATA`, e instanceof Error ? e.message : e));
 
@@ -86,6 +91,7 @@ async function syncSchedule() {
   // Ücretsiz: dün + bugün + yarın (plan yalnızca dar bir tarih aralığına izin verir).
   // Ücretli: −1…+FIXTURE_DAYS_AHEAD (varsayılan 7). Reddedilen tarih atlanır, diğerleri işlenir.
   const paid = paidActive();
+  let datesOk = 0;
   for (const date of fixtureDayOffsets(paid, paid ? await fixtureDaysAheadRaw() : undefined).map(day)) {
     let fixtures;
     try {
@@ -95,6 +101,7 @@ async function syncSchedule() {
       skipped.push(`${date}: ${e instanceof Error ? e.message : e}`);
       continue;
     }
+    datesOk++;
     tracked.push(...fixtures);
     const rows = fixtures.map(mapCore);
     if (rows.length) {
@@ -134,6 +141,9 @@ async function syncSchedule() {
     }
   }
 
+  // Döngü 28: başlama saati geçmiş, hiç kontrol edilmemiş NS fikstürler bir kez id ile tazelenir (askıda buraya gelinmez)
+  const stuck = await refreshStuckFootball(paid);
+
   // F10 Puan durumu: yalnız ücretli plan (ücretsizde 0 istek), lig+sezon başına ≤ 6 saatte 1, kota rezervi korunur
   const targets = standingsTargets(tracked);
   const budget = paid ? logBudget(tracked, targets.length) : null;
@@ -147,7 +157,57 @@ async function syncSchedule() {
     isFatal: isFootballSuspended,
     store: storeStandings,
   });
-  return { scheduled: count, enriched, skipped, standings, budget, quota: lastQuotaRemaining() };
+  return { scheduled: count, enriched, skipped, stuck, standings, budget, quota: lastQuotaRemaining(), apiOk: datesOk > 0 };
+}
+
+/**
+ * Döngü 28 (test-raporu Döngü 20 bulgu 1): takılı NS fikstürler (_shared/stuckFixtures.ts). Ücretli: ids= partisi
+ * (20 id/istek, en çok 40 id); ücretsiz: tekil id= (en çok 6/çalıştırma). Her istekten önce kota bekçisi.
+ * Biten maç için detay + şablon teaser da yazılır (schedule zenginleştirmesiyle aynı).
+ */
+async function refreshStuckFootball(paid: boolean) {
+  const nowMs = Date.now();
+  let fetched: Parameters<typeof storeLineupFields>[1] = [];
+  return await refreshStuck({
+    limit: stuckLimit('football', paid, Deno.env.get('STUCK_REFRESH_MAX')),
+    nowMs,
+    isFatal: isFootballSuspended,
+    warn: (m) => console.warn(`[sync-matches] ${m}`),
+    load: () => loadStuckCandidates(admin, 'football', nowMs), // Döngü 30: 0029 SQL süzgeci (yoksa eski sorgu)
+    fetch: async (ids) => {
+      const fixtures: unknown[] = [];
+      const attempted: number[] = [];
+      const batch = !idsParamBlocked();
+      const groups = batch ? Array.from({ length: Math.ceil(ids.length / 20) }, (_, i) => ids.slice(i * 20, i * 20 + 20)) : ids.map((id) => [id]);
+      for (const g of groups) {
+        if (!hasQuotaForOptional()) break;
+        try {
+          fixtures.push(...(await apiGet(g.length > 1 ? `/fixtures?ids=${g.join('-')}` : `/fixtures?id=${g[0]}`, KEY)));
+          attempted.push(...g);
+        } catch (e) {
+          if (isFootballSuspended(e)) throw e;
+          console.warn('[sync-matches] takılı fikstür isteği atlandı:', e instanceof Error ? e.message : e);
+          break; // ids reddi / ağ: kalanlar sonraki schedule'a
+        }
+      }
+      fetched = fixtures as typeof fetched;
+      const rows = (fixtures as Parameters<typeof mapCore>[0][]).map((f) => {
+        const row: Partial<MatchRow> = { ...mapCore(f), ...mapDetails(f) };
+        if (FINISHED.includes(row.status_short!)) row.summary_teaser = buildTeaser(row as MatchRow);
+        return row as Partial<MatchRow> & { fixture_id: number };
+      });
+      return { rows, attempted };
+    },
+    write: async (rows) => {
+      const { error } = await admin.from('matches').upsert(rows, { onConflict: 'fixture_id' });
+      if (error) throw error;
+      await storeLineupFields(admin, fetched); // 0013: kadro + puan (ayrı update; throw etmez)
+    },
+    touch: async (ids) => {
+      const { error } = await admin.from('matches').update({ updated_at: new Date().toISOString() }).in('fixture_id', ids);
+      if (error) console.warn('[sync-matches] takılı fikstür damgası yazılamadı:', error.message);
+    },
+  });
 }
 
 /**

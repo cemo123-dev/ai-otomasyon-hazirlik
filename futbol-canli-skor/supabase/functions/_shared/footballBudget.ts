@@ -11,6 +11,7 @@
  *   devre arası    : maç başına 1 (otomatik rapor, generate-halftime)
  *   maç önü (AI)   : maç başına en kötü 8 (ilk 11 ×4 deneme + sakatlık + 2 takım formu + toplu detay)
  *   temizlik       : 1 + 1
+ *   takılı fikstür : 2 × ceil(40 / 20) (Döngü 28; stuckFixtures.STUCK_LIMITS.footballPaid ile aynı, testte sınanır)
  * Sonuç `budgetVerdict` ile sınanır: tahmin × güvenlik çarpanı + rezerv ≤ günlük limit.
  * Bu dosya hiçbir şey içe aktarmaz.
  */
@@ -22,6 +23,8 @@ export const SAFETY_FACTOR = 1.5;
 
 const MIN_MS = 60_000;
 const DAY_MS = 86_400_000;
+/** stuckFixtures.STUCK_LIMITS.footballPaid (içe aktarma yok; eşitlik tests/stuckFixtures_d28.test.ts'te) */
+export const STUCK_FOOTBALL_PAID_MAX = 40;
 
 export type BudgetOpts = {
   /** ücretli canlı cron penceresi (UTC saat, [start, end)) */
@@ -56,6 +59,8 @@ export type BudgetEstimate = {
   halftime: number;
   preview: number;
   cleanup: number;
+  /** Döngü 28: takılı NS fikstür tazeleme (schedule başına ids= partisi; _shared/stuckFixtures.ts) */
+  stuck: number;
   total: number;
 };
 
@@ -84,8 +89,10 @@ export function estimateFootballDay(kickoffsMs: number[], dayStartMs: number, ov
   const halftime = ko.length * o.halftimePerMatch;
   const preview = ko.length * o.previewPerMatch;
   const cleanup = 2;
-  const total = winMin + liveDetail + schedule + standings + halftime + preview + cleanup;
-  return { matches: ko.length, liveList: winMin, liveDetail, schedule, standings, halftime, preview, cleanup, total };
+  // Döngü 28: ücretli schedule günde 2 (03:00/15:00Z) × en çok 40 id / 20 = 2 istek (çoğu gün 0; tavan sayılır)
+  const stuck = 2 * Math.ceil(STUCK_FOOTBALL_PAID_MAX / 20);
+  const total = winMin + liveDetail + schedule + standings + halftime + preview + cleanup + stuck;
+  return { matches: ko.length, liveList: winMin, liveDetail, schedule, standings, halftime, preview, cleanup, stuck, total };
 }
 
 export type BudgetVerdict = { ok: boolean; total: number; withMargin: number; limit: number; reserve: number; headroom: number };

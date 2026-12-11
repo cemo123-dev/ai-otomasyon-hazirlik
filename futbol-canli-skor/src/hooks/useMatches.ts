@@ -1,8 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { dataSource } from '@/lib/data';
 import { dayKeyFromToday, istanbulDayKey, istanbulDayStartMs, type DayOffset } from '@/lib/days';
 import { friendlyError } from '@/lib/errors';
+import { decodeListCache, encodeListCache, listCacheKey } from '@/lib/listCache';
 import { isFinished, isLive, type Match, type Sport } from '@/lib/types';
 import { mergeMatch } from './useMatch';
 
@@ -19,6 +21,18 @@ export type LeagueGroup = {
   data: Match[];
 };
 
+/** N3 (Döngü 28): önbellek okuma/yazma hatası listeyi bozmaz */
+async function readListCache(sport: Sport) {
+  try {
+    return decodeListCache<Match>(await AsyncStorage.getItem(listCacheKey(sport)), sport, Date.now());
+  } catch {
+    return null;
+  }
+}
+function writeListCache(sport: Sport, rows: Match[]) {
+  AsyncStorage.setItem(listCacheKey(sport), encodeListCache(sport, rows, Date.now())).catch(() => {});
+}
+
 const stateRank = (m: Match) => (isLive(m.status_short) ? 0 : isFinished(m.status_short) ? 1 : 2);
 
 /**
@@ -29,7 +43,8 @@ const stateRank = (m: Match) => (isLive(m.status_short) ? 0 : isFinished(m.statu
 export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSets, day: DayOffset = 0, daysAhead = 1) {
   // Liste ve hata, yüklendikleri spora göre anahtarlanır: spor değişince eski liste
   // effect içinde temizlenmez, render sırasında türetilerek gizlenir
-  const [data, setData] = useState<{ sport: Sport; map: Map<number, Match> } | null>(null);
+  // cachedAt: liste önbellekten (N3) gösteriliyorsa kayıt anı; ilk başarılı ağ yüklemesi kaldırır
+  const [data, setData] = useState<{ sport: Sport; map: Map<number, Match>; cachedAt?: number } | null>(null);
   const [failure, setFailure] = useState<{ sport: Sport; message: string } | null>(null);
 
   // Seçili spor: spor değiştikten sonra geç dönen eski istek yeni sporun listesini/hatasını ezmesin
@@ -48,6 +63,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
         return { sport, map: new Map(list.map((m) => [m.fixture_id, mergeMatch(old?.get(m.fixture_id), m)])) };
       });
       setFailure((f) => (f?.sport === sport ? null : f));
+      writeListCache(sport, list);
     } catch (e) {
       if (sportRef.current !== sport) return;
       setFailure({ sport, message: friendlyError(e, 'Maçlar yüklenemedi. Tekrar dene.') });
@@ -90,6 +106,20 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     };
   }, []);
 
+  // N3: ağ yanıtı gelene kadar son başarılı liste (yalnız henüz veri yoksa; ağ önce geldiyse dokunulmaz)
+  useEffect(() => {
+    let alive = true;
+    readListCache(sport).then((c) => {
+      if (!alive || !c || sportRef.current !== sport) return;
+      setData((prev) =>
+        prev?.sport === sport ? prev : { sport, map: new Map(c.rows.map((m) => [m.fixture_id, m])), cachedAt: c.savedAt },
+      );
+    });
+    return () => {
+      alive = false;
+    };
+  }, [sport]);
+
   useEffect(() => {
     Promise.resolve().then(load);
     // Realtime: yalnızca seçili sporun skor / dakika / analiz durumu değişiklikleri
@@ -98,7 +128,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
         if (!prev || prev.sport !== sport) return prev;
         const map = new Map(prev.map);
         map.set(m.fixture_id, mergeMatch(prev.map.get(m.fixture_id), m));
-        return { sport, map };
+        return { ...prev, map };
       }),
     );
   }, [sport, load]);
@@ -110,6 +140,8 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   const error = hasData ? null : failed;
   const refreshError = hasData ? failed : null;
   const loading = !hasData && !failed;
+  // N3 / Döngü 29 bulgu 4: önbellekten gösterilirken canlı sayı ve Canlı filtresi önbellekteki satırları saymaz
+  const fromCache = hasData && data?.cachedAt != null;
 
   // Seçili günün anahtarı "bugün" durumundan türetilir (gün dönünce yukarıdaki kontrol günceller)
   const dayKey = dayKeyFromToday(day, Date.parse(`${today}T12:00:00+03:00`));
@@ -118,7 +150,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     const byLeague = new Map<string, LeagueGroup>();
     for (const m of matches.values()) {
       if (istanbulDayKey(m.kickoff_at) !== dayKey && !(day === 0 && isLive(m.status_short))) continue;
-      if (filter === 'live' && !isLive(m.status_short)) continue;
+      if (filter === 'live' && (!isLive(m.status_short) || fromCache)) continue;
       if (filter === 'finished' && !isFinished(m.status_short)) continue;
       if (
         filter === 'followed' &&
@@ -145,16 +177,19 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
       g.data.sort((a, b) => stateRank(a) - stateRank(b) || a.kickoff_at.localeCompare(b.kickoff_at));
     }
     return out;
-  }, [matches, filter, follows, day, dayKey]);
+  }, [matches, filter, follows, day, dayKey, fromCache]);
 
   // Canlı çipindeki sayı seçili günle tutarlı (Bugün: tüm canlı maçlar)
   const liveCount = useMemo(
     () =>
-      [...matches.values()].filter((m) => isLive(m.status_short) && (day === 0 || istanbulDayKey(m.kickoff_at) === dayKey)).length,
-    [matches, day, dayKey],
+      fromCache
+        ? 0
+        : [...matches.values()].filter((m) => isLive(m.status_short) && (day === 0 || istanbulDayKey(m.kickoff_at) === dayKey)).length,
+    [matches, day, dayKey, fromCache],
   );
 
   // all: seçili sporun yüklü maçları (F1 kartı NBA'dayken ayrı sorgu atmadan kullanır; Döngü 16 bulgu 3)
   const all = hasData ? matches : null;
-  return { groups, liveCount, loading, error, refreshError, reload: load, all };
+  const cachedAt = hasData ? (data?.cachedAt ?? null) : null;
+  return { groups, liveCount, loading, error, refreshError, reload: load, all, cachedAt };
 }

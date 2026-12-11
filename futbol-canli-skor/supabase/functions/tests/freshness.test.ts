@@ -4,6 +4,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   assessFallback,
   assessFreshness,
+  FALLBACK_MAX_AGE_MS,
   freshnessBody,
   freshnessLabel,
   isMatchStale,
@@ -107,9 +108,9 @@ Deno.test('freshness 9: shouldShow — kapatma lastSyncMs ilerleyene kadar geçe
 
 Deno.test('freshness d27: boş liste yedeği — askıda NS kalan son maç alarm, sezon arası FT alarm değil, TBD sayılmaz', () => {
   const day = 1440;
-  const suspended = assessFallback([row('NS', 16 * day, 16 * day + 60), row('FT', 16 * day + 120, 16 * day)], NOW, null);
+  const suspended = assessFallback([row('NS', 30 * 60, 31 * 60), row('FT', 32 * 60, 30 * 60)], NOW, null);
   assertEquals(suspended.stale, true);
-  assertEquals(suspended.lastSyncMs, NOW - 16 * day * MIN);
+  assertEquals(suspended.lastSyncMs, NOW - 30 * 60 * MIN);
   assertEquals(assessFallback([row('FT', 40 * day, 40 * day - 120), row('FT', 41 * day, 41 * day)], NOW, null).stale, false);
   assertEquals(assessFallback([row('TBD', 30 * day, 31 * day)], NOW, null).stale, false);
 });
@@ -134,4 +135,61 @@ Deno.test('freshness: kaynak varsayımı — senkron her yazımda updated_at ver
   assert(nba.includes('updated_at: now })'), 'sync-nba upsert updated_at yazmalı');
   const fresh = await Deno.readTextFile(new URL('../../../src/lib/freshness.ts', import.meta.url));
   assert(!/from 'react-native'/.test(fresh), 'saf modül');
+});
+
+Deno.test('freshness d28: yedekte 48 saatten eski NS/TBD/PST sayılmaz (takılı fikstür, ertelenen NBA maçı)', () => {
+  assertEquals(FALLBACK_MAX_AGE_MS, 48 * 3600_000);
+  const day = 1440;
+  // senkron sağlıklı (son yazım 1 sa önce), eski takılı NS satırlar → kalıcı şerit YOK
+  const stuck = assessFallback([row('NS', 16 * day, 16 * day + 60), row('NS', 16 * day + 30, 16 * day + 90), row('FT', 2 * day, 60)], NOW, null);
+  assertEquals(stuck.stale, false);
+  assertEquals(stuck.staleCount, 0);
+  // 47 saat: kısa gecikme yolunda sayılır; 49 saat (son yazım 1 sa önce): sayılmaz
+  assertEquals(assessFallback([row('NS', 47 * 60, 48 * 60)], NOW, null).stale, true);
+  assertEquals(assessFallback([row('NS', 49 * 60, 50 * 60), row('FT', 3 * day, 60)], NOW, null).stale, false);
+  // eski PST hiçbir zaman sayılmaz; canlıda takılı eski satır yine sayılır (cleanup kapatır, gerçek gecikme)
+  assertEquals(assessFallback([row('PST', 5 * day, 6 * day)], NOW, null).stale, false);
+  assertEquals(assessFallback([row('2H', 3 * day, 3 * day)], NOW, null).stale, true);
+  // liste kuralı (assessFreshness) değişmedi: 49 saatlik NS listede sayılır
+  assertEquals(assessFreshness([row('NS', 49 * 60, 50 * 60)], NOW, null).stale, true);
+});
+
+Deno.test('freshness d29: boş liste — son veri yazımı 26 sa+ eski VE sonrasında başlaması gereken NS/canlı satır varsa şerit', async () => {
+  const { STALE_WRITE_MS } = await import('../../../src/lib/freshness.ts');
+  assertEquals(STALE_WRITE_MS, 26 * 3600_000);
+  const day = 1440;
+  // prod askısı: son yazım 24 Kas 09:00, 25 Kas maçları NS, bugün 17 gün sonra → şerit; lastSyncMs = son yazım
+  const susp = assessFallback([row('NS', 16 * day, 17 * day), row('NS', 16 * day + 60, 17 * day), row('FT', 17 * day + 120, 17 * day)], NOW, false);
+  assertEquals(susp.stale, true);
+  assertEquals(susp.lastSyncMs, NOW - 17 * day * MIN);
+  // 25 sa önce yazım + sonrasında başlaması gereken NS (kısa gecikme yolu 45 dk'yı geçti) → yine şerit (kısa yol)
+  assertEquals(assessFallback([row('NS', 20 * 60, 25 * 60)], NOW, false).stale, true);
+  // NBA All-Star arası: son yazım 4 gün önce, son maçlar FT, sonrasında başlaması gereken satır yok → şerit YOK
+  assertEquals(assessFallback([row('FT', 4 * day + 300, 4 * day), row('FT', 4 * day + 200, 4 * day)], NOW, null).stale, false);
+  // futbol milli ara / sezon arası: son yazım 40 gün önce, hepsi FT/PST → şerit YOK
+  assertEquals(assessFallback([row('FT', 41 * day, 40 * day), row('PST', 40 * day + 600, 40 * day)], NOW, null).stale, false);
+  // eşik: son yazım 25 sa önce, sonrasında başlaması gereken satır 49 sa önce değil → 26 sa altında uzun yol kapalı
+  assertEquals(assessFallback([row('NS', 24 * 60, 25 * 60 + 30)].map((r) => ({ ...r, status_short: 'TBD' })), NOW, false).stale, false);
+  // canlıda takılı (son yazımdan sonra başlamış görünüyor) da sayılır
+  assertEquals(assessFallback([row('2H', 3 * day, 4 * day)], NOW, null).stale, true);
+});
+
+Deno.test('freshness d30: nabız varsa boş liste kararı ona bağlı (26 sa), yoksa Döngü 29 kuralı', () => {
+  const day = 1440;
+  const allFt = [row('FT', 17 * day + 120, 17 * day)];
+  // nabız 17 gün önce (askı), satır kanıtı yok (NBA) → şerit, "en son" nabız
+  const hb = NOW - 17 * day * MIN;
+  assertEquals(assessFallback(allFt, NOW, null, hb), { stale: true, lastSyncMs: hb, staleCount: 1 });
+  // sağlıklı sezon arası: nabız 2 sa önce, son maç 40 gün önce → şerit yok
+  assertEquals(assessFallback([row('FT', 40 * day, 40 * day)], NOW, null, NOW - 120 * MIN).stale, false);
+  // nabız taze ama son yazımdan sonra NS satırı (eski kural alarm verirdi) → nabız kazanır, şerit yok
+  assertEquals(assessFallback([row('NS', 16 * day, 17 * day)], NOW, false, NOW - 60 * MIN).stale, false);
+  // eşik: 25 sa → yok, 27 sa → var
+  assertEquals(assessFallback(allFt, NOW, null, NOW - 25 * 60 * MIN).stale, false);
+  assertEquals(assessFallback(allFt, NOW, null, NOW - 27 * 60 * MIN).stale, true);
+  // nabız taze + kısa gecikme yolu (48 sa içinde takılı canlı) yine sayılır
+  assertEquals(assessFallback([row('2H', 3 * 60, 2 * 60)], NOW, false, NOW - 10 * MIN).stale, true);
+  // nabız null / undefined → Döngü 29 (satır kanıtı yok → şerit yok)
+  assertEquals(assessFallback(allFt, NOW, null, null).stale, false);
+  assertEquals(assessFallback(allFt, NOW, null).stale, false);
 });

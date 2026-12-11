@@ -39,14 +39,14 @@ const dismissedAt = new Map<Sport, number | null>();
 export function useFreshness(all: Map<number, Match> | null, sport: Sport, paid: boolean | null) {
   const nowMs = useNow();
   const empty = all !== null && all.size === 0;
-  const [fallback, setFallback] = useState<{ sport: Sport; rows: FreshnessRow[] } | null>(null);
+  const [fallback, setFallback] = useState<{ sport: Sport; rows: FreshnessRow[]; heartbeat: number | null } | null>(null);
   useEffect(() => {
     if (!empty) return;
     let alive = true;
-    dataSource
-      .recentPastMatches(sport)
-      .then((rows) => {
-        if (alive) setFallback({ sport, rows });
+    // Döngü 30: sunucu nabzı da (0029; yoksa null → eski kural)
+    Promise.all([dataSource.recentPastMatches(sport), dataSource.syncHeartbeat(sport).catch(() => null)])
+      .then(([rows, heartbeat]) => {
+        if (alive) setFallback({ sport, rows, heartbeat });
       })
       .catch(() => {});
     return () => {
@@ -58,7 +58,7 @@ export function useFreshness(all: Map<number, Match> | null, sport: Sport, paid:
   const freshness: Freshness | null = useMemo(() => {
     if (!all) return null;
     if (all.size) return assessFreshness(all.values(), nowMs, paid);
-    return fallback?.sport === sport ? assessFallback(fallback.rows, nowMs, paid) : null;
+    return fallback?.sport === sport ? assessFallback(fallback.rows, nowMs, paid, fallback.heartbeat) : null;
   }, [all, fallback, sport, nowMs, paid]);
 
   const [, setDismissTick] = useState(0);

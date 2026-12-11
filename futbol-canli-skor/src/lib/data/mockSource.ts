@@ -124,7 +124,7 @@ export function createMockSource(): DataSource {
     !(globalThis as { __skorMockOk?: boolean }).__skorMockOk;
   const failList = failOn('list');
   // e2e (N1, Döngü 27): ?mockStale=1 → liste/maç satırları bayat (canlı 50 dk önce), simülasyon damgalamaz;
-  // ?mockStale=empty → Dün–Yarın listesi boş, son geçmiş maç 16 gün önce NS kalmış (askı taklidi).
+  // ?mockStale=empty → Dün–Yarın listesi boş; son veri yazımı 17 gün önce, ertesi gün maçı NS kalmış (prod askı taklidi, Döngü 29).
   // Test globalThis.__skorMockOk = true deyince veri tazelenir (öne gelme / yeniden yükleme şeridi kaldırır).
   const staleMode = (): '1' | 'empty' | null =>
     (globalThis as { __skorMockOk?: boolean }).__skorMockOk
@@ -361,10 +361,24 @@ export function createMockSource(): DataSource {
       const m = matches.get(id);
       return m ? staleRow(m) : null;
     },
+    // e2e (Döngü 30): ?heartbeat=none → nabız yok (eski sunucu); ?heartbeat=old → 3 gün önce; ?mockStale=empty → 17 gün önce
+    async syncHeartbeat() {
+      const q = /[?&]heartbeat=(none|old)(?:&|$)/.exec(globalThis.location?.search ?? '')?.[1];
+      if (q === 'none') return null;
+      if (q === 'old') return Date.now() - 3 * 86_400_000;
+      if (staleMode() === 'empty') return Date.now() - 17 * 86_400_000;
+      return Date.now() - 5 * 60_000;
+    },
     async recentPastMatches(sport, limit = 5) {
       if (staleMode() === 'empty') {
-        const ko = Date.now() - 16 * 86_400_000;
-        return [{ fixture_id: 9_900_001, status_short: 'NS', kickoff_at: new Date(ko).toISOString(), updated_at: new Date(ko - 3_600_000).toISOString() }];
+        // Döngü 29: prod askısı taklidi — son veri yazımı 17 gün önce, ertesi gün başlaması gereken maçlar NS kaldı
+        // (uzun kesinti yolu: son yazım 26 sa+ eski ve sonrasında başlaması gereken satır var)
+        const day = 86_400_000;
+        const write = new Date(Date.now() - 17 * day).toISOString();
+        return [
+          { fixture_id: 9_900_001, status_short: 'NS', kickoff_at: new Date(Date.now() - 16 * day).toISOString(), updated_at: write },
+          { fixture_id: 9_900_002, status_short: 'FT', kickoff_at: new Date(Date.now() - 17 * day - 3 * 3_600_000).toISOString(), updated_at: write },
+        ];
       }
       const now = Date.now();
       return [...matches.values()]

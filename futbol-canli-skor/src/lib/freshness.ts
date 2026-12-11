@@ -74,12 +74,61 @@ export function shouldShow(f: Freshness, dismissedAtSync: number | null | undefi
 
 /**
  * Boş liste yedeği (Döngü 27): askıda fikstür de gelmez, Dün–Yarın penceresi boş kalır ve satır kuralı hiçbir şey
- * görmez. Liste boşken sporun kickoff'u geçmiş son birkaç satırı (dataSource.recentPastMatches) aynı kuralla
- * değerlendirilir. TBD sayılmaz (saati bilinmeyen eski satır kalıcı alarm vermesin). Sezon arası son maçlar FT
- * olduğundan alarm yok.
+ * görmez. Liste boşken sporun kickoff'u geçmiş son birkaç satırı + en son yazılan satırı (dataSource.recentPastMatches)
+ * değerlendirir. İki yol:
+ *
+ * 1) Kısa gecikme (Döngü 27/28): 48 saatten genç satırlara satır kuralı (assessFreshness). TBD ve 48 saatten eski
+ *    NS/TBD/PST sayılmaz (takılı fikstür / ertelenen NBA maçı sağlıklı senkronda kalıcı şerit açmasın).
+ *
+ * 2) Uzun kesinti (Döngü 29, test-raporu Döngü 21 bulgu 1): başlama saatine değil SON VERİ YAZIMINA bakılır.
+ *    Sporun en son matches.updated_at'i (lastSyncMs) STALE_WRITE_MS'ten (26 sa) eskiyse VE son yazımdan SONRA
+ *    başlaması gereken, hâlâ NS/canlı bir satır varsa şerit çıkar. Askıda son yazım ilerlemez; hesap açılınca
+ *    schedule / takılı fikstür damgası (_shared/stuckFixtures.ts) lastSyncMs'i ileri alır, şerit kendiliğinden kalkar.
+ *
+ *    Eşik gerekçesi: fikstür döngüsü sağlıklıyken en seyrek günde 1 yazar (futbol ücretsiz 09:00Z, ücretli 03/15Z;
+ *    NBA 20:00Z) → maç olan dönemde son yazım ≤ 24 sa; +2 sa cron/pg_net/Edge gecikme payı = 26 sa.
+ *    Sezon arası / NBA All-Star arası (~6 gün maçsız) / futbol milli ara: fikstür penceresi (−1…+1 gün) boş kalınca
+ *    yazım gerçekten durur ve 26 sa eşiği tek başına yanlış alarm verirdi. Bu yüzden ikinci koşul şart: arada maç yoksa
+ *    "son yazımdan sonra başlaması gereken" satır da yoktur (kesintisiz senkron ertesi gün o maçı yeniden yazar ya da
+ *    3 sa sonra takılı fikstür olarak damgalar → updated_at > kickoff). Yalnız kesintide satır NS/canlı kalır.
+ *    Bilinen sınır: kesinti maçsız bir arada başlarsa ve sonraki fikstürler hiç çekilmediyse (satır yok) uyarı çıkmaz.
  */
-export function assessFallback(rows: FreshnessRow[], nowMs: number, paid: boolean | null): Freshness {
-  return assessFreshness(rows.filter((r) => r.status_short !== 'TBD'), nowMs, paid);
+export const STALE_WRITE_MS = 26 * 3600_000;
+
+export function assessFallback(rows: FreshnessRow[], nowMs: number, paid: boolean | null, heartbeatMs?: number | null): Freshness {
+  const recent = assessFreshness(rows.filter((r) => r.status_short !== 'TBD' && !isAbandonedRow(r, nowMs)), nowMs, paid);
+  // 3) Döngü 30 (test-raporu Döngü 22 bulgu 1): sunucu nabzı (0029 sync_heartbeat; her başarılı API çalışmasında,
+  //    pencere boş olsa da) varsa karar ona bağlıdır: 26 sa+ eski → şerit, "en son" saati nabız. Satır kanıtı gerekmez
+  //    (askı maçsız arada başlasa da yakalanır: prod NBA). Sağlıklı sezon arasında nabız her gün ilerler → alarm yok.
+  //    Nabız yoksa (eski sunucu / 0029 uygulanmadı / okunamadı) aşağıdaki Döngü 29 kuralı geçerli.
+  if (typeof heartbeatMs === 'number' && Number.isFinite(heartbeatMs)) {
+    const dead = nowMs - heartbeatMs > STALE_WRITE_MS ? 1 : 0;
+    const staleCount = Math.max(recent.staleCount, dead);
+    return { stale: staleCount >= 1, lastSyncMs: dead ? heartbeatMs : (recent.lastSyncMs ?? heartbeatMs), staleCount };
+  }
+  const lastSyncMs = assessFreshness(rows, nowMs, paid).lastSyncMs;
+  const overdue = paid === true ? OVERDUE_NS_MS_PAID : OVERDUE_NS_MS_FREE;
+  const missed =
+    lastSyncMs !== null && nowMs - lastSyncMs > STALE_WRITE_MS
+      ? rows.filter((r) => {
+          const ko = parse(r.kickoff_at);
+          return (r.status_short === 'NS' || isLive(r.status_short)) && ko !== null && ko > lastSyncMs && nowMs - ko > overdue;
+        }).length
+      : 0;
+  const staleCount = Math.max(recent.staleCount, missed);
+  return { stale: staleCount >= 1, lastSyncMs, staleCount };
+}
+
+/**
+ * Döngü 28 (test-raporu Döngü 20 bulgu 1): başlama saati 48 saatten eski NS/TBD/PST satırı kısa gecikme yolunda
+ * sayılmaz. Askı öncesi/sırası takılı kalan fikstür ve NBA'de NS kalan ertelenmiş maç, senkron sağlıklıyken boş
+ * günlerde kalıcı "gecikmiş" şeridi açmasın. Uzun kesinti yukarıdaki son yazım yolundan yakalanır (Döngü 29).
+ */
+export const FALLBACK_MAX_AGE_MS = 48 * 3600_000;
+const ABANDON_STATUSES = new Set(['NS', 'TBD', 'PST']);
+function isAbandonedRow(r: FreshnessRow, nowMs: number): boolean {
+  const ko = parse(r.kickoff_at);
+  return ABANDON_STATUSES.has(r.status_short) && ko !== null && nowMs - ko > FALLBACK_MAX_AGE_MS;
 }
 
 /** "19:42" (bugün) ya da "08.12 19:42" (başka gün); cihaz saati (days.clockTime ile aynı, maç ekranı satırıyla tutarlı) */

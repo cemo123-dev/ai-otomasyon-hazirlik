@@ -1,6 +1,6 @@
 // N1 Veri tazelik bandı (Döngü 27; docs/inovasyon-onerileri.md §0.11.7).
 // ?mockStale=1: canlı maçların son kontrolü 50 dk önce → "Skorlar gecikmiş olabilir" şeridi; __skorMockOk = true + öne gelme → tazelenir, şerit kalkar.
-// ?mockStale=empty: Dün–Yarın listesi boş, son geçmiş maç 16 gün önce NS (askı taklidi) → şerit boş listede de çıkar.
+// ?mockStale=empty: Dün–Yarın listesi boş, son veri yazımı 17 gün önce, sonraki maç NS (askı taklidi) → şerit boş listede de çıkar.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { scaleFonts } from './lib/fontScale.mjs';
@@ -100,6 +100,13 @@ const banner = (p) => p.getByText(TITLE, { exact: false });
   check('boş liste yedeği: şerit görünür', shown);
   if (shown) check('başka gün: "en son dd.MM HH:MM"', /en son \d{2}\.\d{2} \d{2}[:.]\d{2} güncellendi/.test(await p.getByTestId('freshness-banner').innerText()));
   await p.screenshot({ path: OUT + 'fr3-bos-liste.png' });
+  await p.close();
+}
+
+{ // 6b) Döngü 30: nabız yok (eski sunucu / 0029 uygulanmadı) → Döngü 29 kuralı (son yazımdan sonra NS satır) yine şerit
+  const p = await page('/?mockStale=empty&heartbeat=none');
+  await banner(p).first().waitFor({ timeout: 150000 }).catch(() => {});
+  check('nabız yok: eski kural boş listede şerit', (await banner(p).count()) > 0);
   await p.close();
 }
 

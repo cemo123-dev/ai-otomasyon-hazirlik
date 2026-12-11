@@ -1789,3 +1789,121 @@ Yapan / zaman: test ajanı (kalite döngüsü 19), `date`: Thu Dec 10 21:00 TSS 
 
 **5 Edge fonksiyonunu deploy etmek güvenli: EVET.** Askı yalnız daha net loglanıyor; davranış değişmiyor. Bulgu 1 AI özetlerini daha sık şablona düşürür (zarar yok, kalite kaybı); deploy'dan önce düzeltilmesi önerilir.
 **1.1.1 OTA güvenli: EVET.** `f130485`'e göre package.json, app.json ve eas.json değişmedi; `expo-doctor` 20/20. İstemci farkı yalnız `settings.tsx` ve `NbaRecapCard.tsx` (JS).
+
+## Döngü 20
+
+Yapan / zaman: test ajanı (kalite döngüsü 20), `date`: Thu Dec 10 21:50 TSS 2026. Kapsam: commit `c752596` (GELISTIRMELER 3.53-3.56, Döngü 24-27): N1 tazelik şeridi (`lib/freshness.ts`, `useFreshness`, `FreshnessBanner`, maç ekranı "(gecikmiş)"), futbolda askıda erken durma, `store_shots` `ONLY=`. Prod: yalnız log okuma (`query_logs`, `list_edge_functions`) ve SELECT; kota harcayan çağrı yok.
+
+**Kontroller:** `tsc` 0 · `eslint src` 0 · `test:functions` 394 geçti / 0 başarısız · `deno check */index.ts` temiz · PGlite 7/7, 0 FAIL · e2e `stale_banner_ui` (alert rolü, kapatma, x1.3), `refresh_error_ui`, `home_error_ui`, `largefont_ui`, `night_recap_ui`, `lineup_ui` geçti.
+
+**N1 doğrulama:**
+- **Sağlıklı canlı maç:** `updated_at` her tikte yazılıyor. Eşikler: ücretli 10 dk / 1 dk cron; ücretsiz 45 dk / 30 dk cron. HT canlı sayılıyor.
+- **Sezon arası:** Liste boşsa son 5 geçmiş satır okunuyor; bunlar FT ise alarm yok.
+- **TBD:** Yedek sorguda sayılmıyor. Listede TBD, NS gibi 45/20 dk kuralına bağlı.
+- **Ücretsiz 12-22 UTC (15:00-01:30 TSİ) penceresi:**
+  - Pencere öncesi başlayan maç (ör. Süper Lig 13:30 TSİ = 10:30Z) 11:15-12:00Z arasında şeridi açar. Bu yanlış alarm DEĞİL: liste maçı gerçekten NS gösteriyor, skor gerçekten gecikmiş.
+  - 23:15Z `skor-sync-cleanup` (mode live) son canlıları kapatıyor. İzlenen ligler (Avrupa + TR) bu pencereye sığıyor.
+- **Yedek sorgu:** `select fixture_id, status_short, kickoff_at, updated_at … lt(kickoff_at, now) order desc limit 5`. Yalnız liste boşken ve `all` değişince çalışıyor. `matches` herkese okunur (listMatches ile aynı RLS). Maliyet ihmal edilebilir.
+- **"Liste yenilenemedi" ile çakışma:** Tek şerit kuralı var: `refreshError` öncelikli, `loading` iken gizli (`index.tsx`).
+- **Erişilebilirlik:** `accessibilityRole="alert"`, kapatma düğmesi ayrı. x1.3 / 360 px'te taşma yok (e2e).
+
+**Prod askı:**
+- `sync-matches` v24 (18:30Z): tek tanınır satır (`[api-sports] HESAP ASKIDA (API-Football) …`) ve tek `live HATA API-Football: HESAP ASKIDA (access suspended)`. v23 (18:00Z) eski uzun JSON hatasını basıyordu.
+- `c752596` = `sync-matches` v25, 18:45Z'de deploy edildi. Rapor anında (18:49Z) v25 henüz çalışmamıştı.
+- Canlı modda zaten tek istek atılıyor (`live=all` ilk istekte düşer). Erken durmanın asıl etkisi `schedule` (09:00Z) ve puan durumu döngüsünde: kod incelemesinde `syncSchedule` gün döngüsü, `getFixturesByIds` ve `syncStandings` (`isFatal` → `reason:'suspended'`, kalan ligler `skipped`) ilk askı hatasında duruyor; Deno testleri geçiyor. Prod'da ilk gözlem yarın 09:00Z.
+- `matches`: 18 futbol satırı geçmiş kickoff'la NS'te takılı (son kickoff 2026-11-25 20:00Z, askı öncesi/sırası).
+
+**store_shots `ONLY=`:** `shots[i]` indeksle atanıyor; `want(i)` dışındaki kareler çekilmiyor ve yazılmıyor. Öne çıkan grafik yalnız 01 seçiliyse üretiliyor (`featureCrop` yalnız orada dolar). PNG doğrulaması da yalnız seçilen dosyalara yapılıyor. `alt-metinler.txt` her zaman tüm kareler için yeniden yazılıyor (metin FRAMES'ten; görüntü dosyasına dokunmaz). Diğer kareler kırılmıyor. (Repo dosyalarını değiştireceği için betik çalıştırılmadı.)
+
+| # | Önem | Bulgu | Yer / öneri |
+|---|---|---|---|
+| 1 | P2 | Askı kalktıktan sonra 18 eski futbol satırı (24-25 Kas) NS'te takılı kalacak. Fikstür döngüsü yalnız −1…+1 günü yeniden yazar. Liste o gün boşsa (milli ara) yedek sorgu son 5 geçmiş satıra bakar; bunlar takılı NS ise şerit kalıcı "Skorlar gecikmiş" der. NBA'de de ertelenen maç `normalizeStatus` gereği NS kalır (All-Star arası gibi boş günlerde aynı risk). | Askı kalkınca bu fikstürleri bir kez `ids=` ile tazele ya da PST/CANC yap. Ya da `assessFallback`'te 48 saatten eski NS'i sayma. |
+| 2 | P3 | Şerit gövdesi saati cihaz saat diliminde (`freshnessLabel`, `toLocaleTimeString`); uygulamanın geri kalanı TSİ. Yurt dışında "en son 19:42" farklı saat gösterir. | Maç ekranındaki `clockTime` ile aynı kural; tutarlı, bilgi. |
+
+P0/P1 yok. Not: Döngü 18 P0'ı (API-Sports hesabı askıda) sürüyor; N1 şeridi bu durumu kullanıcıya dürüstçe gösteriyor.
+
+## Döngü 21
+
+Yapan / zaman: test ajanı · Fri Dec 11 02:41 TSS 2026 · kapsam: Döngü 28 (GELISTIRMELER 3.57, commit edilmemiş ağaç)
+
+**Kapılar:** tsc 0 · eslint src 0 · test:functions 410 geçti / 0 kaldı / 1 yok sayıldı (yeni `tests/stuck_cache_d21.test.ts`) · deno check */index.ts 0 · PGlite 7/7 · expo-doctor 20/20 · e2e: cache_ui, stale_banner_ui, refresh_error_ui, home_error_ui, skeleton_ui, largefont_ui, preview_ui, nba_ui, daystrip_ui, night_recap_ui hepsi geçti. Native fark yok (app.json/eas.json değişmedi; package.json yalnız e2e satırı).
+
+**stuckFixtures:** pencere 3 sa – 30 gün doğru. Döngü yok: mapCore ve NBA upsert `updated_at=now` verir, yanıtta olmayan id damgalanır, iki durumda da upd > ko. Ertelenip yeni tarih alan maç, fikstür döngüsü yeni kickoff yazınca yeni başlamadan 3 sa sonra bir kez daha aday olur (test). Kota bekçisi her istekten önce çalışır (`hasQuotaForOptional` / `hasNbaQuota`). Kısmi kotada yalnız istenen id damgalanır. NBA ücretsiz +3 istek/gün (100'de). Futbol ücretsiz 6/gün, prod 18 aday 3 günde biter. Askıda çalışmaz: tarih döngüsü askıda throw eder, stuck fetch de `isFatal` ile yeniden fırlatır.
+
+**Prod (yalnız SELECT):** futbol 18 aday, Dün–Yarın penceresi 0 satır, son yazım 2026-11-24 09:00Z. NBA 0 aday.
+
+**Bulgular**
+1. **P1 — 48 sa kuralı prod'da tek uyarıyı kaldırıyor.** Liste boş, askı 17 gün. Yedekteki 5 satırın hepsi 24–25 Kasım NS ve hepsi süzülüyor. OTA sonrası kullanıcı yalnız "Bugün için bu filtrede maç yok." görecek; şerit yok. Bugünkü sürümde şerit görünüyor. Öneri: boş listede yedek kararını başlama saatine değil son veri yazımına (max `updated_at`, ör. > 26 sa) bağla. Askıda bu değer ilerlemez; düzelince stuck/schedule damgasıyla kendiliğinden kalkar. Kanıt: `stuck_cache_d21` BULGU 1 (ignore).
+2. P2 — Askı 30 günü aşarsa (24 Kasım satırları için 25 Aralık) takılı satırlar pencereden çıkar ve kalıcı NS kalır. İstemcide 48 sa kuralı gizler. Veri yanlış kalır ama zararsız.
+3. P3 — `refreshStuckFootball.write` upsert hatasını fırlatır. Bu durumda schedule 500 döner ve standings atlanır. Fikstürler önceden yazıldığı için etkisi az.
+4. P3 — Önbellekteki CANLI satırlar (≤ 48 sa) ağ yanıtına kadar "canlı" rozeti ve liveCount gösterir. Etiket var, kısa süreli.
+5. N3 temiz: AsyncStorage hataları yutuluyor, 400 satır tavanı var, spor anahtarı ayrı. 48 sa / ileri tarih / bozuk JSON / boş liste reddediliyor. Önbellek gösterilirken N1 şeridi gizli, refreshError şeridi önbellekli listenin üstünde. Aynı bağlamda yeniden yüklemede etiket parlaması görülmedi (store_shots için sızıntı yok). Testler her e2e'de yeni bağlam kullanıyor.
+
+**Karar:** sync-matches ve sync-nba deploy güvenli (askıda kod yolu çalışmaz, kota sınırlı). OTA teknik olarak güvenli, ama hesap askıdayken önerilmez: bulgu 1 kullanıcıya görünen tek gecikme uyarısını kaldırır. Bulgu 1 düzeltilsin ya da hesap açılsın, sonra OTA.
+
+## Döngü 22
+
+Yapan / zaman: test ajanı · Fri Dec 11 02:57 TSS 2026 · kapsam: Döngü 29 (GELISTIRMELER 3.58, commit edilmemiş ağaç)
+
+**Kapılar:** tsc 0 · eslint src 0 · test:functions 413 geçti / 0 kaldı / 1 yok sayıldı (d21 BULGU 1 artık geçiyor; yeni d22 BULGU 1 yok sayıldı) · deno check 0 · e2e cache_ui, stale_banner_ui, refresh_error_ui, home_error_ui, skeleton_ui, largefont_ui, nba_ui, preview_ui hepsi geçti.
+
+**1. Boş liste kuralı (prod, yalnız SELECT, istemci sorgusunun eşleniği):**
+- Futbol: son yazım 2026-11-24 09:00Z. Son 5 geçmiş satır 25 Kasım 20:00Z NS, hepsi son yazımdan sonra başlıyor. Şerit bugün görünür.
+- NBA: son yazım 2026-11-24 06:00Z. Son yazımdan sonra başlayan satır 0 (en büyük kickoff 24 Kasım 03:00Z, hepsi FT). Şerit görünmez. Bkz. bulgu 1.
+- Yanlış alarm: sağlıklı senkronda sezon arası, All-Star ve milli arada pencere boştur. "Son yazımdan sonra NS" satırı oluşmaz, alarm yok. Ertelenen NBA maçı her gün yeniden damgalanır, alarm yok.
+- Saat dilimi: kıyaslar epoch ms ile yapılıyor (ISO `+00`), cihaz saat diliminden bağımsız. Yalnız etiket cihaz saatini kullanır (bilinen P3).
+- Maliyet: yeni `order updated_at desc limit 1` sorgusunun indeksi yok, sıralı tarama yapar. Tablo 168 satır, ihmal edilir. Sorgu yalnız liste boşken çalışır. RLS mevcut `matches` okuma politikası, yeni yetki yok.
+
+**2. 30 gün sınırı kalktı:** çalıştırma başına tavan (ücretsiz futbol 6, NBA 3, ücretli 40 id / 2 istek) ve kota bekçisi, satır sayısından bağımsız. Toplam maliyet satır başına bir kez. Sıralama `kickoff_at desc`, en yeni önce. Doğru.
+
+**3. Hata yutma:** yazım hatasında damga atılmaz, satırlar sonraki schedule'da yine aday olur. Maliyet çalıştırma başına tavanla sınırlı: ücretsiz futbol ≤ 6/gün, NBA ≤ 3/gün. Sonsuz döngü yok, ama kalıcı bir yazım hatası bu tavanı her gün yakar. Aynı en yeni id'ler tekrar seçildiği için eskiler aç kalır. P3.
+
+**4. Önbellekteki canlı satır:** rozet ve dakika yerine "önbellek" yazıyor. Erişilebilirlik etiketi "önbellekteki son durum, güncel durum yükleniyor" (4 satır doğrulandı). Canlı sayısı gizli. Canlı filtresi önbellekte boş döner.
+
+**Bulgular**
+1. P2 — Prod NBA sekmesinde 17 günlük askıya rağmen şerit yok. Askı başladığında ileri tarihli satır yoktu. Bu, belgelenmiş "bilinen sınır" ve bugün gerçekleşiyor. Gerileme değil: önceki sürümde de NBA'de şerit yoktu. Kalıcı çözüm sunucu nabzı (ör. `app_config` sport_last_ok_at, boş pencerede de başarılı senkronla damgalanır) + 26 sa eşiği. Kanıt: `stuck_cache_d21` d22 BULGU 1 (ignore).
+2. P3 — Damgalanmış NS satırları silinmiyor ve 30 gün sınırı da yok. Yükleme `limit 200` en yeni NS satırları getirir; damga süzgeci istemcide uygulanır. Damgalı satır 200'ü aşarsa eski adaylar hiç seçilmez. Yakın vadede gerçekçi değil. Öneri: `updated_at < kickoff_at` süzgecini SQL'e (rpc/view) taşı.
+3. P3 — Önbellek gösterilirken Canlı filtresi "maç yok" boş durumu gösterir (ağ yanıtına kadar).
+
+**Karar:** sync-matches ve sync-nba deploy güvenli. OTA artık güvenli: futbolda askı uyarısı geri geldi, NBA'de gerileme yok.
+
+## Döngü 23
+
+Yapan / zaman: test ajanı · Fri Dec 11 03:16 TSS 2026 · kapsam: Döngü 30 + 0029_sync_heartbeat.sql (GELISTIRMELER 3.59, commit edilmemiş ağaç)
+
+**Kapılar:** tsc 0 · eslint src 0 · test:functions 419 geçti / 0 kaldı · deno check 0 · PGlite 7/7 (zincirde 0029: tekrar uygulama, 17→16, zincir-28/29, geri dönüş ve geri dönüşten sonra yeniden uygulama hepsi OK) · e2e cache_ui, stale_banner_ui, refresh_error_ui, home_error_ui, skeleton_ui, nba_ui geçti.
+
+**1. 0029:**
+- Yetkiler: `sync_heartbeat()` public ve anon'dan geri alınmış, authenticated ve service_role'e verilmiş. `stuck_fixture_candidates` yalnız service_role'de, authenticated reddediliyor (PGlite).
+- İkisi de security definer ve `search_path=''`.
+- Tekrar uygulanabilir: `create or replace` ve tohumda `on conflict do nothing`. Edge'in yazdığı nabız ezilmiyor.
+- Geri dönüş: tek işlem, sınandı.
+- Tohum: sporun son `matches.updated_at` değeri. Bugün uygulanırsa futbol 2026-11-24 09:00Z, NBA 2026-11-24 06:00Z olur. İkisi de 26 saatten eski, yani iki sekmede de şerit çıkar. d22 bulgu 1 (NBA) kapanıyor.
+- Prod app_config (yalnız SELECT): 9 anahtar var, `sync_heartbeat_*` yok, çakışma yok.
+- Prod'da 0028 de uygulanmamış (`football_paid_config` yok). 0029 0028'e bağlı değil.
+
+**2. Nabız yazımı:**
+- Yalnız çalışma başarıyla biterse yazılıyor. Schedule için ek koşul: en az bir tarih yanıtı (`apiOk: datesOk > 0`). NBA tick için koşul: `syncLive` başarılı.
+- Askıda yazılmıyor. `apiGet` ve `nbaGet` hata gövdesinde (`errors`) fırlatıyor, `syncLive` ilk istekte fırlatıyor, `.then` atlanıyor.
+- Kısmi başarı:
+  - Tarihlerin bir kısmı askı dışı hatayla düşerse nabız yine yazılır (doğru).
+  - Puan durumu askıda fırlatırsa çalışmanın tamamı hata sayılır ve nabız yazılmaz (temkinli, kabul).
+  - Kota bitince API `errors` döner ve fırlatılır, nabız yazılmaz.
+- NBA tick yolunda boşta (`idle`) dönen tick nabız yazmaz. Bu sorun değil: schedule (20:00Z) maçsız günde de en az bir tarih yanıtıyla damgalar.
+
+**3. İstemci:**
+- Nabız varsa karar yalnız ona bağlı: 26 saatten eskiyse şerit. Etiketteki saat nabız saati.
+- Nabız yoksa ya da RPC hatası, null veya oturum yoksa Döngü 29 kuralı geçerli (stale_banner 6b).
+- Önbellekte Canlı filtresi "Güncel durum yükleniyor" gösteriyor, "maç yok" demiyor (cache_ui).
+
+**4. Döngüsel başlangıç:** başlangıç = (UTC gün × limit) mod n. Kayan pencere tüm adayları kapsar, yani adil. İki küçük yan etki var (P3):
+- Aday sayısı limiti aşınca "en yeni önce" sırası bozulur.
+- Ücretli schedule günde 2 kez çalıştığı için aynı gün aynı pencere seçilir. Kalıcı yazım hatasında ikinci çalıştırma boşa gider.
+
+**Bulgu:** P0/P1 yok. Yalnız yukarıdaki P3'ler var.
+
+**Karar:**
+- 0029 prod'a: güvenli.
+- sync-matches ve sync-nba deploy: güvenli. 0029 olmadan da çalışır: RPC hatasında eski aday sorgusu kullanılır, nabız yazımı migration istemez.
+- OTA: güvenli. 0029 yoksa istemci eski kurala döner.
+- Önerilen sıra: 0029, sonra iki Edge deploy, en son OTA. OTA en sona, istemci nabzı ilk açılışta bulsun diye.

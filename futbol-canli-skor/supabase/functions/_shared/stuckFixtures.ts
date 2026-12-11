@@ -1,0 +1,158 @@
+/**
+ * Döngü 28 (test-raporu Döngü 20 bulgu 1): takılı NS fikstürlerin bir kez tazelenmesi.
+ *
+ * Sorun: fikstür döngüsü yalnız −1…+1 günü (ücretli: −1…+7) yeniden yazar. Askı/kesinti sırasında başlaması gereken
+ * maç canlı listeye hiç girmediyse NS'te takılı kalır (prod: 24–25 Kasım, 18 futbol satırı). NBA'de ertelenen maç
+ * normalizeStatus gereği NS kalır.
+ *
+ * Çözüm: schedule çalıştırmasının sonunda (askıda zaten önce durur) başlama saati ≥ 3 saat geçmiş (alt sınır yok, Döngü 29),
+ * hâlâ NS/TBD ve başlamadan sonra HİÇ kontrol edilmemiş (updated_at < kickoff_at) satırlar id ile sorgulanır.
+ * Yanıttaki satır yazılır (upsert updated_at = şimdi); istenip yanıtta olmayan id'nin yalnız updated_at'i damgalanır.
+ * İki durumda da updated_at > kickoff_at olur → aynı satır bir daha seçilmez ("bir kez"). Ertelenen NBA maçı API'de
+ * yine NS dönse de tekrar istenmez.
+ *
+ * Kota: ücretli futbol `ids=` ile 20 id/istek (en çok 2 istek); ücretsiz futbol tekil `id=` (100/gün) → çalıştırma
+ * başına en çok 6 istek (schedule günde 1: 18 satır 3 günde biter); NBA tekil `games?id=` (100/gün) → en çok 3.
+ * Her istekten önce sporun isteğe bağlı kota bekçisi sorulur (rezerv korunur). Env: STUCK_REFRESH_MAX.
+ */
+
+export const STUCK_MIN_AGE_MS = 3 * 3600_000; // maç kesin bitmiş olsun (uzatma + gecikme payı)
+/**
+ * Döngü 29 (test-raporu Döngü 21 bulgu 2): 30 günlük alt sınır kaldırıldı — askı 30 günü aşınca takılı satırlar
+ * pencereden çıkıp kalıcı NS kalıyordu. "Son başarılı schedule − 2 gün" seçilmedi: o an kalıcı bir yerde tutulmuyor
+ * (migration ister) ve ilk tazeleme yazımları onu ileri alıp ücretsiz planda günlere yayılan tazelemenin kalanını
+ * pencereden düşürürdü. Kota sınırına güvenilir: her satır en çok bir kez istenir (sonra updated_at > kickoff),
+ * çalıştırma başına tavan + kota bekçisi, yeniden eskiye sıra (yeni kesintiler önce). Toplam maliyet takılı satır
+ * sayısıyla sınırlı ve tek seferlik.
+ */
+export const STUCK_STATUSES = ['NS', 'TBD'] as const;
+export const STUCK_LIMITS = { footballPaid: 40, footballFree: 6, nba: 3 } as const;
+/**
+ * DB'den okunan aday sayısı üst sınırı. Döngü 30 (test-raporu Döngü 22 bulgu 2): süzgeç SQL'de (0029
+ * stuck_fixture_candidates: damgasız, NS/TBD, kickoff < şimdi − 3 sa) → yalnız gerçek adaylar gelir; damgalı eski NS
+ * satırları sınırı doldurup eski adayları dışarıda bırakamaz. 0029 yoksa eski yol (yeniden eskiye 500 NS satırı +
+ * istemci süzgeci).
+ */
+export const STUCK_LOAD_LIMIT = 500;
+
+export type StuckRow = { fixture_id: number; kickoff_at: string; updated_at: string | null };
+
+export function stuckLimit(sport: 'football' | 'nba', paid: boolean, envRaw?: string | null): number {
+  const base = sport === 'nba' ? STUCK_LIMITS.nba : paid ? STUCK_LIMITS.footballPaid : STUCK_LIMITS.footballFree;
+  const env = envRaw == null || envRaw === '' ? NaN : Number(envRaw);
+  // Env yalnız düşürebilir (yanlış değer kotayı yakmasın); 0 = kapalı
+  return Number.isInteger(env) && env >= 0 ? Math.min(env, base) : base;
+}
+
+/**
+ * Saf seçim: başlama saati ≥ 3 sa geçmiş, başlamadan sonra hiç kontrol edilmemiş; yeniden eskiye.
+ * Döngü 30 (test-raporu Döngü 22 bulgu 3): `rotate` (refreshStuck UTC gün numarası verir) aday sayısı limiti aşınca
+ * başlangıcı her gün `limit` kaydırır (döngüsel). Kalıcı yazım hatası alan en yeni id'ler her gün aynı tavanı yakıp
+ * eskileri aç bırakmaz; birikim ceil(aday / limit) günde bir tur döner. Satır başına deneme sayacı migration ister
+ * (yeni kolon/tablo) → yapılmadı.
+ */
+export function pickStuck(rows: StuckRow[], nowMs: number, limit: number, rotate?: number): number[] {
+  if (limit <= 0) return [];
+  const ids = rows
+    .map((r) => ({ id: r.fixture_id, ko: Date.parse(r.kickoff_at), upd: r.updated_at ? Date.parse(r.updated_at) : NaN }))
+    .filter((r) => !Number.isNaN(r.ko) && nowMs - r.ko >= STUCK_MIN_AGE_MS)
+    .filter((r) => Number.isNaN(r.upd) || r.upd < r.ko)
+    .sort((a, b) => b.ko - a.ko)
+    .map((r) => r.id);
+  if (rotate === undefined || ids.length <= limit) return ids.slice(0, limit);
+  const start = (rotate * limit) % ids.length;
+  return [...ids.slice(start), ...ids.slice(0, start)].slice(0, limit);
+}
+
+/** Aday yükleme (0029 RPC; yoksa eski sorgu). db: service_role istemcisi */
+// deno-lint-ignore no-explicit-any
+export async function loadStuckCandidates(db: any, sport: 'football' | 'nba', nowMs: number): Promise<StuckRow[]> {
+  const before = new Date(nowMs - STUCK_MIN_AGE_MS).toISOString();
+  const rpc = await db.rpc('stuck_fixture_candidates', { p_sport: sport, p_before: before, p_limit: STUCK_LOAD_LIMIT });
+  if (!rpc.error) return (rpc.data ?? []) as StuckRow[];
+  const { data, error } = await db
+    .from('matches')
+    .select('fixture_id, kickoff_at, updated_at')
+    .eq('sport_type', sport)
+    .in('status_short', [...STUCK_STATUSES])
+    .lt('kickoff_at', before)
+    .order('kickoff_at', { ascending: false })
+    .limit(STUCK_LOAD_LIMIT);
+  if (error) throw error;
+  return (data ?? []) as StuckRow[];
+}
+
+export type StuckFetch = { rows: { fixture_id: number }[]; attempted: number[] };
+export type StuckDeps = {
+  load: () => Promise<StuckRow[]>;
+  /** id'leri sorgular; kota bekçisine takılırsa erken durur. `attempted` = gerçekten istenen id'ler */
+  fetch: (ids: number[]) => Promise<StuckFetch>;
+  write: (rows: { fixture_id: number }[]) => Promise<void>;
+  /** yanıtta olmayan (silinmiş / kapsam dışı) id'lerin updated_at'i = şimdi */
+  touch: (ids: number[]) => Promise<void>;
+  limit: number;
+  nowMs: number;
+  isFatal?: (e: unknown) => boolean;
+  warn?: (msg: string) => void;
+};
+export type StuckResult = { candidates: number; requested: number; refreshed: number; touched: number; reason?: string };
+
+export async function refreshStuck(deps: StuckDeps): Promise<StuckResult> {
+  const res: StuckResult = { candidates: 0, requested: 0, refreshed: 0, touched: 0 };
+  if (deps.limit <= 0) return { ...res, reason: 'disabled' };
+  let ids: number[];
+  try {
+    ids = pickStuck(await deps.load(), deps.nowMs, deps.limit, Math.floor(deps.nowMs / 86_400_000));
+  } catch (e) {
+    deps.warn?.(`takılı fikstürler okunamadı: ${e instanceof Error ? e.message : e}`);
+    return { ...res, reason: 'load_error' };
+  }
+  res.candidates = ids.length;
+  if (!ids.length) return res;
+  let got: StuckFetch;
+  try {
+    got = await deps.fetch(ids);
+  } catch (e) {
+    if (deps.isFatal?.(e)) throw e; // askı: çağıran zaten durur
+    deps.warn?.(`takılı fikstür sorgusu atlandı: ${e instanceof Error ? e.message : e}`);
+    return { ...res, reason: 'fetch_error' };
+  }
+  res.requested = got.attempted.length;
+  const asked = new Set(got.attempted);
+  const rows = got.rows.filter((r) => asked.has(r.fixture_id));
+  // Döngü 29 (test-raporu Döngü 21 bulgu 3): yazım hatası fırlatmaz — loglanır, schedule'ın kalanı (puan durumu) sürer.
+  // Döngü 30 (Döngü 22 bulgu 3): toplu yazım düşerse satır satır denenir; yalnız hatalı id'ler o çalıştırmada atlanır
+  // (damgalanmaz, sonraki turda yeniden aday; pickStuck rotasyonu eskileri aç bırakmaz). Diğerleri yazılır.
+  const failed = new Set<number>();
+  if (rows.length) {
+    try {
+      await deps.write(rows);
+    } catch (e) {
+      deps.warn?.(`takılı fikstür toplu yazımı düştü, satır satır deneniyor: ${e instanceof Error ? e.message : e}`);
+      for (const r of rows) {
+        try {
+          await deps.write([r]);
+        } catch (e2) {
+          failed.add(r.fixture_id);
+          deps.warn?.(`takılı fikstür ${r.fixture_id} yazılamadı (atlandı): ${e2 instanceof Error ? e2.message : e2}`);
+        }
+      }
+    }
+  }
+  res.refreshed = rows.length - failed.size;
+  if (failed.size) res.reason = 'write_error';
+  const returned = new Set(rows.map((r) => r.fixture_id));
+  const missing = got.attempted.filter((id) => !returned.has(id));
+  if (missing.length) {
+    try {
+      await deps.touch(missing);
+      res.touched = missing.length;
+    } catch (e) {
+      deps.warn?.(`takılı fikstür damgası yazılamadı: ${e instanceof Error ? e.message : e}`);
+      res.reason = 'touch_error';
+      return res;
+    }
+  }
+  if (got.attempted.length < ids.length && !res.reason) res.reason = 'quota';
+  return res;
+}

@@ -244,7 +244,7 @@ export const MAX_SINGLE_FETCH = Number(Deno.env.get('API_FOOTBALL_MAX_SINGLE_FET
 // Toplu ids= çekimi yalnız ücretli modda (paidActive; ücretsiz plan ids= kabul etmez, boşa istek harcanmasın)
 /** API ids= parametresini gerçekten reddetti mi (plan ücretliye dönünce yeniden denenmesin) */
 let idsRejected = false;
-const idsParamBlocked = () => !paidActive() || idsRejected;
+export const idsParamBlocked = () => !paidActive() || idsRejected;
 
 /**
  * Olay, istatistik, kadro ve oyuncu verisiyle maç detayı.

@@ -21,7 +21,9 @@ import {
   toGameId,
 } from '../_shared/nbaApi.ts';
 import { boxScoreToStore, isMissingBoxColumn } from '../_shared/nbaBox.ts';
+import { stampHeartbeat } from '../_shared/heartbeat.ts';
 import { DEFAULT_RESERVES, envNumber, utcDay } from '../_shared/quota.ts';
+import { loadStuckCandidates, refreshStuck, stuckLimit } from '../_shared/stuckFixtures.ts';
 import {
   candidateHorizon,
   cfgFor,
@@ -70,6 +72,8 @@ Deno.serve(async (req) => {
     ? nbaTick()
     : (mode === 'schedule' ? syncSchedule() : syncLive())
       .then(async (r) => ({ ...r, enriched: await enrichFinished(), logos: await mirrorLogosSafe(), quota: lastNbaQuota() }))
+      // Döngü 30: sunucu nabzı — API'den en az bir yanıt alınan başarılı çalışmada (pencere boş olsa da)
+      .then(async (r) => ((r as { apiOk?: boolean }).apiOk !== false && (await stampHeartbeat(admin, 'nba')), r))
       // Tick dışı çalıştırmanın harcadığı kota da sonraki tick'in bütçesine yansısın (0026 yoksa sessiz)
       .then(async (r) => (await recordRemaining('nba', r.quota), r));
   const task = run
@@ -149,6 +153,7 @@ async function nbaTick() {
   if (!(await claimPoll('nba', minGapSec, d.reason))) return { tick: 'claimed_elsewhere' };
   const before = lastNbaQuota();
   const r = await syncLive();
+  await stampHeartbeat(admin, 'nba'); // Döngü 30: yoklama başarılı (askıda syncLive fırlatır, buraya gelinmez)
   const enriched = await enrichFinished();
   const logos = await mirrorLogosSafe();
   const after = lastNbaQuota();
@@ -163,9 +168,11 @@ async function syncSchedule() {
   const day = (offset: number) => utcDate(new Date(Date.now() + offset * 86400_000));
   let count = 0;
   const skipped: string[] = [];
+  let datesOk = 0;
   for (const date of [day(-1), day(0), day(1)]) {
     try {
       const rows = (await nbaGet(`/games?date=${date}`, KEY)).map(mapGame);
+      datesOk++;
       await upsert(rows);
       count += rows.length;
       await followTeamFixtures(rows.filter((r) => r.status_short === 'NS').map((r) => r.fixture_id));
@@ -174,7 +181,42 @@ async function syncSchedule() {
       skipped.push(`${date}: ${e instanceof Error ? e.message : e}`);
     }
   }
-  return { scheduled: count, skipped };
+  // Döngü 28: başlama saati geçmiş, hiç kontrol edilmemiş NS maçlar (ertelenen / askıda kalan) bir kez games?id= ile
+  // (en çok 3 istek/çalıştırma, NBA kota bekçisi; API yine NS dönse de updated_at ilerler → tekrar istenmez)
+  const stuck = await refreshStuckNba();
+  return { scheduled: count, skipped, stuck, apiOk: datesOk > 0 };
+}
+
+async function refreshStuckNba() {
+  const nowMs = Date.now();
+  return await refreshStuck({
+    limit: stuckLimit('nba', PAID, Deno.env.get('STUCK_REFRESH_MAX')),
+    nowMs,
+    isFatal: isNbaSuspended,
+    warn: (m) => console.warn(`[sync-nba] ${m}`),
+    load: () => loadStuckCandidates(admin, 'nba', nowMs), // Döngü 30: 0029 SQL süzgeci (yoksa eski sorgu)
+    fetch: async (ids) => {
+      const rows: { fixture_id: number }[] = [];
+      const attempted: number[] = [];
+      for (const id of ids) {
+        if (!hasNbaQuota()) break;
+        try {
+          rows.push(...(await nbaGet(`/games?id=${toGameId(id)}`, KEY)).map(mapGame));
+          attempted.push(id);
+        } catch (e) {
+          if (isNbaSuspended(e)) throw e;
+          console.warn('[sync-nba] takılı maç isteği atlandı:', e instanceof Error ? e.message : e);
+          break;
+        }
+      }
+      return { rows, attempted };
+    },
+    write: (rows) => upsert(rows as Record<string, unknown>[]),
+    touch: async (ids) => {
+      const { error } = await admin.from('matches').update({ updated_at: new Date().toISOString() }).in('fixture_id', ids);
+      if (error) console.warn('[sync-nba] takılı maç damgası yazılamadı:', error.message);
+    },
+  });
 }
 
 async function syncLive() {

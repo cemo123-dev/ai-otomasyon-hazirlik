@@ -95,8 +95,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_', '0028_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[0-8])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_', '0028_', '0029_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-9])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -841,6 +841,51 @@ expect('0028 GERİ DÖNÜŞ: hatasız, fonksiyon ve satır yok', await db28.exec
           (select count(*)::int from pg_trigger where tgname = 'app_config_touch_updated_at') t`)).rows[0],
   (e) => e.message), (g) => g?.f === true && g?.n === 0 && g?.t === 0);
 expect('0028 geri dönüşten sonra yeniden uygulanabilir', await db28.exec(prep(src28)).then(() => 'ok', (e) => e.message), (g) => g === 'ok');
+
+// ─────────────────────────────────────────────── 6q) 0029 sunucu nabzı + takılı fikstür adayları (Döngü 30, GELISTIRMELER 3.59)
+const F29 = files.find((x) => /^0029_/.test(x));
+const src29 = readFileSync(new URL(F29, DIR), 'utf8');
+await run(null, null, `insert into public.matches (fixture_id, league_name, kickoff_at, home_team, away_team, status_short, sport_type, updated_at) values
+  (2990001, 'L', '2026-11-25T20:00:00Z', 'A', 'B', 'NS', 'football', '2026-11-24T09:00:00Z'),
+  (2990002, 'L', '2026-11-25T18:00:00Z', 'A', 'B', 'NS', 'football', '2026-11-26T09:00:00Z'),
+  (2990003, 'L', '2026-11-25T16:00:00Z', 'A', 'B', 'FT', 'football', '2026-11-24T09:00:00Z'),
+  (2990004, 'L', '2026-11-24T03:00:00Z', 'A', 'B', 'FT', 'nba', '2026-11-24T06:00:29Z'),
+  (2990005, 'L', '2026-11-20T03:00:00Z', 'A', 'B', 'TBD', 'nba', '2026-11-19T06:00:00Z'),
+  (2990006, 'L', '2099-01-01T00:00:00Z', 'A', 'B', 'NS', 'football', '2026-11-24T08:00:00Z')`);
+const maxUpd = async (sp) => (await run(null, null, `select max(updated_at) t from public.matches where sport_type = '${sp}'`))[0]?.t;
+await run(null, null, `delete from public.app_config where key like 'sync_heartbeat_%'`);
+await db.exec(prep(src29));
+const hb = async (role = 'authenticated') => (await run(role, U(2990), 'select public.sync_heartbeat() h'))?.[0]?.h;
+expect('0029: tohum = sporun son matches.updated_at (futbol ve NBA, yalnız anahtar yoksa)', await (async () => {
+  const h = await hb();
+  const f = await maxUpd('football'); const n = await maxUpd('nba');
+  return [Date.parse(h?.football) === new Date(f).getTime(), Date.parse(h?.nba) === new Date(n).getTime()];
+})(), (g) => g[0] === true && g[1] === true);
+expect('0029: anon nabız okuyamaz', await run('anon', null, 'select public.sync_heartbeat()'), denied);
+await run(null, null, `insert into public.app_config (key, value) values ('sync_heartbeat_nba', to_jsonb('2026-12-11T00:00:00Z'::text))
+  on conflict (key) do update set value = excluded.value`);
+await db.exec(prep(src29));
+expect('0029: yeniden uygulama Edge nabzını ezmez (on conflict do nothing)', (await hb())?.nba, (v) => v === '2026-12-11T00:00:00Z');
+await run(null, null, `delete from public.app_config where key = 'sync_heartbeat_football'`);
+expect('0029: anahtar yoksa null (istemci eski kurala döner)', (await hb())?.football, (v) => v === null || v === undefined);
+expect('0029: stuck adayları SQL süzgeci (damgasız NS/TBD, kickoff < p_before, yeniden eskiye)', (await run('service_role', null,
+  `select fixture_id::int id from public.stuck_fixture_candidates('football', '2026-12-11T00:00:00Z', 100) where fixture_id between 2990001 and 2990006`))
+  .map((r) => r.id), (g) => JSON.stringify(g) === JSON.stringify([2990001]));
+expect('0029: stuck NBA TBD de aday', (await run('service_role', null,
+  `select fixture_id::int id from public.stuck_fixture_candidates('nba', '2026-12-11T00:00:00Z', 100) where fixture_id between 2990001 and 2990006`))
+  .map((r) => r.id), (g) => JSON.stringify(g) === JSON.stringify([2990005]));
+expect('0029: stuck adayları authenticated çağıramaz', await run('authenticated', U(2990), `select * from public.stuck_fixture_candidates('nba', now(), 5)`), denied);
+expect('0029 security definer + search_path boş', (await db.query(
+  `select bool_and(prosecdef) d, bool_and(proconfig[1] = 'search_path=""') s from pg_proc where proname in ('sync_heartbeat', 'stuck_fixture_candidates')`)).rows[0],
+  (g) => g?.d === true && g?.s === true);
+const rb29 = src29.slice(src29.lastIndexOf('GERİ DÖNÜŞ')).split('\n').slice(1)
+  .filter((l) => /^--   (begin;|commit;|drop|delete)/.test(l)).map((l) => l.slice(5)).join('\n');
+const db29 = await applyAll(files, 'zincir-29');
+expect('0029 GERİ DÖNÜŞ: hatasız, fonksiyonlar ve anahtarlar yok', await db29.exec(rb29).then(async () => (await db29.query(
+  `select to_regprocedure('public.sync_heartbeat()') is null a, to_regprocedure('public.stuck_fixture_candidates(text, timestamptz, int)') is null b,
+          (select count(*)::int from public.app_config where key like 'sync_heartbeat_%') n`)).rows[0],
+  (e) => e.message), (g) => g?.a === true && g?.b === true && g?.n === 0);
+expect('0029 geri dönüşten sonra yeniden uygulanabilir', await db29.exec(prep(src29)).then(() => 'ok', (e) => e.message), (g) => g === 'ok');
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);
