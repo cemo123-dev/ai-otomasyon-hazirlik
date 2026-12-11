@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { InviteCard } from '@/components/InviteCard';
@@ -16,14 +16,15 @@ import { resetWaitlistCache } from '@/hooks/useWaitlist';
 import { dataSource } from '@/lib/data';
 import { friendlyError } from '@/lib/errors';
 import { openManageSubscriptions } from '@/lib/purchases';
-import { DEFAULT_PREFS, type NotificationPrefs, type Sport } from '@/lib/types';
+import { formatMinute, quietSummary, stepMinute } from '@/lib/quietHours';
+import { DEFAULT_PREFS, type NotificationPrefs, type NotificationToggleKey, type Sport } from '@/lib/types';
 import { colors, hit, radius, space } from '@/theme';
 
 /**
  * paidOnly: akıllı alarmlar canlı istatistik + dakikalık senkron ister; yalnız O SPORUN API planı ücretliyse
  * üretilir (0018: futbol Pro'ya geçer, NBA ücretsiz kalır → NBA seri alarmı "yakında" kalır).
  */
-const ITEMS: { key: keyof NotificationPrefs; title: string; desc: string; paidOnly?: Sport }[] = [
+const ITEMS: { key: NotificationToggleKey; title: string; desc: string; paidOnly?: Sport }[] = [
   { key: 'kickoff', title: '⚽ Maç Başladı', desc: 'Takip ettiğin maç veya takımın maçı başlayınca.' },
   // Döngü 24: rapor yalnız [K-API] halftime_auto açıkken otomatik üretilir → ücretsizde "yakında"
   { key: 'halftime', title: '⏸ Devre Arası AI Raporu', desc: 'İlk yarı bitince “İkinci yarıda ne olmalı?” özeti (yalnız futbol).', paidOnly: 'football' },
@@ -49,7 +50,7 @@ export default function SettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const paidBySport: Record<Sport, boolean | null> = { football: useApiPaid('football'), nba: useApiPaid('nba') };
   // Döngü 22: futbol alarm satırları kendi [K-API] bayrağına bakar (app_config.football_features)
-  const paidByKey: Partial<Record<keyof NotificationPrefs, boolean | null>> = {
+  const paidByKey: Partial<Record<NotificationToggleKey, boolean | null>> = {
     pressure: usePaidFeature('smart_alarm'),
     red_card: usePaidFeature('red_card'),
     halftime: usePaidFeature('halftime_auto'),
@@ -71,19 +72,24 @@ export default function SettingsScreen() {
     Promise.resolve().then(load);
   }, [load]);
 
-  const toggle = async (key: keyof NotificationPrefs, value: boolean) => {
+  // Döngü 31: kayıtlar sırayla gider (sessiz saat adımlarında hızlı dokunuşlar sunucuda ters sırayla yazılmasın)
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const save = (patch: Partial<NotificationPrefs>) => {
     if (!prefs || loadError) return;
     const prev = prefs;
-    const next = { ...prefs, [key]: value };
+    const next = { ...prefs, ...patch };
     setPrefs(next); // iyimser güncelleme
-    try {
-      await dataSource.setNotificationPrefs(next);
-      setError(null);
-    } catch (e) {
-      setPrefs(prev);
-      setError(friendlyError(e, 'Ayar kaydedilemedi. Tekrar dene.'));
-    }
+    saveChain.current = saveChain.current.then(async () => {
+      try {
+        await dataSource.setNotificationPrefs(next);
+        setError(null);
+      } catch (e) {
+        setPrefs(prev);
+        setError(friendlyError(e, 'Ayar kaydedilemedi. Tekrar dene.'));
+      }
+    });
   };
+  const toggle = (key: NotificationToggleKey, value: boolean) => save({ [key]: value });
 
   if (loading && !prefs && !loadError) return <ActivityIndicator color={colors.live} style={{ flex: 1, backgroundColor: colors.bg }} />;
   const locked = !prefs || !!loadError;
@@ -138,6 +144,8 @@ export default function SettingsScreen() {
               </View>
             );
           })}
+          {/* N2 (0030): sunucu desteklemiyorsa (quiet_enabled null) satır çizilmez */}
+          {shown.quiet_enabled === null ? null : <QuietHoursRow prefs={shown} locked={locked} onChange={save} />}
         </Card>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -148,6 +156,81 @@ export default function SettingsScreen() {
       <WaitlistSettingsCard />
       <AccountCard />
     </ScrollView>
+  );
+}
+
+/**
+ * N2 "Sessiz saatler" (Döngü 31): seçilen aralıkta push gönderilmez (maç başladı, alarmlar, sabah özeti).
+ * Süzgeç sunucuda (_shared/pushUsers.ts). Native saat seçici eklenmedi: 30 dk adımlı −/+ düğmeleri.
+ */
+function QuietHoursRow({ prefs, locked, onChange }: { prefs: NotificationPrefs; locked: boolean; onChange: (p: Partial<NotificationPrefs>) => void }) {
+  const on = prefs.quiet_enabled === true;
+  const stepper = (label: string, which: 'quiet_start' | 'quiet_end') => {
+    const other = which === 'quiet_start' ? prefs.quiet_end : prefs.quiet_start;
+    const val = prefs[which];
+    const id = which === 'quiet_start' ? 'start' : 'end';
+    return (
+      <View style={styles.stepRow}>
+        <Text style={styles.stepLabel}>{label}</Text>
+        <Pressable
+          testID={`quiet-${id}-minus`}
+          accessibilityRole="button"
+          accessibilityLabel={`${label} 30 dakika erken`}
+          disabled={locked}
+          onPress={() => onChange({ [which]: stepMinute(val, -1, other) })}
+          style={styles.stepBtn}
+        >
+          <Text style={styles.stepBtnText}>−</Text>
+        </Pressable>
+        <Text testID={`quiet-${id}-value`} style={styles.stepValue} accessibilityLabel={`${label} ${formatMinute(val)}`}>
+          {formatMinute(val)}
+        </Text>
+        <Pressable
+          testID={`quiet-${id}-plus`}
+          accessibilityRole="button"
+          accessibilityLabel={`${label} 30 dakika geç`}
+          disabled={locked}
+          onPress={() => onChange({ [which]: stepMinute(val, 1, other) })}
+          style={styles.stepBtn}
+        >
+          <Text style={styles.stepBtnText}>+</Text>
+        </Pressable>
+      </View>
+    );
+  };
+  return (
+    <View testID="quiet-hours" style={[{ paddingVertical: space(3), gap: space(2) }, styles.divider]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.title}>🌙 Sessiz Saatler</Text>
+          <Text style={styles.desc}>
+            Bu saatler arasında bildirim gelmez: maç başladı, alarmlar ve sabah özeti. Sessizde kaçan bildirim sonra gönderilmez.
+          </Text>
+          {on ? (
+            <Text testID="quiet-summary" style={styles.desc}>
+              {quietSummary(prefs.quiet_start, prefs.quiet_end)} · Türkiye saati
+            </Text>
+          ) : null}
+        </View>
+        <Switch
+          testID="quiet-switch"
+          accessibilityLabel="Sessiz Saatler"
+          disabled={locked}
+          value={on}
+          onValueChange={(v) => onChange({ quiet_enabled: v })}
+          trackColor={{ true: colors.live, false: colors.trackOff }}
+          thumbColor={colors.text}
+          ios_backgroundColor={colors.trackOff}
+          {...(Platform.OS === 'web' ? ({ activeThumbColor: colors.text } as object) : null)}
+        />
+      </View>
+      {on ? (
+        <View style={{ gap: space(1) }}>
+          {stepper('Başlangıç', 'quiet_start')}
+          {stepper('Bitiş', 'quiet_end')}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -306,4 +389,9 @@ const styles = StyleSheet.create({
   titleSoon: { color: colors.textMuted },
   soon: { color: colors.warning, fontSize: 12, lineHeight: 17, fontWeight: '700' },
   error: { color: colors.danger, fontSize: 12, textAlign: 'center' },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
+  stepLabel: { color: colors.textMuted, fontSize: 13, fontWeight: '700', flex: 1 },
+  stepBtn: { minHeight: hit, minWidth: hit, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md },
+  stepBtnText: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  stepValue: { color: colors.text, fontSize: 16, fontWeight: '800', minWidth: 56, textAlign: 'center', fontVariant: ['tabular-nums'] },
 });

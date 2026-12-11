@@ -60,8 +60,26 @@ export function pickStuck(rows: StuckRow[], nowMs: number, limit: number, rotate
     .sort((a, b) => b.ko - a.ko)
     .map((r) => r.id);
   if (rotate === undefined || ids.length <= limit) return ids.slice(0, limit);
-  const start = (rotate * limit) % ids.length;
-  return [...ids.slice(start), ...ids.slice(0, start)].slice(0, limit);
+  // Döngü 31 (test-raporu Döngü 23 P3-1): en yeni floor(limit/2) id her çalıştırmada başta (yeni takılanlar
+  // gecikmesin); kalan yuvalar geri kalan adaylarda döner. Seçilenler yine yeniden eskiye sıralı döner.
+  const head = Math.floor(limit / 2);
+  const rest = ids.length - head;
+  const tail = limit - head;
+  const start = (rotate * tail) % rest;
+  const picked = new Set<number>();
+  for (let i = 0; i < head; i++) picked.add(i);
+  for (let k = 0; k < tail; k++) picked.add(head + ((start + k) % rest));
+  return ids.filter((_, i) => picked.has(i));
+}
+
+/**
+ * Döngü 31 (test-raporu Döngü 23 P3-2): rotasyon dönemi = schedule aralığı. Ücretli futbol günde 2 kez (03/15Z)
+ * çalışır; 12 sa dönemle iki çalıştırma ardışık rotasyon indeksi alır (aynı pencereyi seçmez). Ücretsiz futbol
+ * (09Z) ve NBA günde 1 → 24 sa.
+ */
+export const STUCK_ROTATE_MS = { footballPaid: 12 * 3_600_000, footballFree: 24 * 3_600_000, nba: 24 * 3_600_000 } as const;
+export function stuckRotateMs(sport: 'football' | 'nba', paid: boolean): number {
+  return sport === 'nba' ? STUCK_ROTATE_MS.nba : paid ? STUCK_ROTATE_MS.footballPaid : STUCK_ROTATE_MS.footballFree;
 }
 
 /** Aday yükleme (0029 RPC; yoksa eski sorgu). db: service_role istemcisi */
@@ -92,6 +110,8 @@ export type StuckDeps = {
   touch: (ids: number[]) => Promise<void>;
   limit: number;
   nowMs: number;
+  /** rotasyon dönemi (stuckRotateMs); verilmezse 24 sa */
+  rotateMs?: number;
   isFatal?: (e: unknown) => boolean;
   warn?: (msg: string) => void;
 };
@@ -102,7 +122,7 @@ export async function refreshStuck(deps: StuckDeps): Promise<StuckResult> {
   if (deps.limit <= 0) return { ...res, reason: 'disabled' };
   let ids: number[];
   try {
-    ids = pickStuck(await deps.load(), deps.nowMs, deps.limit, Math.floor(deps.nowMs / 86_400_000));
+    ids = pickStuck(await deps.load(), deps.nowMs, deps.limit, Math.floor(deps.nowMs / (deps.rotateMs ?? 86_400_000)));
   } catch (e) {
     deps.warn?.(`takılı fikstürler okunamadı: ${e instanceof Error ? e.message : e}`);
     return { ...res, reason: 'load_error' };

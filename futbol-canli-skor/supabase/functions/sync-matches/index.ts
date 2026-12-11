@@ -33,7 +33,7 @@ import { storeLineupFields } from '../_shared/lineups.ts';
 import { budgetVerdict, estimateFootballDay } from '../_shared/footballBudget.ts';
 import { planStateRecord, shouldWarnExpiry, utcDay } from '../_shared/quota.ts';
 import { type StandingRow, standingsTargets, type StandingsTarget, syncStandings } from '../_shared/standings.ts';
-import { loadStuckCandidates, refreshStuck, stuckLimit } from '../_shared/stuckFixtures.ts';
+import { loadStuckCandidates, refreshStuck, stuckLimit, stuckRotateMs } from '../_shared/stuckFixtures.ts';
 import { admin, authorized, json } from '../_shared/supabaseAdmin.ts';
 import { fixtureDayOffsets, isMinutelyCadence, kickoffWindowMinutes, shouldRunSync, uniqueLocalDates } from '../_shared/syncUtils.ts';
 import { followTeamFixtures, notifyKickoffs } from '../_shared/teamEvents.ts';
@@ -170,6 +170,7 @@ async function refreshStuckFootball(paid: boolean) {
   let fetched: Parameters<typeof storeLineupFields>[1] = [];
   return await refreshStuck({
     limit: stuckLimit('football', paid, Deno.env.get('STUCK_REFRESH_MAX')),
+    rotateMs: stuckRotateMs('football', paid),
     nowMs,
     isFatal: isFootballSuspended,
     warn: (m) => console.warn(`[sync-matches] ${m}`),

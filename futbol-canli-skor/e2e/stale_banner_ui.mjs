@@ -45,6 +45,14 @@ const banner = (p) => p.getByText(TITLE, { exact: false });
   check('şerit gövdesi "Veri kaynağı en son HH:MM güncellendi."', /Veri kaynağı en son \d{2}[:.]\d{2} güncellendi\. Düzelince liste kendiliğinden yenilenir\./.test(text));
   check('neden/iddia yok', !/askı|kota|API|anlık|garanti/i.test(text));
   check('ekran okuyucu: alert', (await strip.getAttribute('role')) === 'alert');
+  // Tasarım tur 12 T12-2: tazelik şeridi nötr (🕒, gri şerit, beyaz başlık); turuncu ⚠ yalnız gerçek hatada
+  check('T12-2: simge 🕒, ⚠ yok', text.includes('🕒 Skorlar gecikmiş olabilir') && !text.includes('⚠'));
+  const look = await strip.evaluate((el) => {
+    const t = [...el.querySelectorAll('div[dir="auto"]')].find((x) => x.textContent.includes('Skorlar gecikmiş'));
+    return { bar: getComputedStyle(el).borderLeftColor, title: t ? getComputedStyle(t).color : null };
+  });
+  check(`T12-2: şerit nötr (borderStrong) ${look.bar}`, look.bar === 'rgb(58, 70, 86)');
+  check(`T12-2: başlık turuncu değil ${look.title}`, look.title !== null && look.title !== 'rgb(255, 162, 58)');
   check('liste görünür', (await p.getByText('İskoçya').count()) > 0);
   await p.screenshot({ path: OUT + 'fr1-stale.png' });
   // Yenileme hatası ile birlikte: tek şerit kuralı (aşağıda ayrı sayfa)
@@ -75,6 +83,7 @@ const banner = (p) => p.getByText(TITLE, { exact: false });
   await p.getByText('Liste yenilenemedi', { exact: false }).first().waitFor({ timeout: 10000 });
   await p.waitForTimeout(1000);
   check('yenileme hatasıyla birlikte yalnız "Liste yenilenemedi"', (await banner(p).count()) === 0);
+  check('T12-2: gerçek hata turuncu ⚠ kalır', (await p.getByText('⚠ Liste yenilenemedi', { exact: false }).count()) > 0);
   await p.close();
 }
 
@@ -93,12 +102,12 @@ const banner = (p) => p.getByText(TITLE, { exact: false });
   await q.close();
 }
 
-{ // 6) ?mockStale=empty: liste boş (askı taklidi) → şerit boş listede de çıkar; tarih "dd.MM HH:MM"
+{ // 6) ?mockStale=empty: liste boş (askı taklidi) → şerit boş listede de çıkar; tarih "24 Kas 03:39" (T12-1)
   const p = await page('/?mockStale=empty');
   await banner(p).first().waitFor({ timeout: 150000 }).catch(() => {});
   const shown = (await banner(p).count()) > 0;
   check('boş liste yedeği: şerit görünür', shown);
-  if (shown) check('başka gün: "en son dd.MM HH:MM"', /en son \d{2}\.\d{2} \d{2}[:.]\d{2} güncellendi/.test(await p.getByTestId('freshness-banner').innerText()));
+  if (shown) check('T12-1 başka gün: "en son 24 Kas 03:39" (Türkçe kısa ay)', /en son \d{1,2} (Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara) \d{2}[:.]\d{2} güncellendi/.test(await p.getByTestId('freshness-banner').innerText()));
   await p.screenshot({ path: OUT + 'fr3-bos-liste.png' });
   await p.close();
 }

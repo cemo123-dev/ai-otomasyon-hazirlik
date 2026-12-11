@@ -119,7 +119,7 @@ Deno.test('freshness: etiket ve metin (neden söylenmez, garanti/anlık yok)', (
   const same = freshnessLabel(NOW - 30 * MIN, NOW);
   assert(/^\d{2}[:.]\d{2}$/.test(same), same);
   const other = freshnessLabel(NOW - 3 * 86_400_000, NOW);
-  assert(/^\d{2}\.\d{2} \d{2}[:.]\d{2}$/.test(other), other);
+  assert(/^\d{1,2} (Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara) \d{2}[:.]\d{2}$/.test(other), other); // T12-1
   const body = freshnessBody({ stale: true, lastSyncMs: NOW - 30 * MIN, staleCount: 1 }, NOW);
   assert(body.startsWith('Veri kaynağı en son '), body);
   assert(body.endsWith(' güncellendi. Düzelince liste kendiliğinden yenilenir.'), body);

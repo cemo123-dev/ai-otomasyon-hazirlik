@@ -131,13 +131,18 @@ function isAbandonedRow(r: FreshnessRow, nowMs: number): boolean {
   return ABANDON_STATUSES.has(r.status_short) && ko !== null && nowMs - ko > FALLBACK_MAX_AGE_MS;
 }
 
-/** "19:42" (bugün) ya da "08.12 19:42" (başka gün); cihaz saati (days.clockTime ile aynı, maç ekranı satırıyla tutarlı) */
+const TR_MONTHS_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+/**
+ * "19:42" (bugün) ya da "24 Kas 03:39" (başka gün; tasarım tur 12 T12-1: Türkçe kısa ay adı, cihaz/Intl'den bağımsız
+ * sabit liste). Cihaz saati (days.clockTime ile aynı, maç ekranı satırıyla tutarlı; Türkiye'de TSİ).
+ */
 export function freshnessLabel(lastSyncMs: number, nowMs: number): string {
   const day = (t: number) => new Date(t).toLocaleDateString('en-CA');
   const time = new Date(lastSyncMs).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   if (day(lastSyncMs) === day(nowMs)) return time;
   const [, mm, dd] = day(lastSyncMs).split('-');
-  return `${dd}.${mm} ${time}`;
+  return `${Number(dd)} ${TR_MONTHS_SHORT[Number(mm) - 1]} ${time}`;
 }
 
 export function freshnessBody(f: Freshness, nowMs: number): string {

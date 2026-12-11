@@ -1487,3 +1487,22 @@ Yapan: tasarımcı ajanı · Zaman: 2026-12-10 17:30. `node e2e/store_shots.mjs`
 | 07-bildirim-ayarlari | **DÜZELT (P2)** | **Tur 10'daki "07'de Sabah NBA Özeti görünür" iddiam yanlıştı**: kare 607 px yüksekliğinde, yalnız ilk 4 satır (Maç Başladı, Devre Arası, Baskı Alarmı, Kırmızı Kart) görünüyor; Sabah NBA Özeti 6. satır, karede yok. Üstelik 3 satır turuncu "Yakında: canlı veri altyapısı genişleyince açılacak." diyor; "Bildirimleri sen seç" altyazısıyla çelişen zayıf bir kare. Öneri (kod değişikliği ayrı iş): `store_shots.mjs` 07'de `paid=1` ile ya da "Yakında" notu olmayan satırları üste getirerek, `scrollTo(vis(getByRole('switch', { name: '🌅 Sabah NBA Özeti' })), 300)` ile kaydır; alt metin güncellensin ("… sabah NBA özeti açık"). |
 
 Sonuç: 02 mağazaya hazır; 07 mağazaya hazır DEĞİL (içerik açısından yeni satırı göstermiyor, çekim betiği değişikliği gerekiyor). Kod değiştirilmedi.
+
+
+## Tasarım incelemesi (tur 12)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-11 03:50, commit `fd3d884`. Piksel doğrulaması: Playwright, 360 px, x2, x1 ve `scaleFonts(1.3)`. Görüntüler repo dışında: `scratchpad/shots12/` (taze-stale-ana, taze-empty-ana, taze-mac, onbellek-etiket, onbellek-canli-filtre, liste-yenilenemedi; her biri -360-x1 ve -360-x1.3). Tazelik şeritleri önbelleksiz bağlamda, önbellek durumları önbellekli bağlamda çekildi (önbellek varken şerit çıkmaz, doğru).
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| Şerit renk ve ton | **ONAY** | `surface` zemin, solda `warn` turuncu çubuk, başlık turuncu 15/20 800, gövde textMuted. Sakin: dolu turuncu zemin yok, "Örnek veri" bandından (dolu turuncu kenar) belirgin yumuşak. |
+| Şerit metni | **ONAY (P3 not)** | "Skorlar gecikmiş olabilir / Veri kaynağı en son 02:49 güncellendi. Düzelince liste kendiliğinden yenilenir." Neden/iddia yok, çözüm sözü doğru. **T12-1 (P3):** boş listede saat "24.11 03:39" (nokta ayraçlı gün.ay) saat gibi okunabilir; "24 Kas 03:39" yaz. |
+| Kapatma düğmesi | **ONAY** | `Bandı kapat` 44 x 78 (x1) ve 44 x 116 (x1.3); en az 44. Şerit 360 px'te taşmıyor; x1.3'te yüksekliği 118, başlık tek satır, gövde 3 satır. |
+| Boş liste şeridi (`mockStale=empty`) | **ONAY** | Aynı bileşen, aynı ölçüler. |
+| Maç ekranı "(gecikmiş)" | **ONAY** | "Son güncelleme 02:53 (gecikmiş)" turuncu, tek satır, x1.3'te kırpılmıyor, yeni satır eklemiyor. Yalnız renkle değil metinle de belirtiliyor. |
+| Şerit ile "Liste yenilenemedi" ayrışması | **DÜZELT (P3)** | **T12-2:** iki şerit görsel olarak neredeyse aynı: aynı kart, aynı turuncu sol çubuk, aynı ⚠ + turuncu başlık. Ayrım yalnız metin ve ×. İkisi aynı anda çıkmadığı için (tek şerit kuralı) karışıklık riski düşük; yine de tazelik şeridine farklı simge ver (ör. "🕒" veya "◷" ve ⚠ yerine) ve çubuğu `textMuted`/`borderStrong` yap; turuncu yalnız gerçek hata ("Liste yenilenemedi") için kalsın. |
+| "önbellek · HH:MM" etiketi | **ONAY** | Çizgili hap 101 x 23 (x1.3: 126 x 28), dokunulmaz; textMuted, kontrast yeterli, taşma yok. Etiketin altında satırlarda "önbellek" durumu da var: tekrar ama tutarlı. |
+| Önbellekteki canlı satır | **ONAY** | Dakika rozeti yok, "önbellek" yazıyor, Canlı çipinde sayı yok. Yanıltıcı canlı görünüm yok. |
+| Canlı filtresi "Güncel durum yükleniyor" | **ONAY** | Başlık + "Canlı maçlar bağlantı kurulunca görünür." ortalı, x1.3'te taşmıyor. "Maç yok" demiyor. Göstergesi (spinner) yok; sakin ve kabul edilebilir. P3: boş alan büyük, ama ilk açılış sorunu değil. |
+
+Sonuç: T12-1 ve T12-2 P3; engelleyici yok.

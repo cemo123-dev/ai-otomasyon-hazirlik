@@ -312,11 +312,17 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
     async getNotificationPrefs() {
       // Oturum yoksa varsayılan dönülmez: ekran varsayılanları kayıtlı tercih sanıp üzerine yazmasın
       if (!(await ensureSession())) throw new Error('Oturum açılamadı');
-      let { data, error } = await sb.from('notification_prefs').select('kickoff, halftime, pressure, nba_run, red_card, nba_digest').maybeSingle();
+      const cols = 'kickoff, halftime, pressure, nba_run, red_card, nba_digest';
+      let { data, error } = await sb.from('notification_prefs').select(`${cols}, quiet_enabled, quiet_start, quiet_end`).maybeSingle();
+      // Döngü 31: 0030 öncesi / geri dönüş: sessiz saat kolonları yok (42703) → satır gizlenir (quiet_enabled null)
+      const quiet = !error;
+      if (error?.code === '42703') ({ data, error } = await sb.from('notification_prefs').select(cols).maybeSingle());
       // 0027 öncesi / geri dönüş: nba_digest kolonu yok (42703) → eski 5 kolonla oku, ayarlar kırılmasın
       if (error?.code === '42703') ({ data, error } = await sb.from('notification_prefs').select('kickoff, halftime, pressure, nba_run, red_card').maybeSingle());
       if (error) throw error;
-      return { ...DEFAULT_PREFS, ...((data as Partial<NotificationPrefs> | null) ?? {}) };
+      const out: NotificationPrefs = { ...DEFAULT_PREFS, ...((data as Partial<NotificationPrefs> | null) ?? {}) };
+      if (!quiet) out.quiet_enabled = null;
+      return out;
     },
 
     async setNotificationPrefs(p) {
@@ -328,7 +334,13 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
         p_red_card: p.red_card,
         p_kickoff: p.kickoff,
       };
-      let { error } = await sb.rpc('set_notification_prefs', { ...base, p_nba_digest: p.nba_digest });
+      const six = { ...base, p_nba_digest: p.nba_digest };
+      // Döngü 31 (0030): sessiz saat yalnız sunucu destekliyorsa gönderilir; yoksa 6 adla (0027) çağrılır
+      let { error } =
+        p.quiet_enabled === null
+          ? await sb.rpc('set_notification_prefs', six)
+          : await sb.rpc('set_notification_prefs', { ...six, p_quiet_enabled: p.quiet_enabled, p_quiet_start: p.quiet_start, p_quiet_end: p.quiet_end });
+      if (error?.code === 'PGRST202' && p.quiet_enabled !== null) ({ error } = await sb.rpc('set_notification_prefs', six));
       // 0027 öncesi / geri dönüş: 6 parametreli fonksiyon yok (PGRST202) → 5 parametreyle yeniden dene
       if (error?.code === 'PGRST202') ({ error } = await sb.rpc('set_notification_prefs', base));
       if (error) throw error;

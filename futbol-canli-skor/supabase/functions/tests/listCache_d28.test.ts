@@ -40,7 +40,7 @@ Deno.test('d28 listCache: satır üst sınırı ve etiket biçimi (N1 şeridiyle
   const many = Array.from({ length: LIST_CACHE_MAX_ROWS + 50 }, (_, i) => r(i));
   assertEquals(decodeListCache(encodeListCache('football', many, NOW), 'football', NOW)?.rows.length, LIST_CACHE_MAX_ROWS);
   assert(/^önbellek · \d{2}[:.]\d{2}$/.test(cacheLabel(NOW - 30 * 60_000, NOW)), cacheLabel(NOW - 30 * 60_000, NOW));
-  assert(/^önbellek · \d{2}\.\d{2} \d{2}[:.]\d{2}$/.test(cacheLabel(NOW - 3 * 86_400_000, NOW)));
+  assert(/^önbellek · \d{1,2} [A-ZÇŞĞÜÖİ][a-zçşğüöı]{2} \d{2}[:.]\d{2}$/.test(cacheLabel(NOW - 3 * 86_400_000, NOW))); // T12-1
 });
 
 Deno.test('d28 listCache: native paket yok (OTA) — yalnız mevcut AsyncStorage', async () => {

@@ -1907,3 +1907,44 @@ Yapan / zaman: test ajanı · Fri Dec 11 03:16 TSS 2026 · kapsam: Döngü 30 + 
 - sync-matches ve sync-nba deploy: güvenli. 0029 olmadan da çalışır: RPC hatasında eski aday sorgusu kullanılır, nabız yazımı migration istemez.
 - OTA: güvenli. 0029 yoksa istemci eski kurala döner.
 - Önerilen sıra: 0029, sonra iki Edge deploy, en son OTA. OTA en sona, istemci nabzı ilk açılışta bulsun diye.
+
+## Döngü 24
+
+Yapan / zaman: test ajanı · Fri Dec 11 04:10 TSS 2026 · kapsam: Döngü 31 + 0030_quiet_hours.sql (GELISTIRMELER 3.60, commit edilmemiş ağaç)
+
+**Kapılar:** tsc 0 · eslint src 0 · test:functions 430 geçti / 0 kaldı · deno check 0 · PGlite 7/7 (0030 için 21 OK) · e2e quiet_hours_ui (20 OK), stale_banner_ui, cache_ui, refresh_error_ui, home_error_ui, settings_error_ui, largefont_ui, growth_largefont_ui, alerts_ui, digest_ui geçti.
+
+**1. 0030 ve eski istemci uyumu:**
+- Prod'da (yalnız SELECT) tek tanım var: `set_notification_prefs` 6 parametre, 1 varsayılan. 5 parametreli artık sürüm yok, yani 9 parametreli tanımla PGRST203 belirsizliği oluşmaz.
+- `notification_prefs` kolonlarında `quiet_*` yok, çakışma yok.
+- PostgREST RPC'yi adlı argümanla (`p_x := …`) çağırır, çözümü Postgres yapar. 5 ya da 6 adlı çağrı 9 parametreli tanıma varsayılanlarla bağlanır (PGlite: 5 ve 6 adlı çağrı sessiz saati ezmiyor).
+- drop ve create tek işlemde, aradaki pencere dışarıdan görünmez.
+- Şema önbelleği: prod'da `pgrst_ddl_watch` ve `pgrst_drop_watch` olay tetikleyicileri var. NOTIFY otomatik gider, elle `NOTIFY pgrst` gerekmez.
+- Önbellek yenilenene kadar (≤ ~1 sn) eski istemciler etkilenmez: önbellekteki 6 adlı imza ad kümesi olarak eşleşir, Postgres yeni tanıma bağlar.
+- Bu kısa sürede yalnız 9 adlı yeni istemci PGRST202 alabilir. OTA 0030'dan sonra çıkacağı için pratikte yok; istemci yine de PGRST202'de 6 adla yeniden dener.
+
+**2. Sessiz saat süzgeci:**
+- Tüm push yolları `filterByPref` → `filterQuiet` üzerinden geçiyor: maç başladı (`teamEvents` → `notifyFollowers`), alarmlar ve kırmızı kart (`process-alert`), devre arası (`generate-halftime`), sabah özeti (`send-nba-digest`). `pushToUsers` da aynı süzgeçten geçiyor. Süzgeci atlayan `deliver` çağrısı yok.
+- "Şüphede gönderme": okuma hatasında bir kez yeniden deneniyor, yine olmazsa yalnız o parçanın (≤ IN_CHUNK) kullanıcıları düşüyor, push'un tamamı kesilmiyor. Tür süzgeciyle tutarlı. Sessizlik tercihi açıkken yanlışlıkla gece bildirim gitmesinden iyidir.
+- 42703 (0030 yok) gelirse süzgeç atlanıyor.
+- Gece yarısını geçen aralık doğru: `[start, end)`, `start>end` sarıyor, `start=end` kapalı (testlerde ve e2e'de).
+- TSİ: `Intl` + `Europe/Istanbul`, `h23` ve `%24` koruması var.
+- Sabah özeti (cron 06:05/06:35Z = 09:05/09:35 TSİ) varsayılan 23–08 aralığından etkilenmez.
+
+**3. pickStuck:** en yeni ⌊limit/2⌋ aday her çalıştırmada başta, kalan yuvalar geri kalanlarda dönüyor. Seçim yeniden eskiye sıralı.
+- `rotateMs` ücretli futbolda 12 sa: 03Z ve 15Z ardışık indeks alır, aynı pencere seçilmez. Ücretsiz futbol ve NBA 24 sa.
+- P3: Kalıcı yazım hatası alan en yeni id'ler baş yuvaları kalıcı olarak tutar (yarım tavan boşa gider). Kabul edilebilir.
+
+**4. T12-1/2:** `tone="info"` yalnız FreshnessBanner'da kullanılıyor. Varsayılan uyarı (InviteCard, ProWaitlist, settings, index refreshError) ve `pro` stilleri değişmedi. Simge 🕒, nötr kenar.
+
+**5. Ayarlar:**
+- 0030 yokken (`?quiet=0`, 42703 → `quiet_enabled` null) satır gizli ve diğer tercihler kaydediliyor.
+- x1.3 ölçekte 390 ve 320 px'de taşma yok (ölçüm 0, ekran görüntüsü `e2e/shots/d24_quiet_x13_320_row.png`).
+
+**Bulgu:** P0/P1/P2 yok. Yalnız 3'teki P3 var.
+
+**Karar ve sıra:**
+1. 0029 (önceden onaylandı, prod'da hâlâ yok).
+2. Edge deploy: pushUsers/notify'ı içe aktaran tüm fonksiyonlar birlikte gitmeli: sync-matches, sync-nba, process-alert, generate-halftime, send-nba-digest. Yalnız sync-* deploy edilirse alarm, devre arası ve özet yollarında sessiz saat çalışmaz. Deploy 0030'suz güvenli (42703 → süzgeç atlanır).
+3. 0030: güvenli (eski 5 ve 6 adlı istemciler çalışır).
+4. OTA: güvenli, en son.

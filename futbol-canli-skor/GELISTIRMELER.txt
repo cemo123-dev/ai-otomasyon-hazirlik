@@ -1917,6 +1917,49 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - Deploy gerektirir (YAPILMADI): sync-matches, sync-nba. 0029 uygulanmadan da Edge çalışır (nabız yazılır, aday
        yüklemesi eski yola düşer); istemci 0029 yoksa eski kurala döner. İstemci OTA ile gider.
 
+3.60 Takılı aday rotasyonu (Döngü 23 iki P3), N2 "Sessiz saatler" (0030), tasarım tur 12 T12-1/T12-2 (Döngü 31)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 31) · Fri Dec 11 2026, bitiş ~03:50 TSS.
+     - Kaynak: docs/test-raporu.md "Döngü 23" (iki P3); inovasyon Sürüm 6 N2; tasarim-rehberi "Tasarım incelemesi (tur 12)".
+     - P3-1 sıra: pickStuck aday > limit iken en yeni floor(limit/2) id HER çalıştırmada başta (yeni takılanlar gecikmez);
+       kalan yuvalar geri kalan adaylarda döner; seçilenler yine yeniden eskiye sıralı (sarmalayan pencere sırayı bozmaz).
+       limit 1'de baş yok (tek yuva tümünde döner). Kapsama: ceil((aday − baş) / kuyruk) çalıştırma.
+     - P3-2 dönem: rotasyon indeksi = floor(şimdi / dönem); stuckRotateMs: ücretli futbol 12 sa (schedule 03/15Z → iki
+       çalıştırma ardışık indeks, farklı pencere), ücretsiz futbol ve NBA 24 sa. refreshStuck yeni dep `rotateMs`
+       (verilmezse 24 sa). Kalıcı hatalı id artık aynı gün ikinci çalıştırmayı boşa harcamaz.
+     - N2 Sessiz saatler — kısa tasarım (ayrı spec yoktu):
+       * Kullanıcı Ayarlar'da "🌙 Sessiz Saatler" satırını açar, başlangıç/bitiş seçer (30 dk adımlı −/+; native saat
+         seçici eklenmedi). Varsayılan kapalı, açılınca 23:00–08:00. Saatler Türkiye saati (Europe/Istanbul). Aralık gece
+         yarısını geçebilir; başlangıç = bitiş seçilemez (adım çakışmayı atlar; sunucuda boş aralık = kapalı).
+       * Kapsam: tüm push türleri — maç başladı (kickoff), alarmlar (baskı, kırmızı kart, devre arası, NBA seri), sabah
+         NBA özeti. Sessizde düşen bildirim kuyruğa alınmaz, sonra GÖNDERİLMEZ (geç "maç başladı" anlamsız). Sabah özeti
+         (09:05 / 09:35 TSİ) aralığa düşerse o gün atlanır (sahiplenilmez; log'a yazılmaz).
+       * Sunucu: _shared/quietHours.ts (saf: istanbulMinute, inQuietWindow [start, end), isQuietNow; bozuk değer → sessiz
+         değil). _shared/pushUsers.ts filterByPref sonunda filterQuiet: yalnız quiet_enabled = true satırlar okunur.
+         Tüm yollar buradan geçer: notify.ts notifyFollowers (process-alert, generate-halftime, sync-matches/sync-nba
+         teamEvents kickoff) ve send-nba-digest. 0030 yoksa (42703) süzgeç atlanır; başka hata bir kez yeniden okunur,
+         yine okunamazsa parça düşer (Döngü 4 bulgu 11 "şüphede gönderme" ile aynı).
+       * Migration 0030_quiet_hours.sql (YAZILDI, prod'a UYGULANMADI): notification_prefs quiet_enabled (false),
+         quiet_start (1380), quiet_end (480) + 0–1439 kısıtı. set_notification_prefs 9 parametre: 0027 deseni, yeni 3
+         parametre default NULL, update'te coalesce(p, eski) → OTA almamış istemci (5 / 6 adlı çağrı) sessiz saati EZMEZ;
+         aralık dışı dakika 'quiet_range' hatası. 6 parametreli sürüm düşürülür (PGRST203 yok), tek işlem. GERİ DÖNÜŞ var.
+         SIRA: Edge deploy → 0030 → OTA (her ara durum zararsız).
+       * İstemci: NotificationPrefs + quiet_enabled (null = sunucuda 0030 yok → satır gizli, RPC'ye sessiz parametre
+         gitmez), quiet_start, quiet_end. supabaseSource okuma 42703 → eski kolonlar; yazım PGRST202 → 6 → 5 parametre.
+         Ayarlar kayıtları sıraya alındı (hızlı adım dokunuşları sunucuda ters sırayla yazılmasın).
+         Önizleme ?quiet=0 (0030'suz sunucu); e2e kaydı globalThis.__skorPrefs ile okur.
+       * Bilinen sınır: saat dilimi sabit TSİ (yurt dışındaki kullanıcı TSİ'ye göre seçer; metin "Türkiye saati" der).
+     - T12-1: boş liste / önbellek tarihi "24.11 03:39" → "24 Kas 03:39" (freshnessLabel; sabit Türkçe kısa ay listesi,
+       cihaz saati = maç satırlarıyla tutarlı).
+     - T12-2: InfoStrip tone="info" (nötr şerit borderStrong, beyaz başlık, 🕒); tazelik şeridi bunu kullanır. Turuncu ⚠
+       yalnız gerçek hatada ("Liste yenilenemedi", ayar/davet hatası). Ekran okuyucu rolü yine alert.
+     - Testler: stuck_d31 (+4), quiet_d31 (+7), stuckFixtures d30 beklentisi güncellendi, freshness ve listCache etiket
+       desenleri; PGlite chain 6r (+14: varsayılan, 9 adlı yazım, 5/6 adlı eski istemci ezmez, kapatma, aralık reddi,
+       anon, tablo kısıtı, definer, Edge sorgusu, geri dönüş, yeniden uygulama; 0027 tek tanım kontrolü 9 parametreye);
+       e2e yeni quiet_hours_ui (20 kontrol; package.json e2e zincirinde), stale_banner_ui +5 (T12-1/T12-2).
+       test:functions 430/0/0 yok sayılan.
+     - Deploy gerektirir (YAPILMADI): sync-matches, sync-nba (rotasyon + kickoff süzgeci), process-alert,
+       generate-halftime, send-nba-digest (pushUsers). İstemci OTA ile gider.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

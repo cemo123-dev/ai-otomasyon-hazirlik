@@ -145,6 +145,8 @@ export function StateMessage({
  * Ana ekran "Liste yenilenemedi", ayar hatası ve davet kartı hatası aynı iskeleti kullanır.
  * F2 (tasarım tur 4 C-3): `tone="pro"` → şerit ve başlık altın, simge "✦" (uyarı değil: alert rolü yok).
  * `onPress` → bandın tamamı dokunulabilir, sağda "›"; `onClose` → sağ uçta 44×44 "×" (Bandı kapat).
+ * Tasarım tur 12 T12-2: `tone="info"` → nötr şerit (`borderStrong`), beyaz başlık, simge "🕒" (N1 tazelik şeridi;
+ * turuncu "⚠" yalnız gerçek hatada kalır). Ekran okuyucuya yine uyarı olarak duyurulur.
  */
 export function InfoStrip({
   title,
@@ -167,7 +169,7 @@ export function InfoStrip({
   busy?: boolean;
   actionLabel?: string;
   style?: StyleProp<ViewStyle>;
-  tone?: 'warning' | 'pro';
+  tone?: 'warning' | 'pro' | 'info';
   onPress?: () => void;
   onClose?: () => void;
   /** onPress verildiğinde ekran okuyucu etiketi (yoksa başlık + gövde) */
@@ -175,11 +177,13 @@ export function InfoStrip({
   testID?: string;
 }) {
   const pro = tone === 'pro';
+  const info = tone === 'info';
+  const icon = pro ? '✦' : info ? '🕒' : '⚠';
   if (onPress || onClose) {
     return (
       <View
         testID={testID}
-        style={[styles.strip, pro && styles.stripPro, styles.stripRow, style]}
+        style={[styles.strip, pro && styles.stripPro, info && styles.stripInfo, styles.stripRow, style]}
         // N1 (Döngü 27): kapatılabilir uyarı bandı da ekran okuyucuya uyarı olarak duyurulur (dokunulabilir bant değilse)
         accessibilityRole={!pro && !onPress ? 'alert' : undefined}
       >
@@ -191,8 +195,8 @@ export function InfoStrip({
           style={({ pressed }) => [styles.stripMain, pressed && { opacity: 0.75 }]}
         >
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[styles.stripTitle, pro && { color: colors.pro }]}>
-              {pro ? '✦' : '⚠'} {title}
+            <Text style={[styles.stripTitle, pro && { color: colors.pro }, info && styles.stripTitleInfo]}>
+              {icon} {title}
             </Text>
             {body ? <Text style={styles.stripBody}>{body}</Text> : null}
           </View>
@@ -209,12 +213,12 @@ export function InfoStrip({
   return (
     <View
       testID={testID}
-      style={[styles.strip, pro && styles.stripPro, style]}
+      style={[styles.strip, pro && styles.stripPro, info && styles.stripInfo, style]}
       accessibilityRole={pro ? undefined : 'alert'}
       accessibilityLiveRegion="polite"
     >
-      <Text style={[styles.stripTitle, pro && { color: colors.pro }]}>
-        {pro ? '✦' : '⚠'} {title}
+      <Text style={[styles.stripTitle, pro && { color: colors.pro }, info && styles.stripTitleInfo]}>
+        {icon} {title}
       </Text>
       {body ? <Text style={styles.stripBody}>{body}</Text> : null}
       {action && onAction ? (
@@ -247,6 +251,8 @@ const styles = StyleSheet.create({
   stripBody: { color: colors.textMuted, fontSize: 12, lineHeight: 17 },
   stripAction: { alignSelf: 'flex-start', marginTop: space(2), paddingHorizontal: space(4) },
   stripPro: { borderLeftColor: colors.pro },
+  stripInfo: { borderLeftColor: colors.borderStrong },
+  stripTitleInfo: { color: colors.text },
   // Dokunulabilir / kapatılabilir bant: iç boşluk Pressable'larda (dokunma alanı bandın tamamı)
   stripRow: { flexDirection: 'row', alignItems: 'stretch', padding: 0 },
   stripMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(2), padding: space(3), minHeight: hit },

@@ -467,9 +467,29 @@ export type NotificationPrefs = {
   nba_run: boolean;
   red_card: boolean;
   nba_digest: boolean;
+  /**
+   * N2 sessiz saatler (0030): aralıkta push gönderilmez (maç başladı, alarmlar, sabah özeti). Dakika 0–1439, Türkiye saati.
+   * quiet_enabled null = sunucuda 0030 yok (satır gizlenir, RPC'ye sessiz saat parametresi gönderilmez).
+   */
+  quiet_enabled: boolean | null;
+  quiet_start: number;
+  quiet_end: number;
 };
 
-export const DEFAULT_PREFS: NotificationPrefs = { kickoff: true, halftime: true, pressure: true, nba_run: true, red_card: true, nba_digest: true };
+/** Ayarlar ekranındaki aç/kapa anahtarları (sessiz saat kendi satırında) */
+export type NotificationToggleKey = 'kickoff' | 'halftime' | 'pressure' | 'nba_run' | 'red_card' | 'nba_digest';
+
+export const DEFAULT_PREFS: NotificationPrefs = {
+  kickoff: true,
+  halftime: true,
+  pressure: true,
+  nba_run: true,
+  red_card: true,
+  nba_digest: true,
+  quiet_enabled: false,
+  quiet_start: 23 * 60,
+  quiet_end: 8 * 60,
+};
 
 /** Takip edilen takım (bkz. 0010_teams.sql) */
 export type FollowedTeam = { sport_type: Sport; team_id: number; team_name: string; team_logo: string | null };

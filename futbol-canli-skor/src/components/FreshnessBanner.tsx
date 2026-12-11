@@ -23,6 +23,8 @@ export function FreshnessBanner({
       title="Skorlar gecikmiş olabilir"
       body={freshnessBody(freshness, nowMs)}
       onClose={onClose}
+      // Tasarım tur 12 T12-2: nötr şerit + 🕒 ("Liste yenilenemedi" turuncu ⚠ bandından ayrışsın)
+      tone="info"
       testID="freshness-banner"
     />
   );

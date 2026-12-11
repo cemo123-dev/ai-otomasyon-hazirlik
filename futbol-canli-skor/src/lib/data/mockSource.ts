@@ -181,7 +181,11 @@ export function createMockSource(): DataSource {
     typeof globalThis.location !== 'undefined' && new RegExp(`[?&]${name}=0(?:&|$)`).test(globalThis.location.search ?? '');
   const alerts: MatchAlert[] = seedAlerts.map((a) => ({ ...a }));
   const alertListeners = new Set<(a: MatchAlert) => void>();
-  let prefs: NotificationPrefs = { ...DEFAULT_PREFS };
+  // Döngü 31 N2: ?quiet=0 → sunucuda 0030 yok gibi (sessiz saat satırı gizli); e2e kayıtlı tercihi __skorPrefs ile okur
+  const NO_QUIET = /[?&]quiet=0(?:&|$)/.test(openSearch);
+  let prefs: NotificationPrefs = { ...DEFAULT_PREFS, quiet_enabled: NO_QUIET ? null : DEFAULT_PREFS.quiet_enabled };
+  const exposePrefs = () => ((globalThis as { __skorPrefs?: NotificationPrefs }).__skorPrefs = { ...prefs });
+  exposePrefs();
   const chat: ChatMessage[] = [];
   const chatListeners = new Set<(m: ChatMessage) => void>();
   const listeners = new Set<(m: Match) => void>();
@@ -668,7 +672,8 @@ export function createMockSource(): DataSource {
     },
 
     async setNotificationPrefs(p) {
-      prefs = { ...p };
+      prefs = { ...p, quiet_enabled: NO_QUIET ? null : p.quiet_enabled };
+      exposePrefs();
     },
 
     async markNbaDigestOpened() {},

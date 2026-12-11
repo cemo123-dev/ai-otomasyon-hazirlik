@@ -95,8 +95,8 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_', '0028_', '0029_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
-for (const f of files.filter((x) => /^(001[5-9]|002[0-9])_/.test(x))) {
+if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_', '0028_', '0029_', '0030_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+for (const f of files.filter((x) => /^(001[5-9]|002[0-9]|003[0-9])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
   console.log(`${r === 'ok' ? 'OK  ' : 'FAIL'} ${'tekrar'.padEnd(10)} ${f.padEnd(34)} ${r === 'ok' ? '' : r.slice(0, 200)}`);
@@ -655,9 +655,10 @@ expect('0027: özellik KAPALI başlar, Gemini sınırı 20, öne çıkan liste b
   (g) => JSON.stringify(g) === '[{"key":"nba_digest_enabled","v":"false"},{"key":"nba_featured_players","v":"[]"},{"key":"nba_recap_daily_cap","v":"20"}]');
 expect('0027: begin/commit tek işlem (R-b)', [/^begin;$/m.test(src27), /^commit;$/m.test(src27)], (g) => g[0] && g[1]);
 // set_notification_prefs: tek fonksiyon (aşırı yükleme yok), 5 adlı ve 6 adlı çağrı
-expect('0027: set_notification_prefs tek tanım (6 parametre)', await run(null, null,
+// Döngü 31: zincir 0030'u da içerir → tek tanım 9 parametre (0030 sonrası 3 yeni varsayılanlı); 5/6 adlı çağrılar aynen
+expect('0027/0030: set_notification_prefs tek tanım (9 parametre, 4 varsayılan)', await run(null, null,
   `select pronargs n, pronargdefaults d from pg_proc where proname = 'set_notification_prefs'`),
-  (g) => Array.isArray(g) && g.length === 1 && g[0].n === 6 && g[0].d === 1);
+  (g) => Array.isArray(g) && g.length === 1 && g[0].n === 9 && g[0].d === 4);
 const P1 = U(2770);
 const P2 = U(2771);
 await run(null, null, `insert into auth.users (id) values ('${P1}'), ('${P2}') on conflict do nothing`);
@@ -886,6 +887,51 @@ expect('0029 GERİ DÖNÜŞ: hatasız, fonksiyonlar ve anahtarlar yok', await db
           (select count(*)::int from public.app_config where key like 'sync_heartbeat_%') n`)).rows[0],
   (e) => e.message), (g) => g?.a === true && g?.b === true && g?.n === 0);
 expect('0029 geri dönüşten sonra yeniden uygulanabilir', await db29.exec(prep(src29)).then(() => 'ok', (e) => e.message), (g) => g === 'ok');
+
+// ─────────────────────────────────────────────── 6r) 0030 sessiz saatler (Döngü 31, GELISTIRMELER 3.60)
+const F30 = files.find((x) => /^0030_/.test(x));
+const src30 = readFileSync(new URL(F30, DIR), 'utf8');
+const Q1 = U(3001);
+const Q2 = U(3002);
+await run(null, null, `insert into auth.users (id) values ('${Q1}'), ('${Q2}') on conflict do nothing`);
+const quietOf = async (u) => (await run(null, null,
+  `select kickoff, nba_digest, quiet_enabled q, quiet_start s, quiet_end e from public.notification_prefs where user_id = '${u}'`))[0];
+const SET9 = (q, st, en, d = 'null') => `select public.set_notification_prefs(p_halftime => true, p_pressure => true, p_nba_run => true,
+  p_red_card => true, p_kickoff => true, p_nba_digest => ${d}, p_quiet_enabled => ${q}, p_quiet_start => ${st}, p_quiet_end => ${en})`;
+expect('0030: varsayılan kapalı 23:00–08:00 (5 adlı ilk kayıt)', [await run('authenticated', Q1, SET5('true')), await quietOf(Q1)],
+  (g) => Array.isArray(g[0]) && g[1]?.q === false && g[1]?.s === 1380 && g[1]?.e === 480);
+expect('0030: 9 adlı çağrı açar ve aralığı yazar', [await run('authenticated', Q1, SET9('true', 1320, 420)), await quietOf(Q1)],
+  (g) => Array.isArray(g[0]) && g[1]?.q === true && g[1]?.s === 1320 && g[1]?.e === 420);
+expect('0030 uyum: 5 adlı çağrı (eski istemci) sessiz saati EZMEZ', [await run('authenticated', Q1, SET5('false')), await quietOf(Q1)],
+  (g) => Array.isArray(g[0]) && g[1]?.kickoff === false && g[1]?.q === true && g[1]?.s === 1320 && g[1]?.e === 420);
+expect('0030 uyum: 6 adlı çağrı (0027 istemcisi) sessiz saati EZMEZ', [await run('authenticated', Q1, SET6('true', 'false')), await quietOf(Q1)],
+  (g) => Array.isArray(g[0]) && g[1]?.nba_digest === false && g[1]?.q === true && g[1]?.s === 1320);
+expect('0030: kapatma (false) yazılır, aralık korunur', [await run('authenticated', Q1, SET9('false', 'null', 'null')), await quietOf(Q1)],
+  (g) => g[1]?.q === false && g[1]?.s === 1320 && g[1]?.e === 420);
+expect('0030: aralık dışı dakika reddedilir', await run('authenticated', Q2, SET9('true', 1440, 0)), (g) => typeof g === 'string' && g.includes('quiet_range'));
+expect('0030: negatif dakika reddedilir', await run('authenticated', Q2, SET9('true', 0, -1)), (g) => typeof g === 'string' && g.includes('quiet_range'));
+expect('0030: anon çağıramaz', await run('anon', null, SET9('true', 0, 60)), denied);
+expect('0030: tablo kısıtı doğrudan yazımı da sınırlar', await run(null, null,
+  `update public.notification_prefs set quiet_start = 2000 where user_id = '${Q1}'`), (g) => typeof g === 'string' && /quiet_range|check/.test(g));
+expect('0030: security definer + search_path boş', (await db.query(
+  `select prosecdef d, proconfig[1] c from pg_proc where proname = 'set_notification_prefs'`)).rows,
+  (g) => g.length === 1 && g[0].d === true && g[0].c === 'search_path=""');
+expect('0030: begin/commit tek işlem', [/^begin;$/m.test(src30), /^commit;$/m.test(src30)], (g) => g[0] && g[1]);
+// Edge süzgecinin sorgusu: sessiz saati açık olanlar (service_role tabloyu okur)
+await run('authenticated', Q1, SET9('true', 'null', 'null'));
+await run('authenticated', Q2, SET5('true'));
+expect('0030: Edge sorgusu (quiet_enabled = true) yalnız açanları döner', (await run('service_role', null,
+  `select user_id::text u, quiet_start s, quiet_end e from public.notification_prefs where user_id in ('${Q1}', '${Q2}') and quiet_enabled`)),
+  (g) => g.length === 1 && g[0].u === Q1 && g[0].s === 1320 && g[0].e === 420);
+const rb30 = src30.slice(src30.lastIndexOf('GERİ DÖNÜŞ')).split('\n').slice(1)
+  .filter((l) => l.startsWith('--   ')).map((l) => l.slice(5)).join('\n');
+const db30 = await applyAll(files, 'zincir-30');
+expect('0030 GERİ DÖNÜŞ: hatasız, 6 parametre, kolonlar yok', await db30.exec(rb30).then(async () => (await db30.query(
+  `select (select string_agg(pronargs::text, ',') from pg_proc where proname = 'set_notification_prefs') n,
+          (select count(*)::int from information_schema.columns where table_name = 'notification_prefs' and column_name like 'quiet_%') c`)).rows[0],
+  (e) => e.message), (g) => g?.n === '6' && g?.c === 0);
+expect('0030 geri dönüşten sonra yeniden uygulanabilir', await db30.exec(prep(src30)).then(async () => (await db30.query(
+  `select string_agg(pronargs::text, ',') n from pg_proc where proname = 'set_notification_prefs'`)).rows[0]?.n, (e) => e.message), (n) => n === '9');
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);

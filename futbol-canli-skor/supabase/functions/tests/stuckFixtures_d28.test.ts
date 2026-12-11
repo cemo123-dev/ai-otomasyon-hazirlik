@@ -168,8 +168,9 @@ Deno.test('d30 pickStuck rotasyonu: aday limiti aşınca başlangıç her gün k
   const seen = new Set<number>();
   for (let day = 0; day < 3; day++) for (const id of pickStuck(rows, NOW, 3, day)) seen.add(id);
   assertEquals(seen.size, 7);
-  assertEquals(pickStuck(rows, NOW, 3, 1), [103, 104, 105]);
-  assertEquals(pickStuck(rows, NOW, 3, 2), [106, 100, 101]);
+  // Döngü 31: en yeni (100) hep başta; kalan 2 yuva 101..106 üzerinde döner, sıra yeniden eskiye
+  assertEquals(pickStuck(rows, NOW, 3, 1), [100, 103, 104]);
+  assertEquals(pickStuck(rows, NOW, 3, 2), [100, 105, 106]);
   // aday ≤ limit: rotasyon yok
   assertEquals(pickStuck(rows.slice(0, 2), NOW, 3, 5), [100, 101]);
 });

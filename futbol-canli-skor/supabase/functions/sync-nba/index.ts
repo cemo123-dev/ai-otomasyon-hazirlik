@@ -23,7 +23,7 @@ import {
 import { boxScoreToStore, isMissingBoxColumn } from '../_shared/nbaBox.ts';
 import { stampHeartbeat } from '../_shared/heartbeat.ts';
 import { DEFAULT_RESERVES, envNumber, utcDay } from '../_shared/quota.ts';
-import { loadStuckCandidates, refreshStuck, stuckLimit } from '../_shared/stuckFixtures.ts';
+import { loadStuckCandidates, refreshStuck, stuckLimit, stuckRotateMs } from '../_shared/stuckFixtures.ts';
 import {
   candidateHorizon,
   cfgFor,
@@ -191,6 +191,7 @@ async function refreshStuckNba() {
   const nowMs = Date.now();
   return await refreshStuck({
     limit: stuckLimit('nba', PAID, Deno.env.get('STUCK_REFRESH_MAX')),
+    rotateMs: stuckRotateMs('nba', PAID),
     nowMs,
     isFatal: isNbaSuspended,
     warn: (m) => console.warn(`[sync-nba] ${m}`),
