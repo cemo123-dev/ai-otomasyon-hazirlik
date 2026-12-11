@@ -1948,3 +1948,31 @@ Yapan / zaman: test ajanı · Fri Dec 11 04:10 TSS 2026 · kapsam: Döngü 31 + 
 2. Edge deploy: pushUsers/notify'ı içe aktaran tüm fonksiyonlar birlikte gitmeli: sync-matches, sync-nba, process-alert, generate-halftime, send-nba-digest. Yalnız sync-* deploy edilirse alarm, devre arası ve özet yollarında sessiz saat çalışmaz. Deploy 0030'suz güvenli (42703 → süzgeç atlanır).
 3. 0030: güvenli (eski 5 ve 6 adlı istemciler çalışır).
 4. OTA: güvenli, en son.
+
+## Döngü 25
+
+Yapan / zaman: test ajanı · Fri Dec 11 05:30 TSS 2026 · kapsam: Döngü 32 (GELISTIRMELER 3.61; F8 Takvime ekle, T13-1/2; yalnız istemci)
+
+**Kapılar:** tsc 0 · eslint src 0 · test:functions 439 geçti / 0 kaldı (yeni `tests/calendar_d25.test.ts` +4) · deno check 0 · expo-doctor 20/20 · e2e calendar_ui, quiet_hours_ui, ht_ui, lineup_ui, nba_ui, largefont_ui, share_ui, settings_error_ui geçti.
+
+**1. calendar.ts / CalendarButton:**
+- Saat: `dates` UTC `Z` biçiminde, Google kullanıcının saat dilimine çevirir. Açıklamadaki etiket sabit +3 TSİ.
+- Gece yarısı, yıl sonu ve ay sonu doğru: 31 Ara 21:30Z → "1 Ocak 00:30", 28 Şub 22:00Z → "1 Mart 01:00". NBA bitişi ertesi güne geçiyor (d25 testleri).
+- Kodlama: `encodeURIComponent` kullanılıyor. & # + ? / % Türkçe ve emoji içeren adlarda 4 parametre bozulmadan çözülüyor, ham `#` yok.
+- URL uzunluğu: en kötü örnekte 2000 karakterin çok altında.
+- Android: `canOpenURL` kullanılmıyor. RN `openURL`, `resolveActivity` null dönse de `startActivity` ile açar ve https için her zaman bir tarayıcı vardır. Android 11+ paket görünürlüğü tuzağı yok.
+- Hata yolu: istisna olursa "Takvim açılamadı. Tekrar dene." gösteriliyor.
+- Cihazda bakılacak: Google Takvim uygulaması bağlantıyı yakalıyor mu, yoksa tarayıcıda mı açılıyor? İkisi de kabul.
+- Başlayınca kalkma:
+  - `useNow` odaktayken 60 sn'de bir, ön plana dönüşte hemen tetikleniyor. Düğme başlama saatinden en geç ~60 sn sonra kalkıyor.
+  - Status değişimi (Realtime) yeniden çizimi hemen tetikliyor.
+  - Basış anında URL yeniden üretiliyor; maç artık uygun değilse işlem yapılmıyor.
+  - Sınır: başlama anı = şimdi → düğme yok.
+
+**2. T13-1/2:** özet satırı `text` renginde, üstünde `space(1)` boşluk. İkinci cümle "Kaçan bildirim sonra gelmez." quiet_hours_ui geçti.
+
+**3. Native fark:** yok. package.json'da yalnız e2e betiği değişti, app.json ve eas.json değişmedi, yeni paket yok (yalnız RN `Linking`). Migration ve deploy yok.
+
+**Bulgu:** P0/P1/P2 yok. P3: başlama saati sonradan değişirse takvim kaydı eski kalır (bilinen sınır, spec'te belirtilmiş).
+
+**Karar:** OTA güvenli. Önceki sıranın sonuna eklenir (0029, Edge 5 fonksiyon, 0030, OTA). Bu değişiklik 0029/0030'a bağlı değil, tek başına da OTA ile gidebilir.

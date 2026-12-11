@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { AnalysisReport } from '@/components/analysis/AnalysisCards';
+import { CalendarButton } from '@/components/CalendarButton';
 import { AssistantChat } from '@/components/analysis/AssistantChat';
 import { GeneratingLoader, HALFTIME_STEPS, NBA_STEPS, PREVIEW_STEPS } from '@/components/analysis/GeneratingLoader';
 import { AlertsFeed } from '@/components/alerts/AlertsFeed';
@@ -176,6 +177,8 @@ export default function MatchDetailScreen() {
         <ScoreHeader m={match} />
         <FollowErrorNotice />
         {!nba && !isFinished(match.status_short) && !off ? <FollowBar fixtureId={match.fixture_id} /> : null}
+        {/* F8 (Döngü 32): yalnız saati belli, başlamamış gelecek maçta (görünürlük CalendarButton içinde) */}
+        <CalendarButton match={match} />
         <SegmentedTabs items={nba ? NBA_TABS : FOOTBALL_TABS} value={tab} onChange={setTab} />
 
         {tab === 'summary' ? <AlertsFeed match={match} alerts={alerts} /> : null}

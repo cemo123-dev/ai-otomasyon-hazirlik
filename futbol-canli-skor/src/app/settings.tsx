@@ -204,10 +204,11 @@ function QuietHoursRow({ prefs, locked, onChange }: { prefs: NotificationPrefs; 
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.title}>🌙 Sessiz Saatler</Text>
           <Text style={styles.desc}>
-            Bu saatler arasında bildirim gelmez: maç başladı, alarmlar ve sabah özeti. Sessizde kaçan bildirim sonra gönderilmez.
+            Bu saatler arasında bildirim gelmez: maç başladı, alarmlar ve sabah özeti. Kaçan bildirim sonra gelmez.
           </Text>
           {on ? (
-            <Text testID="quiet-summary" style={styles.desc}>
+            // Tasarım tur 13 T13-1: özet `text` renginde, üstünde boşluk
+            <Text testID="quiet-summary" style={[styles.desc, styles.quietSummary]}>
               {quietSummary(prefs.quiet_start, prefs.quiet_end)} · Türkiye saati
             </Text>
           ) : null}
@@ -389,6 +390,7 @@ const styles = StyleSheet.create({
   titleSoon: { color: colors.textMuted },
   soon: { color: colors.warning, fontSize: 12, lineHeight: 17, fontWeight: '700' },
   error: { color: colors.danger, fontSize: 12, textAlign: 'center' },
+  quietSummary: { color: colors.text, marginTop: space(1) },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   stepLabel: { color: colors.textMuted, fontSize: 13, fontWeight: '700', flex: 1 },
   stepBtn: { minHeight: hit, minWidth: hit, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md },

@@ -1960,6 +1960,31 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - Deploy gerektirir (YAPILMADI): sync-matches, sync-nba (rotasyon + kickoff süzgeci), process-alert,
        generate-halftime, send-nba-digest (pushUsers). İstemci OTA ile gider.
 
+3.61 F8 "Takvime ekle" (native modülsüz Google Takvim şablonu), tasarım tur 13 T13-1/T13-2 (Döngü 32)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 32) · Fri Dec 11 2026, bitiş ~05:16 TSS.
+     - Kaynak: docs/inovasyon-onerileri.md §0.10 sıra 2 + F8 (ayrı spec yoktu; kısa tasarım aşağıda); tasarim-rehberi tur 13.
+     - Kısa tasarım:
+       * Maç ekranında takip çubuğunun altında tam genişlik ikincil düğme "📅 Takvime ekle" (a11y: "Maçı takvime ekle",
+         ipucu "Google Takvim'de etkinlik oluşturma sayfası açılır"; metin maxFontScale 1.3, tek satır; 44 pt yükseklik).
+       * Görünürlük: yalnız status NS ve kickoff > şimdi (useNow ile; maç başlayınca kendiliğinden kalkar). TBD (saat
+         belli değil), PST, canlı, biten, iptal ve saati geçmiş takılı NS'te çizilmez.
+       * Basınca Linking.openURL(Google Takvim şablonu): action=TEMPLATE, text "⚽/🏀 Ev – Deplasman",
+         dates=başZ/bitişZ (UTC, YYYYMMDDTHHMMSSZ), details = maç, lig, "Başlama: 11 Aralık 21:30 (TSİ)", "Canlı skor ve
+         maç bildirimleri: Skor+", Play adresi (yalnız play.google.com ise; önizleme .invalid adresi yazılmaz).
+         Süre futbol 2 sa, NBA 2,5 sa. text/details encodeURIComponent (boşluk %20; & # + ? / % güvenli); URL basış anında
+         yeniden üretilir. Açılamazsa altında "Takvim açılamadı. Tekrar dene." (alert).
+       * Native paket YOK (expo-calendar / expo-sharing eklenmedi; yalnız react-native Linking). Migration yok. API kotası 0.
+       * Bilinen sınır: saat sonradan değişirse takvim kaydı eski kalır (spec F8 risk); Google hesabı olmayan cihazda
+         tarayıcıda Google Takvim açılır.
+     - Kod: src/lib/calendar.ts (saf: canAddToCalendar, calendarUtc, calendarTitle, calendarDetails, buildCalendarUrl),
+       src/components/CalendarButton.tsx, src/app/match/[id].tsx (FollowBar altı).
+     - T13-1: sessiz saat özet satırı `text` renginde, üstünde space(1) boşluk. T13-2: kapsam metni ikinci cümlesi
+       "Kaçan bildirim sonra gelmez."
+     - Testler: Deno calendar_d32 (+5: UTC biçimi, görünürlük, süre, özel karakter kodlama, details/Play); e2e yeni
+       calendar_ui (19 kontrol: NS futbol/NBA görünür, window.open yakalanıp URL doğrulanır, ?dl=play, canlı/biten gizli,
+       360 px x1.3 kırpılma yok, 44 pt), quiet_hours_ui +3 (T13). TBD/PST mock'ta yok → Deno testi kapsar.
+     - Deploy yok (yalnız istemci; OTA ile gider). Migration yok.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

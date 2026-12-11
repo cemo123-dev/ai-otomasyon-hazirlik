@@ -1506,3 +1506,20 @@ Yapan: tasarımcı ajanı · Zaman: 2026-12-11 03:50, commit `fd3d884`. Piksel d
 | Canlı filtresi "Güncel durum yükleniyor" | **ONAY** | Başlık + "Canlı maçlar bağlantı kurulunca görünür." ortalı, x1.3'te taşmıyor. "Maç yok" demiyor. Göstergesi (spinner) yok; sakin ve kabul edilebilir. P3: boş alan büyük, ama ilk açılış sorunu değil. |
 
 Sonuç: T12-1 ve T12-2 P3; engelleyici yok.
+
+
+## Tasarım incelemesi (tur 13)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-11 04:10, commit `9928d60`. Piksel doğrulaması: Playwright, ayarlar ekranı, 360 ve 320 px, x2, x1 ve `scaleFonts(1.3)`, kapalı ve açık hâl. Görüntüler repo dışında: `scratchpad/shots13/sessiz-{kapali,acik}-{360,320}-x{1,1.3}.png`.
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| Hiyerarşi | **ONAY** | Emoji + başlık 800, altında açıklama textMuted, sağda Switch, aynı ayırıcı ve dikey boşluk: Sabah NBA Özeti ile birebir tutarlı. |
+| −/+ düğmeleri | **ONAY** | Dört düğmenin hepsi 44 x 44, `borderStrong` kenar (etkileşimli kural). 360 ve 320 px, x1 ve x1.3'te boyut aynı; satır sağ kenarı taşmıyor (sayfa genişliği = ekran). |
+| Saat okunabilirliği | **ONAY** | "23:00" 18-20 pt benzeri kalın, `text` rengi, tabular; x1.3'te ve 320 px'te kırpılma yok. "Başlangıç / Bitiş" etiketleri textMuted, okunur. |
+| Özet metni | **ONAY (P3 not)** | "23:00–08:00 (9 sa) · Türkiye saati" en dash ile doğru, 320 px x1.3'te "Türkiye / saati" iki satıra bölünüyor (kabul). **T13-1 (P3):** özet açıklamayla aynı stilde (textMuted) ve ona çok yakın; asıl bilgi olduğu için `text` rengi ve açıklamayla arasında `space(1)` olsun. |
+| Kapsam metni | **ONAY (P3 not)** | "maç başladı, alarmlar ve sabah özeti. Sessizde kaçan bildirim sonra gönderilmez." Kapsamı ve sınırı dürüstçe söylüyor. 320 px x1.3'te 5 satıra çıkıyor ve Switch metin kolonunun ortasında kalıyor; taşma yok. P3: "Sessizde kaçan bildirim sonra gönderilmez" ikinci cümle kısaltılabilir ("Kaçan bildirim sonra gelmez."). |
+| Koyu tema kontrastı | **ONAY** | textMuted/textDim token'ları kullanılıyor (6.0:1 / 5.1:1 `surface` üstünde); Switch açık yeşil iz, kapalı iz `borderStrong` tonu; yeni renk yok. |
+| Kapalıyken | **ONAY** | Adım düğmeleri ve özet gizli, satır yalnız başlık + açıklama + Switch (360: 98 px, 320 x1.3: 163 px). |
+
+Sonuç: engelleyici yok. T13-1 ve kapsam kısaltması P3.

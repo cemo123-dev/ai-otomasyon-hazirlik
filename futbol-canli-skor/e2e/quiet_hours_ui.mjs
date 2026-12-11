@@ -28,6 +28,12 @@ const val = async (p, id) => (await p.getByTestId(`quiet-${id}-value`).innerText
   await p.getByTestId('quiet-start-value').waitFor({ timeout: 5000 });
   check('açınca 23:00 / 08:00', (await val(p, 'start')) === '23:00' && (await val(p, 'end')) === '08:00');
   check('özet "23:00–08:00 (9 sa) · Türkiye saati"', (await p.getByTestId('quiet-summary').innerText()).includes('23:00–08:00 (9 sa) · Türkiye saati'));
+  // Tasarım tur 13 T13-1: özet text renginde (#E8EDF3), üstünde boşluk; T13-2 kısa ikinci cümle
+  const sumStyle = await p.getByTestId('quiet-summary').evaluate((el) => ({ c: getComputedStyle(el).color, mt: parseFloat(getComputedStyle(el).marginTop) }));
+  check(`T13-1: özet rengi text ${sumStyle.c}`, sumStyle.c === 'rgb(232, 237, 243)');
+  check(`T13-1: özet üst boşluğu > 0 (${sumStyle.mt})`, sumStyle.mt > 0);
+  check('T13-2: "Kaçan bildirim sonra gelmez."', (await p.getByText('Kaçan bildirim sonra gelmez.', { exact: false }).count()) === 1
+    && (await p.getByText('Sessizde kaçan', { exact: false }).count()) === 0);
   await p.waitForTimeout(300);
   let s = await saved(p);
   check('kaydedildi: quiet_enabled true, 1380/480', s?.quiet_enabled === true && s.quiet_start === 1380 && s.quiet_end === 480);
