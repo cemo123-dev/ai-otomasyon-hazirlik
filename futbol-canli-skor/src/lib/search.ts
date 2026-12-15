@@ -1,0 +1,36 @@
+// N4 Liste araması (Döngü 37; inovasyon Sürüm 7). Saf modül (Deno testi: supabase/functions/tests/search_d37.test.ts).
+// Türkçe karakter duyarsız: ı/İ/i → i, ş → s, ğ → g, ç → c, ö → o, ü → u (+ diğer aksanlar NFD ile atılır).
+// Sorgu boşlukla parçalanır; HER parça takım (ev/deplasman), lig ya da ülke adının bir yerinde geçmeli.
+
+export const SEARCH_MAX_LEN = 40;
+
+const MAP: Record<string, string> = { ı: 'i', İ: 'i', ş: 's', Ş: 's', ğ: 'g', Ğ: 'g', ç: 'c', Ç: 'c', ö: 'o', Ö: 'o', ü: 'u', Ü: 'u' };
+
+export function foldSearch(s: string): string {
+  return s
+    .replace(/[ıİşŞğĞçÇöÖüÜ]/g, (c) => MAP[c])
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function searchTokens(q: string): string[] {
+  return foldSearch(q.slice(0, SEARCH_MAX_LEN)).split(' ').filter(Boolean);
+}
+
+export type Searchable = { home_team: string; away_team: string; league_name: string; league_country?: string | null };
+
+export function matchesSearch(m: Searchable, tokens: string[]): boolean {
+  if (!tokens.length) return true;
+  const hay = foldSearch(`${m.home_team} ${m.away_team} ${m.league_name} ${m.league_country ?? ''}`);
+  return tokens.every((t) => hay.includes(t));
+}
+
+/** Liste bölümlerini süzer; boş kalan lig bölümü düşer. Sorgu boşsa aynı dizi döner (yeniden çizim yok). */
+export function filterSections<T extends Searchable, S extends { data: readonly T[] }>(sections: S[], q: string): S[] {
+  const tokens = searchTokens(q);
+  if (!tokens.length) return sections;
+  return sections.map((s) => ({ ...s, data: s.data.filter((m) => matchesSearch(m, tokens)) })).filter((s) => s.data.length > 0);
+}

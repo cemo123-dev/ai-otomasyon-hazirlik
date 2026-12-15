@@ -19,6 +19,7 @@ import type {
   SubscriptionPlan,
 } from '../types';
 import type { RedeemResult } from '../share';
+import type { TransferCreate, TransferRedeem } from '../transfer';
 import type { ShowcaseItem, WaitlistSource, WaitlistStatus } from '../showcase';
 import type { FootballPaidConfig } from '../paidFeatures';
 import type { Standing } from '../standings';
@@ -96,6 +97,12 @@ export interface DataSource {
    * (dar sorgu; listMatches değil). Ana liste NBA'dayken kart ekranın verisini kullanır, bu çağrılmaz.
    */
   listNightNba(teamIds: number[], fromMs: number, toMs: number): Promise<Match[]>;
+  /**
+   * F15 "Takımının haftası" kartı (Döngü 36): takip edilen takımların [fromMs, toMs) penceresindeki TÜM durumdaki maçları
+   * (biten + takılı NS + sıradaki). Liste sütunları; en çok teamWeekRowLimit(takım sayısı) satır (Döngü 37; en az 40,
+   * en çok 240). Migration yok (matches okuma).
+   */
+  listTeamWeek(sport: Sport, teamIds: number[], fromMs: number, toMs: number): Promise<Match[]>;
   /** Taktik Asistana Sor: kullanıcının bu maçtaki soruları, soru gönderme, canlı yanıt */
   listChat(fixtureId: number): Promise<ChatMessage[]>;
   askAssistant(fixtureId: number, question: string): Promise<AskResult>;
@@ -116,6 +123,13 @@ export interface DataSource {
   getInvite(): Promise<InviteState | null>;
   /** F3: davet kodu girme. Ağ / oturum hatasında fırlatır (kart friendlyError gösterir) */
   redeemInvite(code: string): Promise<RedeemResult>;
+  /**
+   * F14 (0031): taşıma kodu üretir (8 karakter, 24 sa, tek kullanımlık; öncekini geçersiz kılar). 0031 yoksa
+   * { status: 'unavailable' } (kart gizlenir). Ağ hatasında fırlatır.
+   */
+  createFollowTransfer(): Promise<TransferCreate>;
+  /** F14 (0031): kodu bu hesaba uygular (takipler + tercihler kopyalanır, davet ilişkisi taşınır). Ağ hatasında fırlatır. */
+  redeemFollowTransfer(code: string): Promise<TransferRedeem>;
   /**
    * F7: AI çıktısı için "Hata bildir" (report_ai_output RPC, 0020). 0020 kurulmadıysa 'unavailable'
    * (fırlatmaz); ağ / oturum hatasında fırlatır (sayfa friendlyError gösterir, form korunur).

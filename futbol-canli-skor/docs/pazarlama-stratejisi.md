@@ -1,9 +1,14 @@
 # Skor+ — Google Play Lansman Pazarlama Stratejisi (Türkiye)
 
-> Sürüm 3.6 — 10 Aralık 2026 (Sürüm 3.5, 3.4, 3.3, 3.2 ve 3.1: 10 Aralık 2026; Sürüm 3: 18 Kasım 2026). Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
+> Sürüm 3.7 — 11 Aralık 2026 (Sürüm 3.1–3.6: 10 Aralık 2026; Sürüm 3: 18 Kasım 2026). Bütçe: sıfır / düşük (Play geliştirici hesabı 25 $ hariç). Ekip: tek geliştirici. Dağıtım: **Google Play** (APK dağıtımı sona eriyor). Pro: Play Billing (RevenueCat planlı).
 > **İşaret kuralı:** "⚠ doğrulanmalı" yazan her madde, platform kuralı / tarih / ücret gibi güncel bilgi içerir; uygulamadan önce resmî kaynaktan kontrol edilir. Uydurma istatistik yoktur. Hedef rakamlar hedeftir, tahmin değildir.
 
 ## Değişiklik notu
+
+**Sürüm 3.7 (11 Aralık 2026):**
+- Yapan / zaman: pazarlama ajanı, 11.12.2026 16:01.
+- §3.8: 1.1.1 sürüm notuna Sessiz Saatler (N2), Takvime ekle (F8) ve açılışta önbellekten liste (N3) eklendi. Uzunluk 488 / 455 / 273 / 240 karakter; `[K-DIGEST]` ve `[K-API]` korunur. Tazelik bandı (N1) gerekçesiyle metne alınmadı.
+- `reklam-fikirleri.md` §10.9: Sessiz Saatler ve Takvime ekle kare altyazıları.
 
 **Sürüm 3.6 (10 Aralık 2026):**
 - Yapan / zaman: pazarlama ajanı, 10.12.2026 16:34.
@@ -263,16 +268,24 @@ Yapan / zaman: pazarlama ajanı, 10.12.2026 16:13 (Sürüm 3.5). Kaynak: `inovas
 
 **Koşul işareti `[K-DIGEST]`:** `app_config.nba_digest_enabled` = true ve en az bir sabah geçişi üretimde doğrulandı (bildirim gitti, kart doldu). Flag kapalıyken Ayarlar anahtarı görünür ama bildirim gitmez, kart boş kalır; bu yüzden F1 satırları flag açılmadan yazılmaz. `[K-API]` ve diğer işaret kuralları §3.3'teki gibidir. Play'e yüklenmeden önce işaretler silinir, koşulu sağlanmayan satır tamamen silinir.
 
-**Play metni (≤ 500 karakter):**
+**Play metni (≤ 500 karakter; Sürüm 3.7, pazarlama ajanı, 11.12.2026 16:01):**
 ```
 Skor+ 1.1.1
-[K-DIGEST] • Sabah NBA Özeti: Takip ettiğin NBA takımı gece oynadıysa sabah tek bildirim. Ayarlar'dan kapatabilirsin.
-[K-DIGEST] • "Gece ne oldu?" kartı: Ana ekranda NBA seçiliyken gece biten maçların skoru ve kısa özeti. AI ile yazılan özetler etiketlidir.
-[K-API] • Puan durumu bölümünde iyileştirmeler.
-• "Hata bildir" düğmesi: AI ile üretilen metinde hata görürsen uygulamadan bildirebilirsin.
-• Küçük düzeltmeler ve iyileştirmeler.
+[K-DIGEST] • Sabah NBA Özeti: Takip ettiğin NBA takımı gece oynadıysa sabah tek bildirim. Ayarlar'dan kapatılabilir.
+[K-DIGEST] • "Gece ne oldu?" kartı: NBA'de gece biten maçların skoru ve kısa özeti. AI ile yazılan özetler etiketlidir.
+• Sessiz Saatler: Seçtiğin saatlerde bildirim gelmez. Ayarlar'dan açılır.
+• Takvime ekle: Maçı Google Takvim'e ekleyebilirsin.
+• Açılışta son görülen maç listesi önce yüklenir.
+[K-API] • Puan durumunda iyileştirmeler.
+• AI ile üretilen metinlerde "Hata bildir" düğmesi.
 ```
-Karakter (Python `len()`, LF dahil, işaretler silinmiş): tüm satırlar **418**; `[K-API]` yok **378**; `[K-DIGEST]` yok **182**; ikisi de yok **142**.
+Karakter (Python `len()`, LF dahil, işaretler silinmiş): tüm satırlar **488**; `[K-API]` yok **455**; `[K-DIGEST]` yok **273**; ikisi de yok **240**. Sınıra yakın: Play Console sayacıyla yapıştırırken kontrol edilir ⚠. Sığmazsa ilk çıkarılacak satır "Açılışta son görülen maç listesi…", sonra Sabah NBA Özeti'ndeki "Ayarlar'dan kapatılabilir."
+
+**Sürüm 3.7 eklemeleri ve kararlar:**
+- **Sessiz Saatler (N2):** Kapalı başlar; bu yüzden "Ayarlar'dan açılır" yazar. Varsayılan saat (23:00-08:00) yazılmaz: kullanıcı değiştirebilir, metin eskimez.
+- **Takvime ekle (F8):** "Google Takvim" tanımlayıcı olarak bir kez geçer; "tek dokunuş" gibi akış sözü verilmez.
+- **Açılışta önbellek (N3):** "Önce yüklenir" denir; "anında", "hemen", "hızlı" denmez (hız iddiası, §7). Liste eski olabilir; "güncel liste" denmez.
+- **Veri tazelik bandı (N1): metinde anılmaz.** Gerekçe: (1) Band yalnız veri eskidiğinde görünür; anmak, okuyana "veri gecikiyor" fikrini verir. Bu tür ifade pazarlama dilinde yasaktır. (2) 500 karakterlik alan kullanıcının açıp kullanacağı özelliklere ayrılır; band bir durum göstergesidir, kullanılmaz. (3) Dürüstlük mesajı zaten var: açıklamadaki "Her maçta son güncelleme saati" satırı (§3.3). Soran olursa destek ve sosyal yanıtlarda şöyle anılır: "Veri güncel değilse uygulama bunu açıkça gösterir." Bu yanıtta "gecikme", "askı", "kota" geçmez.
 
 Kurallar:
 - Saat yazılmaz ("sabah" yeter). Saat Ayarlar açıklamasında zaten yazar; geçiş saati değişirse mağaza metni eskimez (Sürüm 3.3 F1 kuralı).

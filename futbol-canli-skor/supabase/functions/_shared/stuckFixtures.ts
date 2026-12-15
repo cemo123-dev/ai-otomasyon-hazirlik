@@ -51,15 +51,21 @@ export function stuckLimit(sport: 'football' | 'nba', paid: boolean, envRaw?: st
  * eskileri aç bırakmaz; birikim ceil(aday / limit) günde bir tur döner. Satır başına deneme sayacı migration ister
  * (yeni kolon/tablo) → yapılmadı.
  */
-export function pickStuck(rows: StuckRow[], nowMs: number, limit: number, rotate?: number): number[] {
+export function pickStuck(rows: StuckRow[], nowMs: number, limit: number, rotate?: number, demoted?: ReadonlySet<number>): number[] {
   if (limit <= 0) return [];
-  const ids = rows
+  const sorted = rows
     .map((r) => ({ id: r.fixture_id, ko: Date.parse(r.kickoff_at), upd: r.updated_at ? Date.parse(r.updated_at) : NaN }))
     .filter((r) => !Number.isNaN(r.ko) && nowMs - r.ko >= STUCK_MIN_AGE_MS)
     .filter((r) => Number.isNaN(r.upd) || r.upd < r.ko)
     .sort((a, b) => b.ko - a.ko)
     .map((r) => r.id);
-  if (rotate === undefined || ids.length <= limit) return ids.slice(0, limit);
+  // Döngü 35 (açık P3): yakın zamanda kalıcı yazım hatası alan id'ler listenin SONUNA (kendi aralarında yeniden eskiye)
+  // itilir → sabit baş yuvalarını her çalıştırmada yakmaz; rotasyonlu kuyrukta sırası gelince yine denenir.
+  const ids = demoted?.size ? [...sorted.filter((id) => !demoted.has(id)), ...sorted.filter((id) => demoted.has(id))] : sorted;
+  if (rotate === undefined || ids.length <= limit) {
+    const first = new Set(ids.slice(0, limit));
+    return sorted.filter((id) => first.has(id)); // çıktı her durumda yeniden eskiye
+  }
   // Döngü 31 (test-raporu Döngü 23 P3-1): en yeni floor(limit/2) id her çalıştırmada başta (yeni takılanlar
   // gecikmesin); kalan yuvalar geri kalan adaylarda döner. Seçilenler yine yeniden eskiye sıralı döner.
   const head = Math.floor(limit / 2);
@@ -69,7 +75,40 @@ export function pickStuck(rows: StuckRow[], nowMs: number, limit: number, rotate
   const picked = new Set<number>();
   for (let i = 0; i < head; i++) picked.add(i);
   for (let k = 0; k < tail; k++) picked.add(head + ((start + k) % rest));
-  return ids.filter((_, i) => picked.has(i));
+  const chosen = new Set(ids.filter((_, i) => picked.has(i)));
+  return sorted.filter((id) => chosen.has(id));
+}
+
+/**
+ * Döngü 35: hatalı id kaydı (migration yok — app_config `stuck_failed_{spor}` = { "id": hataZamanıMs }). Kayıt
+ * STUCK_FAIL_TTL_MS (3 gün) sonra düşer → id yeniden normal sırasına döner (geçici atlama). En çok STUCK_FAIL_MAX
+ * id tutulur (en yeni hatalar). Başarılı yazım/damga kaydı siler.
+ */
+export const STUCK_FAIL_TTL_MS = 3 * 86_400_000;
+export const STUCK_FAIL_MAX = 200;
+export type StuckFailMap = Record<string, number>;
+export const stuckFailKey = (sport: 'football' | 'nba') => `stuck_failed_${sport}`;
+
+export function pruneStuckFails(map: unknown, nowMs: number): StuckFailMap {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
+  const live = Object.entries(map as Record<string, unknown>)
+    .filter(([id, t]) => /^\d+$/.test(id) && typeof t === 'number' && Number.isFinite(t) && t <= nowMs && nowMs - t < STUCK_FAIL_TTL_MS)
+    .sort((a, b) => (b[1] as number) - (a[1] as number))
+    .slice(0, STUCK_FAIL_MAX);
+  return Object.fromEntries(live) as StuckFailMap;
+}
+
+// deno-lint-ignore no-explicit-any
+export async function loadStuckFails(db: any, sport: 'football' | 'nba'): Promise<StuckFailMap> {
+  const { data, error } = await db.from('app_config').select('value').eq('key', stuckFailKey(sport)).maybeSingle();
+  if (error) throw error;
+  return (data?.value ?? {}) as StuckFailMap;
+}
+
+// deno-lint-ignore no-explicit-any
+export async function saveStuckFails(db: any, sport: 'football' | 'nba', map: StuckFailMap): Promise<void> {
+  const { error } = await db.from('app_config').upsert({ key: stuckFailKey(sport), value: map }, { onConflict: 'key' });
+  if (error) throw error;
 }
 
 /**
@@ -112,22 +151,38 @@ export type StuckDeps = {
   nowMs: number;
   /** rotasyon dönemi (stuckRotateMs); verilmezse 24 sa */
   rotateMs?: number;
+  /** Döngü 35: hatalı id kaydı (loadStuckFails/saveStuckFails); verilmezse demotion yok */
+  loadFails?: () => Promise<StuckFailMap>;
+  saveFails?: (map: StuckFailMap) => Promise<void>;
   isFatal?: (e: unknown) => boolean;
   warn?: (msg: string) => void;
 };
-export type StuckResult = { candidates: number; requested: number; refreshed: number; touched: number; reason?: string };
+export type StuckResult = { candidates: number; requested: number; refreshed: number; touched: number; demoted?: number; reason?: string };
 
 export async function refreshStuck(deps: StuckDeps): Promise<StuckResult> {
   const res: StuckResult = { candidates: 0, requested: 0, refreshed: 0, touched: 0 };
   if (deps.limit <= 0) return { ...res, reason: 'disabled' };
   let ids: number[];
+  // Hatalı id kaydı okunamazsa demotion'sız devam (eski davranış); tazelemeyi durdurmaz
+  let fails: StuckFailMap = {};
+  let failsOk = false;
+  if (deps.loadFails) {
+    try {
+      fails = pruneStuckFails(await deps.loadFails(), deps.nowMs);
+      failsOk = true;
+    } catch (e) {
+      deps.warn?.(`takılı fikstür hata kaydı okunamadı: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  const demoted = new Set(Object.keys(fails).map(Number));
   try {
-    ids = pickStuck(await deps.load(), deps.nowMs, deps.limit, Math.floor(deps.nowMs / (deps.rotateMs ?? 86_400_000)));
+    ids = pickStuck(await deps.load(), deps.nowMs, deps.limit, Math.floor(deps.nowMs / (deps.rotateMs ?? 86_400_000)), demoted);
   } catch (e) {
     deps.warn?.(`takılı fikstürler okunamadı: ${e instanceof Error ? e.message : e}`);
     return { ...res, reason: 'load_error' };
   }
   res.candidates = ids.length;
+  if (demoted.size) res.demoted = demoted.size;
   if (!ids.length) return res;
   let got: StuckFetch;
   try {
@@ -163,6 +218,7 @@ export async function refreshStuck(deps: StuckDeps): Promise<StuckResult> {
   if (failed.size) res.reason = 'write_error';
   const returned = new Set(rows.map((r) => r.fixture_id));
   const missing = got.attempted.filter((id) => !returned.has(id));
+  let touchedOk = true;
   if (missing.length) {
     try {
       await deps.touch(missing);
@@ -170,9 +226,32 @@ export async function refreshStuck(deps: StuckDeps): Promise<StuckResult> {
     } catch (e) {
       deps.warn?.(`takılı fikstür damgası yazılamadı: ${e instanceof Error ? e.message : e}`);
       res.reason = 'touch_error';
-      return res;
+      touchedOk = false;
     }
   }
   if (got.attempted.length < ids.length && !res.reason) res.reason = 'quota';
+  // Döngü 35: hata kaydı güncellemesi — yeni hatalılar eklenir, başarıyla yazılan/damgalanan id'ler silinir
+  if (deps.saveFails && failsOk) {
+    const next: StuckFailMap = { ...fails };
+    let changed = false;
+    for (const id of failed) {
+      next[String(id)] = deps.nowMs;
+      changed = true;
+    }
+    const done = [...rows.map((r) => r.fixture_id).filter((id) => !failed.has(id)), ...(touchedOk ? missing : [])];
+    for (const id of done) {
+      if (String(id) in next) {
+        delete next[String(id)];
+        changed = true;
+      }
+    }
+    if (changed) {
+      try {
+        await deps.saveFails(pruneStuckFails(next, deps.nowMs));
+      } catch (e) {
+        deps.warn?.(`takılı fikstür hata kaydı yazılamadı: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+  }
   return res;
 }

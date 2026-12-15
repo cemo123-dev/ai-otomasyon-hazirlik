@@ -1,12 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { FreshnessBanner } from '@/components/FreshnessBanner';
 import { MatchRow } from '@/components/MatchRow';
 import { NightRecapCard } from '@/components/nba/NbaRecapCard';
+import { TeamWeekCard } from '@/components/TeamWeekCard';
 import { ReferrerBanner } from '@/components/ReferrerBanner';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { SkeletonList } from '@/components/SkeletonList';
@@ -17,9 +18,11 @@ import { useFollows } from '@/hooks/useFollows';
 import { useFreshness } from '@/hooks/useFreshness';
 import { useMatches, type MatchFilter } from '@/hooks/useMatches';
 import { useNightRecap } from '@/hooks/useNbaRecaps';
+import { useTeamWeek } from '@/hooks/useTeamWeek';
 import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
 import { DAY_OFFSETS, dayLabel, dayOffsetsFor, type DayOffset } from '@/lib/days';
 import { cacheLabel } from '@/lib/listCache';
+import { filterSections, SEARCH_MAX_LEN, searchTokens } from '@/lib/search';
 import { shouldShowOnboarding } from '@/lib/onboarding';
 import { bannerBody, dismissKey, pickBannerShowcase } from '@/lib/showcase';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
@@ -110,7 +113,26 @@ export default function MatchesScreen() {
   const night = useNightRecap(nbaOnScreen, nightRefresh);
   const showAllNba = useCallback(() => setSport('nba'), []);
   // bulgu 6: başlık öğesi her render'da yeniden kurulmaz; kart yalnız durum değişince çizilir
-  const nightHeader = useMemo(() => <NightRecapCard state={night} onShowAll={showAllNba} />, [night, showAllNba]);
+  // N4 (Döngü 37): liste araması — takım / lig / ülke adı, Türkçe karakter duyarsız; seçili gün + filtre içinde süzer
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searching = searchOpen && searchTokens(query).length > 0;
+  const shown = useMemo(() => (searchOpen ? filterSections(groups, query) : groups), [groups, query, searchOpen]);
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery('');
+  };
+  // F15 (Döngü 36): "Takımının haftası" — seçili sporda takip edilen takım; yalnız Bugün şeridinde (push yok)
+  const teamWeek = useTeamWeek(sport, teams, nightRefresh);
+  const nightHeader = useMemo(
+    () => (
+      <View>
+        <NightRecapCard state={night} onShowAll={showAllNba} />
+        {day === 0 ? <TeamWeekCard state={teamWeek} /> : null}
+      </View>
+    ),
+    [night, showAllNba, teamWeek, day],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -195,7 +217,54 @@ export default function MatchesScreen() {
             </Pressable>
           );
         })}
+        <Pressable
+          testID="search-toggle"
+          accessibilityRole="button"
+          accessibilityLabel={searchOpen ? 'Aramayı kapat' : 'Maç ara'}
+          accessibilityState={{ expanded: searchOpen }}
+          aria-expanded={searchOpen}
+          hitSlop={{ top: 2, bottom: 2 }}
+          onPress={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+          style={[styles.chip, styles.searchChip, searchOpen && styles.chipActive]}
+        >
+          <Text style={[styles.chipText, searchOpen && { color: colors.onFill }]} {...maxFontScale(1.3)}>
+            🔍
+          </Text>
+        </Pressable>
       </View>
+
+      {searchOpen ? (
+        <View style={styles.searchRow}>
+          <TextInput
+            testID="search-input"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Takım ya da lig ara"
+            placeholderTextColor={colors.textDim}
+            accessibilityLabel="Takım ya da lig ara"
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            maxLength={SEARCH_MAX_LEN}
+            style={styles.searchInput}
+            {...maxFontScale(1.3)}
+          />
+          {query ? (
+            <Pressable
+              testID="search-clear"
+              accessibilityRole="button"
+              accessibilityLabel="Aramayı temizle"
+              onPress={() => setQuery('')}
+              style={({ pressed }) => [styles.searchClear, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={styles.searchClearText} {...maxFontScale(1.3)}>
+                ✕
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {filter === 'live' ? (
         // Pazarlama Sürüm 3 §7: futbol metni YALNIZ ücretli plan doğrulanınca F1 aşamasına geçer (dakika rakamı yok);
@@ -279,7 +348,7 @@ export default function MatchesScreen() {
         </ScrollView>
       ) : (
         <SectionList
-          sections={groups}
+          sections={shown}
           keyExtractor={(m) => String(m.fixture_id)}
           renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} cached={cachedAt !== null} />}
           renderSectionHeader={({ section }) => (
@@ -295,7 +364,15 @@ export default function MatchesScreen() {
           ListHeaderComponent={nightHeader}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            filter === 'followed' ? (
+            searching ? (
+              <StateMessage
+                title={`“${query.trim()}” için maç bulunamadı`}
+                body={`Takım ya da lig adını kontrol et. Arama yalnız ${dayLabel(day).title.toLocaleLowerCase('tr')} listesinde ve seçili filtrede yapılır.`}
+                action="Aramayı temizle"
+                primary={false}
+                onAction={() => setQuery('')}
+              />
+            ) : filter === 'followed' ? (
               <StateMessage title="Takip ettiğin maç yok" body="🔔 zil veya ☆ Takip et ile ekleyebilirsin." />
             ) : filter === 'live' && cachedAt !== null ? (
               // Döngü 30 (test-raporu Döngü 22 bulgu 4): önbellekte canlı durum bilinmez → "maç yok" denmez
@@ -479,6 +556,11 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.text, borderColor: colors.text },
   chipDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live },
   chipText: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  searchChip: { minWidth: hit, justifyContent: 'center', paddingHorizontal: space(3) },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginHorizontal: space(4), marginBottom: space(3), paddingLeft: space(3), minHeight: hit, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
+  searchInput: { flex: 1, minHeight: hit, color: colors.text, fontSize: 15 },
+  searchClear: { width: hit, height: hit, alignItems: 'center', justifyContent: 'center' },
+  searchClearText: { color: colors.textMuted, fontSize: 16, fontWeight: '700' },
   list: { paddingHorizontal: space(4), paddingBottom: space(10) },
   leagueHeader: {
     flexDirection: 'row',

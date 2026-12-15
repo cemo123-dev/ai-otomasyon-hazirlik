@@ -6,6 +6,7 @@
 > **Sürüm 4 (2026-11-18, yön değişikliği):** Google Play yayını (~2-3 hafta) ve API-Football Pro (7.500/gün; NBA ücretsiz 100/gün). Yeni §0 "Play + Pro API yol haritası" önceki sıralamanın yerine geçer; migration numaraları §0.6 sonundaki tabloya göre değişti; F6 iptal; F12b yalnız NBA. Aşağıdaki Sürüm 2-3 notları tarihsel kayıttır.
 > **Sürüm 5 (2026-12-10, inovasyon ajanı):** F12b kodda tamam (GELISTIRMELER 3.45; 0026 prod'da, `nba-sync-tick` deploy bekliyor). Sıradaki iş **F1 Sabah NBA özeti uygulamaya hazır: yeni §0.9** (0027 son taslağı, iki geçiş 09:05/09:35 TSİ, maç başına 1 Gemini özeti yalnız uygulama içinde, push deterministik, cron `skor-nba-digest`, 24 Deno vakası, geri dönüş, risk, KPI). §4.1'deki eski taslak §0.9'a yönlendirildi.
 > **Sürüm 3 (Döngü 3):** F12a kodda tamam (3.31). F3+F4 (0017) geliştirmede. F12b (§4.4) mevcut koda göre uygulamaya hazır: son 0026 SQL'i (geri dönüş bloğuyla), `_shared/scheduler.ts` API'si, 20 Deno vakası, entegrasyon noktaları, log kontrol planı ve pazarlama §4.9'a uygun metin değişikliği.
+> **Sürüm 7 (2026-12-13, inovasyon ajanı):** N1, N2, N3, F8, F14 bitti; F15 kartı Döngü 36'da yapılıyor. Askı sürüyor (taze veri yok), Play hesabı ve native build yok. Yeni **§0.12**: veri gerektirmeyen, OTA ile gelen 4 iş (N4-N7). §0.10 sıralamasının güncel sonrası §0.12'dir.
 > **Sürüm 6 (2026-12-10, inovasyon ajanı) — durum özeti.**
 > **Yapıldı:** §0.6'daki ilk 8 iş tamam (P0 Pro API hazırlığı, P1 1.1.1 AAB build'i, P2 RevenueCat, F5, F10, P3, F2, F12b). F1 Sabah NBA özeti yapıldı ve deploy edildi, **kapalı** (`nba_digest_enabled=false`). F7 "Hata bildir" yapıldı.
 > **Bloklu:** (1) API-Sports hesabı askıda; veri 24.11'den beri güncel değil. (2) Play hesabı açılmadı: kapalı test saati başlamadı, P1 build'i mağazaya gidemiyor. (3) API-Football Pro ödemesi gelecek hafta: P0 bayrağı, F10 tabloları, F1 canlı değeri ödeme + askı kalkınca açılır.
@@ -670,6 +671,21 @@ export function assessFreshness(matches: Match[], nowMs: number, paid: boolean |
 
 ### 0.11.10 Uygulama sırası (tahmini 0,5-1 gün)
 1. `freshness.ts` + Deno testleri (önce, kırmızı). 2. `FreshnessBanner` + `index.tsx` entegrasyonu + `match/[id].tsx` uyarı rengi. 3. `mockSource` `?mockStale=1`. 4. `e2e/stale_banner_ui.mjs` ve `package.json` zinciri. 5. Risk 1'in doğrulaması (sunucu kodu okuması) **adım 1'den önce** yapılmalı; sonucuna göre eşik tablosu kesinleşir. 6. `npm run update:prod` ile OTA (kullanıcı OTA'yı onaysız yayınlama iznine sahip; hafıza notu).
+
+## 0.12 Sıralama, Sürüm 7 (askı sürerken: veri gerektirmez, OTA ile gelir)
+
+> Yapan / zaman: inovasyon ajanı, 2026-12-13 04:05
+> Tekrar yok: kodda `CalendarButton`, `FreshnessBanner`, `listCache`, `quietHours`, `TransferCard`, `teamWeek` var; aşağıdakilerin hiçbiri yok (src'de liste araması, skor gizleme, lig sabitleme, Yardım ekranı aranıp bulunamadı; ⚠ uygulamadan önce son kez grep). Hepsi yalnız istemci, native bağımlılık yok, yerel saklama (`AsyncStorage`, mevcut `onboarding.ts`/`appSignals.ts` deseni).
+
+| # | İş | Etki / Efor | Migration | Risk |
+|---|---|---|---|---|
+| N4 | **Liste araması:** ana ekranda takım/lig adı süz (yüklü liste üzerinde, `teamNames.ts` Türkçe normalizasyonu ile ı/İ, ş, ğ duyarsız). | Etki 7 (rakiplerin tamamında var, Play yorumlarında ilk istenenlerden) / Efor S | Yok | Düşük: başlık çubuğu yer sıkışması ve büyük yazı; önlem: ikon -> açılır alan, e2e büyük yazı. |
+| N5 | **Skor gizle (spoiler-free) modu:** Ayarlar'da anahtar; bitmiş maç skoru "Maç sonu · skoru göster" olur, dokununca açılır; push metinleri etkilenmez. NBA gece özeti kullanıcıları için. | Etki 6 / Efor S | Yok | Düşük: `MatchRow` ve maç başlığı ikisinde de uygulanmalı, yoksa sızar; önlem: tek `useSpoilerGuard()` kancası + e2e. |
+| N6 | **Lig sabitle/gizle:** lig başlığına yıldız; sabit ligler en üstte (`league_priority` üstüne), gizli ligler "N lig gizli" satırıyla katlanır. | Etki 6 / Efor S-M | Yok | Orta: `useMatches` gruplama sırasına dokunur (`useMatches.ts` gruplar); önlem: saf `orderLeagues()` + Deno testi, varsayılan davranış değişmez. |
+| N7 | **Yardım ve SSS ekranı** (Ayarlar'dan): "Skorlar neden gecikebilir?", bildirimler, hesap silme, iletişim; N1 şeridinden "Neden?" bağlantısı. | Etki 5 (Play inceleme/destek yükü, güven) / Efor S | Yok | Düşük: metin pazarlama §8 yasaklı listesine uymalı (tazelik/anlık iddiası yok); `legal.ts` yer tutucuları bu ekrana taşınmamalı. |
+
+**Sıra:** N4 > N5 > N6 > N7 (etki ve eforun çarpımına göre; hepsi 0,5-1 gün). F9, F11, F13 taze veri veya Play'e bağlı olduğu için bu listede yok. Sonraki boş migration numarası bu bölümden etkilenmez.
+**Doğrulama:** hepsi önizlemede (`EXPO_PUBLIC_PREVIEW_MODE=1`) e2e ile test edilir; ek sunucu isteği 0.
 
 ---
 

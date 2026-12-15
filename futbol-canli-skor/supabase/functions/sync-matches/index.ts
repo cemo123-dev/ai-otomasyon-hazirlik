@@ -33,8 +33,9 @@ import { storeLineupFields } from '../_shared/lineups.ts';
 import { budgetVerdict, estimateFootballDay } from '../_shared/footballBudget.ts';
 import { planStateRecord, shouldWarnExpiry, utcDay } from '../_shared/quota.ts';
 import { type StandingRow, standingsTargets, type StandingsTarget, syncStandings } from '../_shared/standings.ts';
-import { loadStuckCandidates, refreshStuck, stuckLimit, stuckRotateMs } from '../_shared/stuckFixtures.ts';
+import { loadStuckCandidates, loadStuckFails, refreshStuck, saveStuckFails, stuckLimit, stuckRotateMs } from '../_shared/stuckFixtures.ts';
 import { admin, authorized, json } from '../_shared/supabaseAdmin.ts';
+import { watchTransferFails } from '../_shared/transferWatch.ts';
 import { fixtureDayOffsets, isMinutelyCadence, kickoffWindowMinutes, shouldRunSync, uniqueLocalDates } from '../_shared/syncUtils.ts';
 import { followTeamFixtures, notifyKickoffs } from '../_shared/teamEvents.ts';
 import { buildTeaser } from '../_shared/teaser.ts';
@@ -49,6 +50,8 @@ const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknow
 Deno.serve(async (req) => {
   if (!(await authorized(req))) return json({ error: 'unauthorized' }, 401);
   const { mode = 'live', cadence, slot } = await req.json().catch(() => ({}));
+  // Döngü 35: taşıma kilidi izleme — API'den bağımsız (askıda/atlanan çalışmada da), yalnız schedule; throw etmez
+  const watch = mode === 'schedule' ? watchTransferFails(admin) : null;
 
   // 3.39 Üçüncü emniyet: secret açıkken /status planı doğrulanır (≤ 10 dk'da bir, kotaya sayılmaz). Abonelik
   // bittiyse paidActive() false olur → aşağıdaki ücretsiz takvim/rezerv yolu, DB api_paid true kalsa da.
@@ -61,6 +64,7 @@ Deno.serve(async (req) => {
   if (!shouldRunSync({ mode: mode === 'schedule' ? 'schedule' : 'live', paid, cadence, slot, now: new Date() })) {
     const why = paidConfigured() ? 'ücretli plan doğrulanmadı ya da aktif değil (/status)' : 'ücretli mod kapalı (api_paid false)';
     console.log(`[sync-matches] ${mode} atlandı: ücretsiz plan takvimi dışında (${why})`);
+    if (watch) await watch;
     return json({ ok: true, skipped: 'free_plan_cadence', mode });
   }
 
@@ -72,11 +76,12 @@ Deno.serve(async (req) => {
     .then((r) => console.log(`[sync-matches] ${mode} ok`, JSON.stringify(r)))
     .catch((e) => console.error(`[sync-matches] ${mode} HATA`, e instanceof Error ? e.message : e));
 
+  const all = watch ? Promise.all([task, watch]) : task;
   if (edgeRuntime) {
-    edgeRuntime.waitUntil(task);
+    edgeRuntime.waitUntil(all);
     return json({ ok: true, accepted: true, mode }, 202);
   }
-  await task;
+  await all;
   return json({ ok: true, mode });
 });
 
@@ -175,6 +180,9 @@ async function refreshStuckFootball(paid: boolean) {
     isFatal: isFootballSuspended,
     warn: (m) => console.warn(`[sync-matches] ${m}`),
     load: () => loadStuckCandidates(admin, 'football', nowMs), // Döngü 30: 0029 SQL süzgeci (yoksa eski sorgu)
+    // Döngü 35: kalıcı yazım hatası alan id'ler 3 gün baş yuvalarından geri atılır (app_config, migration yok)
+    loadFails: () => loadStuckFails(admin, 'football'),
+    saveFails: (m) => saveStuckFails(admin, 'football', m),
     fetch: async (ids) => {
       const fixtures: unknown[] = [];
       const attempted: number[] = [];

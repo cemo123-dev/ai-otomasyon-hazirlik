@@ -16,6 +16,7 @@ import {
   type NotificationPrefs,
   type PreviewPayload,
 } from '../types';
+import { teamWeekRowLimit } from '@/lib/teamWeek';
 import { mockAnswer } from './assistantMockData';
 import { LIVE_PRESSURE_MINUTE, livePressureAlert, redCardAnalysisMock, seedAlerts, TURKEY_SCOTLAND_ID } from './alertsMockData';
 import { buildMockHalftime } from './halftimeMockData';
@@ -31,6 +32,7 @@ import {
 import { NBA_SCENARIO_ID, nbaMatches, nbaScenarioBox, nbaScenarioPayload } from './nbaMockData';
 import { MOCK_LEAGUE_IDS, mockStandings } from './standingsMockData';
 import { normalizeInviteInput } from '../share';
+import { normalizeTransferInput, TRANSFER_ALPHABET } from '../transfer';
 import { allFeatures, FOOTBALL_FEATURES } from '../paidFeatures';
 import type { ShowcaseItem, WaitlistStatus } from '../showcase';
 import { STORE_MODE } from '../storeMode';
@@ -59,6 +61,39 @@ const withTeamIds = (m: Match): Match => ({
   // F10: puan durumu lig kimliğiyle okunur (önizlemede yalnız futbol liglerinin adından)
   league_id: m.sport_type === 'football' ? (MOCK_LEAGUE_IDS[m.league_name] ?? null) : null,
 });
+
+/**
+ * F15 (Döngü 36) önizleme: Olympique Riviera'nın son 7 günü (liste şeridinin dışında kalan günler; ana listeye
+ * girmez, yalnız listTeamWeek / getMatch görür). ?teamweek=stale → 3 gün önce başlaması gereken maç NS kalmış.
+ */
+function teamWeekExtras(mode: string | null): Match[] {
+  const stale = mode === 'stale';
+  const base = buildMatches().find((m) => m.fixture_id === 9007)!;
+  const day = 86_400_000;
+  const row = (fixture_id: number, agoMs: number, home: string, away: string, hs: number | null, as: number | null, st: string): Match =>
+    withTeamIds({
+      ...structuredClone(base),
+      fixture_id,
+      kickoff_at: new Date(Date.now() - agoMs).toISOString(),
+      home_team: home,
+      away_team: away,
+      home_score: hs,
+      away_score: as,
+      status_short: st,
+      elapsed_minute: st === 'FT' ? 90 : null,
+      summary_teaser: null,
+      events: null,
+      stats: null,
+      updated_at: new Date(Date.now() - SYNCED_AGO_MS).toISOString(),
+    } as Match);
+  return [
+    row(9601, 6 * day, 'Olympique Riviera', 'Stade Armorique', 1, 3, 'FT'),
+    // ?teamweek=pen (Döngü 37): penaltılı maç (kazanan veride yok → "B (pen.)")
+    mode === 'pen' ? row(9602, 4 * day, 'Massif Central FC', 'Olympique Riviera', 1, 1, 'PEN') : row(9602, 4 * day, 'Massif Central FC', 'Olympique Riviera', 0, 0, 'FT'),
+    row(9603, 2 * day, 'Olympique Riviera', 'Port Lumière', 2, 1, 'FT'),
+    ...(stale ? [row(9604, 3 * day, 'Olympique Riviera', 'Côte Sauvage', null, null, 'NS')] : []),
+  ];
+}
 
 /** Veri tazeliği taklidi: ilk açılışta "birkaç dakika önce kontrol edildi" */
 const SYNCED_AGO_MS = 7 * 60_000;
@@ -113,12 +148,19 @@ export function createMockSource(): DataSource {
       teamFollows.set(`nba:${teamId(name)}`, { sport_type: 'nba', team_id: teamId(name), team_name: name, team_logo: null });
     }
   }
+  // e2e (F15, Döngü 36): ?teamweek=1|stale → Olympique Riviera takipte; hafta satırları ayrı tutulur
+  const teamWeekMode = /[?&]teamweek=(1|stale|pen)(?:&|$)/.exec(globalThis.location?.search ?? '')?.[1] ?? null;
+  const weekExtras = new Map(teamWeekExtras(teamWeekMode).map((m) => [m.fixture_id, m]));
+  if (teamWeekMode) {
+    const name = 'Olympique Riviera';
+    teamFollows.set(`football:${teamId(name)}`, { sport_type: 'football', team_id: teamId(name), team_name: name, team_logo: null });
+  }
   // match_follows.source = 'team' ve match_unfollows taklidi (bkz. 0015_quality.sql)
   const autoFollows = new Set<number>();
   const unfollowed = new Set<number>();
   // e2e: ?mockFail=list → liste istekleri, test globalThis.__skorMockOk = true diyene kadar ağ hatası verir
   // (ana ekran "Tekrar dene" testi; uygulama öne gelince yapılan otomatik yenileme de başarısız kalır)
-  const failOn = (what: 'list' | 'prefs' | 'invite' | 'waitlist' | 'waitlistRead' | 'recaps') => () =>
+  const failOn = (what: 'list' | 'prefs' | 'invite' | 'waitlist' | 'waitlistRead' | 'recaps' | 'teamweek') => () =>
     typeof globalThis.location !== 'undefined' &&
     new RegExp(`[?&]mockFail=${what}(?:&|$)`).test(globalThis.location.search ?? '') &&
     !(globalThis as { __skorMockOk?: boolean }).__skorMockOk;
@@ -136,6 +178,11 @@ export function createMockSource(): DataSource {
   const failRecaps = failOn('recaps');
   // e2e (Döngü 23, T8-1): ?digestmore=N → senaryo maçının N kopyası daha (toplam N+1 maç) (aynı gece, FT) → kartta "Tümünü gör (+N)"
   const moreM = /[?&]digestmore=(\d)(?:&|$)/.exec(globalThis.location?.search ?? '');
+  // e2e (Döngü 36, takvim P3-b): ?mockStatus=9007:PST → maç durumu elle (ertelendi / TBD / iptal senaryosu)
+  for (const [, id, st] of (globalThis.location?.search ?? '').matchAll(/[?&]mockStatus=(\d+):([A-Z]{2,4})(?=&|$)/g)) {
+    const row = matches.get(Number(id));
+    if (row) matches.set(Number(id), { ...row, status_short: st });
+  }
   const scenario = matches.get(NBA_SCENARIO_ID);
   if (moreM && scenario) {
     for (let i = 1; i <= Number(moreM[1]); i++) matches.set(9000009900 + i, { ...structuredClone(scenario), fixture_id: 9000009900 + i });
@@ -184,6 +231,11 @@ export function createMockSource(): DataSource {
   // Döngü 31 N2: ?quiet=0 → sunucuda 0030 yok gibi (sessiz saat satırı gizli); e2e kayıtlı tercihi __skorPrefs ile okur
   const NO_QUIET = /[?&]quiet=0(?:&|$)/.test(openSearch);
   let prefs: NotificationPrefs = { ...DEFAULT_PREFS, quiet_enabled: NO_QUIET ? null : DEFAULT_PREFS.quiet_enabled };
+  const transferMode = /[?&]transfer=(0|limit|busy)(?:&|$)/.exec(openSearch)?.[1] ?? null;
+  let myTransfer: string | null = null;
+  let transferSeq = 0;
+  let transferFails = 0;
+  let transferUsed = false;
   const exposePrefs = () => ((globalThis as { __skorPrefs?: NotificationPrefs }).__skorPrefs = { ...prefs });
   exposePrefs();
   const chat: ChatMessage[] = [];
@@ -362,7 +414,7 @@ export function createMockSource(): DataSource {
       return [...matches.values()].filter((m) => m.sport_type === sport).map(staleRow);
     },
     async getMatch(id) {
-      const m = matches.get(id);
+      const m = matches.get(id) ?? weekExtras.get(id);
       return m ? staleRow(m) : null;
     },
     // e2e (Döngü 30): ?heartbeat=none → nabız yok (eski sunucu); ?heartbeat=old → 3 gün önce; ?mockStale=empty → 17 gün önce
@@ -628,6 +680,54 @@ export function createMockSource(): DataSource {
       return 'invalid';
     },
 
+    // F14 (0031) taklidi. ?transfer=0 → 0031 yok (kart gizli); ?transfer=limit → üretim sınırı; ?transfer=busy →
+    // genel hata sınırı (Döngü 34). Kodlar (10 karakter): KARTA-23456 → ok (Olympique Riviera takımı + 9007 maçı +
+    // sessiz saat), EXPDA-23456 → expired, USEDA-23456 → used, bu oturumun ürettiği → self; diğerleri invalid,
+    // 10 hatadan sonra rate_limited.
+    async createFollowTransfer() {
+      await new Promise((r) => setTimeout(r, 200));
+      if (transferMode === '0') return { status: 'unavailable' };
+      if (transferMode === 'limit') return { status: 'rate_limited' };
+      transferSeq++;
+      myTransfer = `MYKDA${TRANSFER_ALPHABET.slice(transferSeq % 26, (transferSeq % 26) + 5)}`;
+      return { status: 'ok', code: myTransfer, expiresAt: new Date(Date.now() + 24 * 3_600_000).toISOString() };
+    },
+
+    async redeemFollowTransfer(raw) {
+      await new Promise((r) => setTimeout(r, 200));
+      if (transferMode === '0') return { status: 'unavailable' };
+      const code = normalizeTransferInput(raw);
+      if (transferFails >= 10) return { status: 'rate_limited' };
+      if (transferMode === 'busy') return { status: 'busy' };
+      if (myTransfer && code === myTransfer) return { status: 'self' };
+      if (code === 'EXPDA23456') return { status: 'expired' };
+      if (code === 'USEDA23456') return { status: 'used' };
+      if (code !== 'KARTA23456' || transferUsed) {
+        if (code === 'KARTA23456') return { status: 'used' };
+        transferFails++;
+        return { status: 'invalid' };
+      }
+      transferUsed = true;
+      transferFails = 0;
+      const m = matches.get(9007);
+      let teams = 0;
+      let added = 0;
+      if (m) {
+        const key = `football:${m.home_team_id}`;
+        if (!teamFollows.has(key)) {
+          teamFollows.set(key, { sport_type: 'football', team_id: m.home_team_id!, team_name: m.home_team, team_logo: null });
+          teams++;
+        }
+        if (!follows.has(9007)) {
+          follows.add(9007);
+          added++;
+        }
+      }
+      prefs = { ...prefs, kickoff: false, quiet_enabled: prefs.quiet_enabled === null ? null : true, quiet_start: 22 * 60, quiet_end: 7 * 60 };
+      exposePrefs();
+      return { status: 'ok', teams, matches: added, prefs: true };
+    },
+
     async reportAiOutput(r) {
       const mode = aiReportMode();
       if (mode === '0') return 'unavailable';
@@ -678,6 +778,32 @@ export function createMockSource(): DataSource {
 
     async markNbaDigestOpened() {},
 
+    async listTeamWeek(sport, teamIds, fromMs, toMs) {
+      if (failOn('teamweek')()) throw new TypeError('Failed to fetch');
+      const ids = new Set(teamIds);
+      return [...matches.values(), ...weekExtras.values()]
+        .filter((m) => m.sport_type === sport)
+        .filter((m) => ids.has(m.home_team_id ?? -1) || ids.has(m.away_team_id ?? -1))
+        .filter((m) => {
+          const t = Date.parse(m.kickoff_at);
+          return t >= fromMs && t < toMs;
+        })
+        .sort((a, b) => Date.parse(a.kickoff_at) - Date.parse(b.kickoff_at))
+        .slice(0, teamWeekRowLimit(ids.size))
+        .map(staleRow)
+        // e2e (Döngü 37): ?teamweekfull=1 → sunucu satır sınırı doldu taklidi (kesilmiş liste → "eksik olabilir");
+        // dolgu satırları 8+ gün sonrası, kartın penceresine girmez
+        .concat(
+          /[?&]teamweekfull=1(?:&|$)/.test(globalThis.location?.search ?? '')
+            ? Array.from({ length: teamWeekRowLimit(ids.size) }, (_, i) => ({
+                ...matches.get(9007)!,
+                fixture_id: 9700 + i,
+                kickoff_at: new Date(toMs + i * 60_000).toISOString(),
+              }))
+            : [],
+        )
+        .slice(0, teamWeekRowLimit(ids.size));
+    },
     async listNightNba(teamIds, fromMs, toMs) {
       if (failRecaps()) throw new TypeError('Failed to fetch');
       const ids = new Set(teamIds);

@@ -7,6 +7,7 @@ import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { InviteCard } from '@/components/InviteCard';
 import { WaitlistSettingsCard } from '@/components/ProWaitlist';
 import { TeamLogo } from '@/components/TeamLogo';
+import { TransferCard } from '@/components/TransferCard';
 import { Card, CardTitle, InfoStrip } from '@/components/ui';
 import { useApiPaid, usePaidFeature } from '@/hooks/useApiPaid';
 import { useFollows } from '@/hooks/useFollows';
@@ -152,6 +153,8 @@ export default function SettingsScreen() {
       <FollowedTeams />
       {/* F3: davet kartı ayrı veri kullanır; ayarlar yüklenemese de görünür (tasarım tur 2 §D-2) */}
       <InviteCard />
+      {/* F14 (0031): takipleri yeni telefona taşı; başarıda bildirim ayarları yeniden okunur */}
+      <TransferCard onRedeemed={load} />
       {/* F2 (0025): Pro bekleme listesi durumu; 0025 yoksa / satın alma açıksa çizilmez */}
       <WaitlistSettingsCard />
       <AccountCard />

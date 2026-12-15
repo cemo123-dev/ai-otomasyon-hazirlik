@@ -3,6 +3,8 @@
 // iki kez), dokümandaki ```sql blokları sırasıyla (A4, B8, B9, B10, B11, Notlar, R1, R3; Döngü 9: içerikle bulunur) ve 0017 tekrarı.
 // Her blok dokümandan okunur (kopyala-yapıştır eşdeğeri); beklenen çıktılar dokümandaki metinle karşılaştırılır.
 // Döngü 17 (GELISTIRMELER 3.45): + bölüm D2 (NBA zamanlayıcı kontrolü) — en sonda 0026 uygulanır ve D2 sorgusu örnek günlükle denenir.
+// Döngü 35 (GELISTIRMELER 3.64): başlangıç = üretimin bugünkü durumu (0001–0031; A3/A3b tekrar çalıştırılabilirlik
+// olarak denenir), A4 14 satır, B9/B11 nba-sync-tick, + D4 (askı sonrası kontrol) ve D5 (taşıma kilidi) sorguları.
 // Çalıştırma (proje kökünden):
 //   npm i --no-save @electric-sql/pglite@0.2.17 && node supabase/sql-tests/0019_runbook.pglite.mjs
 import { PGlite } from '@electric-sql/pglite';
@@ -29,7 +31,7 @@ const B = {
   b9: blk("jobname like 'skor-sync-%'"),
   b10data: blk('gun_farki', 'public.matches'),
   b10call: blk("call_edge_function('sync-matches'"),
-  b11nba: blk('nba_live', 'nba_schedule', 'nba_api_paid'),
+  b11nba: blk('nba_tick', 'nba_schedule', 'nba_api_paid'),
   // Döngü 25: R3'teki 0018 geri dönüş satırı da updated_at = now() aldı → R1 yalnız bu satırla BAŞLAYAN blok
   r1: (() => {
     const hit = blocks.filter((b) => b.trim().startsWith("update public.app_config set value = 'false'::jsonb, updated_at = now() where key = 'api_paid'"));
@@ -51,6 +53,9 @@ const B = {
   d2: blk('sync_poll_log', 'en_dusuk_kalan'),
   // 3.46 (Döngü 13 bulgu 1): D2 kurulum sırası — 0026'dan önce elle tick doğrulaması
   d2tick: blk("call_edge_function('sync-nba'", '"mode":"tick"'),
+  // Döngü 35: D4 askı sonrası ilk gün kontrolü, D5 taşıma kilidi saat başına
+  d4: blk('takili_futbol', 'geri_atilan', 'son_nabiz'),
+  d5: blk('follow_transfer_fails', 'en_yuksek_60dk'),
 };
 let fails = 0;
 function expect(label, got, test) {
@@ -78,10 +83,11 @@ create or replace function net.http_post(url text, body jsonb default '{}'::json
   $$ insert into net.calls (url, body) values (url, body) returning id::bigint $$;
 insert into vault.secrets values ('project_url', 'https://x.supabase.co'), ('internal_secret', 's');`);
 
-// Üretim durumu: 0001–0018
-for (const f of files.filter((f) => f < '0019')) await db.exec(read(f));
+// Üretim durumu (Döngü 35): 0001–0031
+const PROD_LAST = '0032';
+for (const f of files.filter((f) => f < PROD_LAST)) await db.exec(read(f));
 const f19 = files.find((f) => f.startsWith('0019_'));
-expect('doküman: 18 sql bloğu bulundu (3.39: + bölüm D; 3.45: + D2; 3.46: + D2 tick doğrulaması; 3.51: + A3b, [K-API]; 3.53: + B8 kaydı)', blocks.length, (n) => n === 18);
+expect('doküman: 20 sql bloğu bulundu (3.39: + bölüm D; 3.45: + D2; 3.46: + D2 tick; 3.51: + A3b, [K-API]; 3.53: + B8 kaydı; 3.64: + D4, D5)', blocks.length, (n) => n === 20);
 {
   // D2 tick doğrulaması 0026 olmadan çalışır (0002 call_edge_function) ve yalnız sync-nba'ya mode=tick gönderir
   const before = (await db.query('select count(*)::int n from net.calls')).rows[0].n;
@@ -116,8 +122,8 @@ const a4rows = Object.fromEntries(a4list);
 // Dokümandaki 8 satırlık tablo (Döngü 9 bulgu 7) — tablodan okunur, sıra dahil
 const a4section = doc.slice(doc.indexOf('**A4.'), doc.indexOf('**A5.'));
 const a4docTable = [...a4section.matchAll(/^\s*\| `([a-z-]+)` \| `([^`]+)` \|$/gm)].map((m) => [m[1], m[2]]);
-expect('A4: doküman tablosu 8 satır', a4docTable.length, (n) => n === 8);
-expect('A4: sorgu tam 8 satır, tabloyla birebir (sıra dahil)', a4list, (g) => JSON.stringify(g) === JSON.stringify(a4docTable));
+expect('A4: doküman tablosu 14 satır (Döngü 35)', a4docTable.length, (n) => n === 14);
+expect('A4: sorgu tam 14 satır, tabloyla birebir (sıra dahil)', a4list, (g) => JSON.stringify(g) === JSON.stringify(a4docTable));
 
 // A4 blok 2: tek select — tetikleyici / fixture_days_ahead / app_config sütunları
 const a4b = await runBlock(B.a4check);
@@ -151,9 +157,9 @@ expect('B9: sorgu tam 5 satır, tabloyla birebir (sıra dahil)', b9.map((r) => [
 expect('B9: skor-sync-live * 9-23, cadence paid', by['skor-sync-live'], (r) => r.schedule === '* 9-23 * * *' && r.command.includes('"cadence":"paid"'));
 expect('B9: skor-sync-schedule 0 3,15, cadence paid', by['skor-sync-schedule'], (r) => r.schedule === '0 3,15 * * *' && r.command.includes('"cadence":"paid"'));
 expect('B9: skor-sync-cleanup değişmedi, cadence yok', by['skor-sync-cleanup'], (r) => r.schedule === a4rows['skor-sync-cleanup'] && r.command.includes('{"mode":"live"}') && !r.command.includes('cadence'));
-expect('B9: nba-* A4 ile aynı', [by['nba-sync-live'].schedule, by['nba-sync-schedule'].schedule], (g) => g[0] === a4rows['nba-sync-live'] && g[1] === a4rows['nba-sync-schedule']);
+expect('B9: nba-* A4 ile aynı (nba-sync-tick, eski nba-sync-live yok)', [by['nba-sync-tick']?.schedule, by['nba-sync-schedule']?.schedule, 'nba-sync-live' in by], (g) => g[0] === a4rows['nba-sync-tick'] && g[1] === a4rows['nba-sync-schedule'] && g[2] === false);
 const afterB8 = Object.fromEntries((await runBlock(B.a4cron))[0].map((r) => [r.jobname, r.schedule]));
-expect('B9: yalnız skor-sync-live/schedule değişti; diğer 6 satır A4 ile aynı', Object.keys(a4rows).filter((k) => afterB8[k] !== a4rows[k]).sort(), (g) =>
+expect('B9: yalnız skor-sync-live/schedule değişti; diğer 12 satır A4 ile aynı', Object.keys(a4rows).filter((k) => afterB8[k] !== a4rows[k]).sort(), (g) =>
   JSON.stringify(g) === '["skor-sync-live","skor-sync-schedule"]');
 
 // B10 veri sorgusu: Edge fikstürü −1…+7 doldurduktan sonra (benzetim) gün farkı 2…7 görünür, NBA sayılmaz
@@ -167,7 +173,7 @@ expect('B10: doküman log biçimi kodla aynı ("skipped":[])', doc.includes('[sy
 // B11: NBA değişmedi sorgusu (tek satır)
 const b11 = await runBlock(B.b11nba);
 expect('B11: nba_live / nba_schedule / nba_api_paid', Array.isArray(b11) ? b11[0] : b11, (g) =>
-  g.length === 1 && g[0].nba_live === '*/30 23,0-6 * * *' && g[0].nba_schedule === '0 20 * * *' && g[0].nba_api_paid === false);
+  g.length === 1 && g[0].nba_tick === '2-59/5 * * * *' && g[0].nba_schedule === '0 20 * * *' && g[0].nba_api_paid === false);
 
 // Notlar: gün sayısı 5
 expect('Not: fixture_days_ahead = 5', (await runBlock(B.note), (await db.query('select public.fixture_days_ahead() n')).rows[0].n), (n) => n === 5);
@@ -250,6 +256,40 @@ expect('D2: doküman nba-sync-tick ve skor-poll-log-cleanup takvimleri 0026 ile 
   expect('doküman: B8 verify:api çıkış 0 ön şartı, D3 askı bölümü', /B8\.[^\n]*verify:api[^\n]*çıkış kodu \*\*0\*\*/.test(doc) && doc.includes('### D3. Hesap askısı'), (x) => x);
   expect('doküman: B5 tek komut npm run verify:api, anahtar env\'den', doc.includes('npm run verify:api') && doc.includes("$env:API_FOOTBALL_KEY = Read-Host"), (x) => x);
   expect('doküman: B6 secret ayarlatmaz (Döngü 22)', /B6\. Secret yok/.test(doc) && !/B6[^\n]*API_FOOTBALL_PAID=1/.test(doc), (x) => x);
+}
+
+// Döngü 35: D4 / D5 sorguları belgedeki metinle (tam zincirli ayrı veritabanı)
+{
+  const z = new PGlite();
+  await z.exec(STUB);
+  for (const f of files.filter((f) => f < PROD_LAST)) await z.exec(read(f));
+  const q = async (sql) => z.exec(sql).then((r) => r.map((x) => x.rows), (e) => 'ERR ' + e.message);
+  const d4empty = await q(B.d4);
+  expect('D4: boş veritabanında hatasız, 0 takılı, 0 geri atılan, nabız null', Array.isArray(d4empty) ? d4empty[0][0] : d4empty,
+    (r) => Number(r?.takili_futbol) === 0 && Number(r?.geri_atilan) === 0 && r?.son_nabiz === null);
+  await z.exec(`insert into public.matches (fixture_id, league_name, kickoff_at, sport_type, home_team, away_team, status_short, updated_at) values
+    (995001, 'L', now() - interval '2 days', 'football', 'A', 'B', 'NS', now() - interval '3 days'),
+    (995002, 'L', now() - interval '5 hours', 'football', 'A', 'B', 'TBD', now() - interval '6 hours'),
+    (995003, 'L', now() - interval '2 days', 'football', 'A', 'B', 'NS', now() - interval '1 day'),
+    (995004, 'L', now() - interval '1 hour', 'football', 'A', 'B', 'NS', now() - interval '2 hours'),
+    (995005, 'NBA', now() - interval '2 days', 'nba', 'A', 'B', 'NS', now() - interval '3 days');
+    insert into public.app_config (key, value) values ('stuck_failed_football', '{"995001": 1765400000000, "995002": 1765400000000}'::jsonb),
+      ('sync_heartbeat_football', '"2026-12-11T09:01:00.000Z"'::jsonb);`);
+  const d4 = await q(B.d4);
+  expect('D4: 2 takılı futbol (damgalı / 3 sa altı / NBA sayılmaz), 2 geri atılan, nabız metni', Array.isArray(d4) ? d4[0][0] : d4,
+    (r) => Number(r?.takili_futbol) === 2 && Number(r?.geri_atilan) === 2 && r?.son_nabiz === '2026-12-11T09:01:00.000Z');
+  const d5empty = await q(B.d5);
+  expect('D5: boş tabloda hatasız, satır yok', d5empty, (g) => Array.isArray(g) && g[0].length === 0);
+  // 2 sa önce 5 kova × 25 (= 125 ≥ 100), 5 sa önce tek kova 30; 25 sa önceki sayılmaz
+  await z.exec(`insert into public.follow_transfer_fails (bucket, fails)
+    select date_trunc('hour', now() - interval '2 hours') + make_interval(mins => 10 * g), 25 from generate_series(0, 4) g;
+    insert into public.follow_transfer_fails (bucket, fails) values (date_trunc('hour', now() - interval '5 hours'), 30),
+      (date_trunc('hour', now() - interval '25 hours'), 500);`);
+  const d5 = await q(B.d5);
+  expect('D5: saat başına 2 satır, yüksek saatte hata 125 / en_yuksek_60dk 125, diğerinde 30', Array.isArray(d5) ? d5[0].map((r) => [Number(r.hata), Number(r.en_yuksek_60dk)]) : d5,
+    (g) => JSON.stringify(g) === '[[125,125],[30,30]]');
+  expect('doküman: D5 log biçimi kodla aynı', doc.includes('[transfer-watch] busy_hours_24h=<N> fails_24h=<F> peak_60m=<P>')
+    && readFileSync(new URL('../functions/_shared/transferWatch.ts', import.meta.url), 'utf8').includes('[transfer-watch] busy_hours_24h=${w.busyHours} fails_24h=${w.totalFails} peak_60m=${w.peak}'), (x) => x);
 }
 
 console.log(fails ? `\n${fails} FAIL` : '\nhepsi OK');

@@ -1523,3 +1523,55 @@ Yapan: tasarımcı ajanı · Zaman: 2026-12-11 04:10, commit `9928d60`. Piksel d
 | Kapalıyken | **ONAY** | Adım düğmeleri ve özet gizli, satır yalnız başlık + açıklama + Switch (360: 98 px, 320 x1.3: 163 px). |
 
 Sonuç: engelleyici yok. T13-1 ve kapsam kısaltması P3.
+
+
+## Tasarım incelemesi (tur 14)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-11 04:40. Konu: `src/components/TransferCard.tsx` ("Takiplerini yeni telefona taşı"), Ayarlar. Piksel doğrulaması: Playwright, 360 px, x2, x1 ve `scaleFonts(1.3)`; görüntüler repo dışında `scratchpad/shots14/` (t1-bos, t2-kod, t3-giris-yabanci, t4-hata, t5-basari x1; t1-bos ve t6-kod-hata x1.3; ayarlar-sira-360). Kod değiştirilmedi.
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| Hiyerarşi | **ONAY** | Kicker + başlık (CardTitle, InviteCard ile aynı bileşen), açıklama textMuted, iki alt başlık "Eski telefonda" / "Yeni telefonda" (headline), ikisi arasında `border` ayırıcı. Adım sırası doğru okunuyor. |
+| Kicker | **DÜZELT (P3)** | **T14-1:** kodda kicker "TAŞIMA"; brief "TELEFON DEĞİŞTİRİRKEN" diyordu. InviteCard "DAVET" (tek kelime) ile tutarlı olan "TAŞIMA" yeterli; hangisi doğruysa tek yerde karar verilsin, uzun kicker 360 px x1.3'te iki satır olur. |
+| Kod "MYKD-BCDE" | **ONAY** | 26 pt mono, letterSpacing 3, surfaceAlt kutuda ortalı, `text` rengi. 360 px'te 186 px, x1.3'te 234 px (34 pt), kutuya sığıyor. Karışan harf yok (0/1/I/L/O). "Son geçerlilik … (TSİ) · tek kullanımlık" x1.3'te iki satıra kırılıyor, kabul. |
+| Kod kopyalama | **P2 öneri** | **T14-2:** kod yalnız `selectable`; kopyala düğmesi yok. Mobilde uzun basış keşfedilmez; kullanıcı kodu okuyup elle yazıyor. "Kopyala" ikincil düğmesi (44 px) eklensin (ya da en azından "Paylaş" kullanılmasın, çünkü uyarı paylaşmayı yasaklıyor; panoya kopyalama mesajla çelişmez). |
+| Uyarı tonu | **ONAY (P3 not)** | "Bu kodu kimseyle paylaşma; takiplerini kopyalar." `warning` turuncu 700, `role=alert`; alarmcı değil, kısa. **T14-3 (P3):** uyarı kodun hemen altında değil, kutudan sonra ayrı satırda; kod kutusunun içine/altına yapıştırılırsa kodla birlikte okunur. |
+| Giriş + "Taşı" | **ONAY (P3 not)** | Giriş 214x44, Taşı 72x44 (≥44), kenar `borderStrong`, odakta beyaz/accent çerçeve, yazarken büyük harf + tire, placeholder "ABCD-EFGH" textDim. **T14-4 (P3):** pasif "Taşı" `opacity 0.4` ile çiziliyor; tur 5 kuralı (T5-5/T6-1) renkli pasif stil (surfaceAlt + textDim, opacity değil). Zemin zaten surfaceAlt olduğundan pasif durum etiketi yaklaşık 2.3:1; `textDim` kullanılsın, opacity kalksın. |
+| Hata / başarı metinleri | **ONAY (P3 not)** | Kırmızı hata: "Bu kodun süresi dolmuş. Eski telefonda yeni kod oluştur." net ve yönlendirici; yeşil başarı: "Takiplerin bu telefona taşındı: 1 takım, 1 maç ve bildirim ayarların." Ton sakin, "yedek/bulut/güvende" yok, Pro taşınmaz notu üstte. **T14-5 (P3):** hatada giriş kenarı kırmızı değil (renk dışında ikinci işaret yok; metin zaten var, kabul). Başarı yeşili (`live`, 11:1) okunur. |
+| x1.3 | **ONAY** | Tüm düğmeler 44 px, taşma yok, sayfa 360 px; metinler kırılıyor ama kırpılmıyor. |
+| InviteCard ile tutarlılık | **ONAY** | Aynı `Card`/`CardTitle`, aynı ikincil düğme stili (surfaceAlt, borderStrong, 44), aynı caption tipografisi. |
+| Kart sırası | **ONAY (P3 not)** | Ayarlar: bildirimler, Takımlarım, InviteCard, **TransferCard**, Pro bekleme listesi, Hesap. Nadir kullanılan kart; Pro bekleme listesinden önce olması kabul, ama Hesap kartının hemen üstüne (Pro listesinden sonra) taşınabilir. |
+
+Özet: engelleyici yok. P2: kopyala düğmesi (T14-2). P3: T14-1 kicker metni, T14-3 uyarı yakınlığı, T14-4 pasif "Taşı" stili, kart sırası.
+
+
+## Tasarım incelemesi (tur 15)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-11 05:10. Konu: `CalendarButton` yeni durumları ve TransferCard native "Kopyala / Paylaş". Piksel doğrulaması: Playwright, `/match/9007`, 360 px, x2, x1 ve `scaleFonts(1.3)`; görüntüler repo dışında `scratchpad/shots15/{ekle,eklendi,degisti}-360-x{1,1.3}.png`. Kod değiştirilmedi. TransferCard native etiketi cihazda çalıştırılamadığı için kod okunarak değerlendirildi.
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| "📅 Takvime eklendi ✓" | **ONAY (P3 not)** | Nötr kenar (`borderStrong`), `text` rengi, 44 px, tek satır; x1.3'te metin 187 px, 294 px'e sığıyor, kırpılma yok. Ton sakin, onay hissi veriyor, yeşil kullanılmaması doğru (`live` canlı demek). **T15-1 (P3):** düğme tekrar dokunulabilir ("Tekrar eklemek için dokun" yalnız ekran okuyucuda); görünür bir ipucu yok, çift etkinlik riski düşük, kabul. |
+| "📅 Saat değişti — yeniden ekle" | **ONAY** | Turuncu (`warning`) kenar: bu bir hata değil, "işlem gerek" uyarısı; renk anlamı doğru (diğer yerlerde turuncu = dikkat: "gecikmiş", "Yakında"). Dolu zemin yok, yalnız kenar: alarmcı değil. 360 px x1: 204 px, x1.3: 266 px, kırpılmıyor; yükseklik 44. |
+| Eski saat notu | **ONAY (P3 not)** | "Takvimdeki kayıt eski saatte: 11 Aralık 19:22 (TSİ). Yenisini ekle, eskisini sil." textMuted 12/16, ortalı, x1.3'te iki satır, taşma yok. Net ve eylem söylüyor. **T15-2 (P3):** 12 pt ve `textMuted`; eylem cümlesi ("Yenisini ekle, eskisini sil.") önemli: `text` rengi / 13 pt olabilir. |
+| Küçük ekran riski | **DÜZELT (P3)** | **T15-3:** düğmede `numberOfLines={1}`; 320 px'te x1.3'te "Saat değişti — yeniden ekle" 266 px, içerik genişliği ≈ 254 px, kırpılma olması muhtemel (320 px ölçülmedi, hesap). `numberOfLines` kaldırılsın, `minHeight` 44 kalsın (iki satıra çıkabilsin). |
+| Maç detayında yerleşim | **ONAY** | Takip bandının altında, sekmelerin üstünde, tam genişlik; üst bant ve düğme birbirine benzemiyor (bant: bildirim, düğme: takvim). Saat değişince skor kartındaki saat (20:22) ile not arasında çelişki yok. |
+| TransferCard native "Kopyala / Paylaş" | **ONAY (P3 not)** | Native'de paylaşım sayfası açıldığı için etiket dürüst; erişilebilirlik etiketi "kopyala veya paylaş". Uyarı "Bu kodu kimseyle paylaşma" ile "Paylaş" kelimesi çelişiyor gibi okunabilir. **T15-4 (P3):** native düğme "Kopyala / Paylaş" yerine "Kopyala" kalsın; Android paylaşım sayfasında "Kopyala" seçeneği olduğu bilgisi uygulamada görünmez. Pano modülü eklenene kadar kabul; eklenince yalnız "Kopyala". x1.3'te "Kopyala / Paylaş" kodu kutusunda 44 px, tek satır sığıyor (web'de "Kopyala" ölçüldü). |
+
+Özet: engelleyici yok. P3: T15-1..T15-4 (özellikle T15-3 kırpılma ve T15-4 çelişen kelime).
+
+
+## Tasarım incelemesi (tur 16)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-13 04:55. Konu: F15 `TeamWeekCard` ve takvim ertelendi/TBD/iptal notları. Piksel doğrulaması: Playwright, 360 px, x2, x1 ve `scaleFonts(1.3)`; görüntüler repo dışında `scratchpad/shots16/` (tw-kart, tw-bayat, tw-yigin-taze [kart + tazelik şeridi + Örnek veri bandı], tw-yigin-nba, takvim-PST/TBD/CANC; her biri -360-x1 ve -x1.3). Kod değiştirilmedi. Yalnız PST görüntüsü açılıp incelendi, TBD/CANC aynı bileşen ve ölçü (17/22 px yükseklik, taşma yok).
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| G/B/M rozetleri | **ONAY** | Anlam renge yalnız bağlı değil: kutunun içinde harf (G/B/M) + renk (live / textMuted / danger), 1.5 px kenar. Renk körü kullanıcı harften okur. Satır erişilebilirlik etiketi "galibiyet/beraberlik/mağlubiyet". Rozet 26 px ama satırın tamamı 44 px dokunma alanı (ölçüm 44-45). |
+| Özet satırı | **ONAY (P3 not)** | "1G 1B 1M · Gol 3-4" 14/700 `text`, başlığın hemen altında; okunur, x1.3'te taşmıyor. **T16-1 (P3):** "Gol 3-4" atılan-yenilen sırası belirsiz; ekran okuyucuda `teamWeekSummaryLabel` var, görsel için "Gol 3-4" yerine "Gol 3 atıp 4 yedi" ya da "Averaj -1" gibi açık ifade düşünülebilir. |
+| Bayat not tonu | **ONAY (P3 not)** | Nötr: textMuted 13, ikon ve renk yok, alarmcı değil, "yarım özet yok" doğru. **T16-2 (P3):** x1.3'te kicker "TAKIMININ HAFTASI · Olympique Riviera" iki satıra kırılıyor (büyük harf + karışık). Takım adı başlığa alınıp kicker "TAKIMININ HAFTASI" sabit kalsın (hazır kartla aynı yapı). |
+| Kart yığılması | **DÜZELT (P2)** | **T16-3:** Bugün şeridinde kart 262 px (x1.3: 281 px). Tazelik şeridi (118 px x1.3) ve (yalnız önizlemede) "Örnek veri" bandı ile birlikte ilk canlı maç satırı x1.3'te ~y=1750/2000 (ekranın neredeyse dışında). Canlı skor, uygulamanın asıl işi; takım özeti onu aşağı itiyor. Öneri: (a) kartı varsayılan olarak tek satırlık özet ("Olympique Riviera · 1G 1B 1M · Sıradaki: Bugün 07:38") ve dokununca açılan hâle getir, ya da (b) listenin ilk lig grubundan sonra yerleştir, ya da (c) yalnız ★ Takip filtresinde göster. F1 (gece kartı) NBA sekmesinde, F15 ile aynı anda yalnız NBA'da çıkar; tek sporda ikisi birlikte 540 px'i geçmemeli. Tazelik şeridi çıkınca F15'in kendisi ertelenebilir (veri zaten bayat). |
+| 360 px, x1.3, 44 px | **ONAY** | Kart 294 px, `ov` boş, sayfa 360 px; üç sonuç satırı ve "Sıradaki" satırı 44-45 px. |
+| Takvim: ertelendi/TBD/iptal notu | **ONAY** | "Maç ertelendi. Takvimdeki kaydı sil." ortalı 13 pt, eylem kısmı `text` renginde (T15-2 uygulandı), 360 px x1.3'te tek satır, kırpılma yok. Skor kartında turuncu "Ertelendi" durumu ile not çelişmiyor, düğme yok. Not yalnız kayıt varsa çıkıyor (doğru). |
+
+Özet: P2 T16-3 (kart yığılması, canlı maçları aşağı itiyor). P3: T16-1 gol sırası ifadesi, T16-2 bayat kartta kicker kırılması.

@@ -16,6 +16,8 @@ type FollowsCtx = {
   pushNotice: string | null;
   /** Son takip işlemi başarısızsa kısa uyarı (birkaç saniye sonra kendiliğinden kalkar) */
   followError: string | null;
+  /** F14: takipleri sunucudan yeniden okur (taşıma kodu sonrası); registerIfAny → push kaydı */
+  reloadAll: (registerIfAny: boolean) => Promise<void>;
 };
 
 const FOLLOW_ERROR_MS = 4000;
@@ -47,13 +49,19 @@ export function FollowsProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const reloadTeams = useCallback(
+    () =>
+      dataSource
+        .listFollowedTeams()
+        .then((list) => setTeams(new Map(list.map((t) => [teamKey(t.sport_type, t.team_id), t]))))
+        .catch(() => {}), // 0010 kurulmadıysa takım takibi görünmez
+    [],
+  );
+
   useEffect(() => {
     Promise.resolve().then(reloadFollowed);
-    dataSource
-      .listFollowedTeams()
-      .then((list) => setTeams(new Map(list.map((t) => [teamKey(t.sport_type, t.team_id), t]))))
-      .catch(() => {}); // 0010 kurulmadıysa takım takibi görünmez
-  }, [reloadFollowed]);
+    Promise.resolve().then(reloadTeams);
+  }, [reloadFollowed, reloadTeams]);
 
   const registerPush = useCallback(async () => {
     // İlk takipte bildirim izni + token kaydı; başarısızsa takip yine geçerli
@@ -102,9 +110,18 @@ export function FollowsProvider({ children }: { children: ReactNode }) {
     [reloadFollowed, registerPush, showError],
   );
 
+  // F14 (Döngü 33): taşıma kodu sonrası takipler sunucudan yeniden okunur; takip geldiyse bu cihazın push kaydı yapılır
+  const reloadAll = useCallback(
+    async (registerIfAny: boolean) => {
+      await Promise.all([reloadFollowed(), reloadTeams()]);
+      if (registerIfAny) await registerPush();
+    },
+    [reloadFollowed, reloadTeams, registerPush],
+  );
+
   const value = useMemo(
-    () => ({ followed, toggle, teams, toggleTeam, pushNotice, followError }),
-    [followed, toggle, teams, toggleTeam, pushNotice, followError],
+    () => ({ followed, toggle, teams, toggleTeam, pushNotice, followError, reloadAll }),
+    [followed, toggle, teams, toggleTeam, pushNotice, followError, reloadAll],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

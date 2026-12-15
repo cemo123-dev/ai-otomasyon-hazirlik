@@ -23,7 +23,7 @@ import {
 import { boxScoreToStore, isMissingBoxColumn } from '../_shared/nbaBox.ts';
 import { stampHeartbeat } from '../_shared/heartbeat.ts';
 import { DEFAULT_RESERVES, envNumber, utcDay } from '../_shared/quota.ts';
-import { loadStuckCandidates, refreshStuck, stuckLimit, stuckRotateMs } from '../_shared/stuckFixtures.ts';
+import { loadStuckCandidates, loadStuckFails, refreshStuck, saveStuckFails, stuckLimit, stuckRotateMs } from '../_shared/stuckFixtures.ts';
 import {
   candidateHorizon,
   cfgFor,
@@ -196,6 +196,9 @@ async function refreshStuckNba() {
     isFatal: isNbaSuspended,
     warn: (m) => console.warn(`[sync-nba] ${m}`),
     load: () => loadStuckCandidates(admin, 'nba', nowMs), // Döngü 30: 0029 SQL süzgeci (yoksa eski sorgu)
+    // Döngü 35: kalıcı yazım hatası alan id'ler 3 gün baş yuvalarından geri atılır (app_config, migration yok)
+    loadFails: () => loadStuckFails(admin, 'nba'),
+    saveFails: (m) => saveStuckFails(admin, 'nba', m),
     fetch: async (ids) => {
       const rows: { fixture_id: number }[] = [];
       const attempted: number[] = [];

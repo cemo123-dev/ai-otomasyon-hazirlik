@@ -1985,6 +1985,209 @@ google-services.json           Firebase (Android FCM) yapılandırması
        360 px x1.3 kırpılma yok, 44 pt), quiet_hours_ui +3 (T13). TBD/PST mock'ta yok → Deno testi kapsar.
      - Deploy yok (yalnız istemci; OTA ile gider). Migration yok.
 
+3.62 F14 "Takiplerini yeni telefona taşı" — taşıma kodu (0031) (Döngü 33)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 33) · Fri Dec 11 2026, bitiş ~16:12 TSS.
+     - Kaynak: docs/inovasyon-onerileri.md §0.10 sıra 5 + "### F14" + pazarlama görüşü "F14 — Takip yedeği / taşıma kodu"
+       (Değişiklik 1–3, KVKK). Spec kısa olduğu için tasarım burada.
+     - Kısa tasarım:
+       * Ayarlar > "TAŞIMA · Takiplerini yeni telefona taşı" kartı (davet kartının altında). Eski telefonda
+         "Taşıma kodu oluştur" → "ABCD-EFGH" (8 karakter, alfabe davetle aynı: 0 1 I L O yok; davet 6 karakter tiresiz →
+         biçim ayrışır), "Son geçerlilik: 12 Aralık 05:30 (TSİ) · tek kullanımlık", turuncu uyarı "Bu kodu kimseyle
+         paylaşma; takiplerini kopyalar." Kod `selectable` (expo-clipboard yok). "Yeni kod oluştur" öncekini geçersiz kılar.
+         Yeni telefonda kodu gir (büyük harf + tire kendiliğinden) → "Taşı".
+       * Kopyalanan: takip edilen takımlar, maçlar (kaynak korunur), elle bırakılan maçlar, bildirim tercihleri (sessiz
+         saat dahil). Eski hesap değişmez; yeni hesapta zaten olan korunur. Başarıda takipler ve tercihler ekranda yeniden
+         okunur, takip geldiyse bu cihazın push kaydı yapılır; davet kartı önbelleği sıfırlanır.
+       * Davet ilişkisi TAŞINIR (Değişiklik 2): eski hesabın davet edeni yeni hesaba geçer, eskide silinir (invited_at
+         kalır → eski hesap yeniden kod giremez); eski hesabın davet kodu ve davetlileri yeni hesaba geçer. Yeni hesap
+         eski hesabın davet koduyla girmişse bu davet silinir (aynı kişi). Kimse sayaçta iki kez sayılmaz.
+       * Taşınmayanlar: Pro / abonelik, bekleme listesi, push token'ları, AI deneme hakları. Metin "taşı" der;
+         "yedek / bulut / güvende / Pro taşınır" demez (Değişiklik 3).
+       * Güvenlik: kod düz metin saklanmaz (sha256 hex birincil anahtar); rastgelelik gen_random_uuid (random() değil);
+         31^8 ≈ 8,5·10^11 kod. Hatalı / biçim dışı kod hesap başına 24 saatte 10 (profiles.transfer_fail_count /
+         transfer_fail_at; davet invite_fail_count deseni, ayrı sayaç); sınırda doğru kod da reddedilir. Kendi kodu,
+         süresi dolmuş, kullanılmış kod deneme saymaz (kodun tamamını bilmeyi gerektirir). Üretim hesap başına 24 saatte 5;
+         aynı anda tek geçerli kod (danışma kilidi). Tablo RLS açık, politika yok; RPC'ler security definer +
+         search_path = ''; yardımcılar istemciye kapalı. Hesap silinince satırlar cascade.
+       * KVKK: satırlar 30 gün sonra silinir (RPC çağrıldıkça; cron yok). Gizlilik ve KVKK metinlerine "Taşıma kodu"
+         maddesi ve saklama süresi eklendi (src/lib/legal.ts) — ⚠ hukukçu kontrolü gerekir.
+       * Bilinen sınır: anonim hesap başına sınır; çok sayıda anonim hesap açan saldırgan için ek koruma (CAPTCHA) davetle
+         aynı şekilde Supabase Auth ayarına bırakıldı. Kod ağda bir kez görünür (HTTPS).
+     - Migration 0031_follow_transfer.sql (YAZILDI, prod'a UYGULANMADI): follow_transfers tablosu, profiles
+       transfer_fail_*, create_follow_transfer() / redeem_follow_transfer(text) (jsonb dönüş), yardımcılar, GERİ DÖNÜŞ.
+       SIRA: 0031 → OTA (0031'siz sunucuda kart görünür, ilk istekte PGRST202 → kart kendini gizler).
+     - İstemci: src/lib/transfer.ts (saf), src/components/TransferCard.tsx, DataSource create/redeemFollowTransfer
+       (supabase + mock: KART-2345 / EXPD-2345 / USED-2345, ?transfer=0|limit), useFollows.reloadAll.
+     - Testler: PGlite chain 6s (+25: biçim, hash saklama, RLS, anon, iptal, üretim sınırı, self, ok + kopya + davet
+       taşıma, tek kullanım, süre, kaba kuvvet + 24 sa, sayaç sıfırlama, aynı kişi daveti, 30 gün, definer, geri dönüş,
+       yeniden uygulama); Deno transfer_d33 (+6); e2e transfer_ui (27 kontrol; package.json zincirinde).
+     - Deploy yok (Edge değişmedi). İstemci OTA ile gider, 0031'den sonra.
+     - Not: 8084 Expo sunucusu bu döngüde kapalı bulundu; EXPO_PUBLIC_PREVIEW_MODE=1 CI=1 npx expo start --web --port 8084
+       ile yeniden başlatıldı.
+
+3.63 F14 düzeltmeleri: 10 karakterli kod, genel hata sınırı, davet ilişkisi kuralları, tasarım tur 14 (Döngü 34)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 34) · Fri Dec 11 2026, bitiş ~16:33 TSS.
+     - Kaynak: test turu 26 P2-1 + P3; tasarim-rehberi tur 14 (T14-1..4). 0031 prod'a uygulanmadığı için dosya yerinde
+       değiştirildi (GERİ DÖNÜŞ bloğu güncel).
+     - P2-1 (anonim hesap çoğaltarak kaba kuvvet): hesap başı sınır (24 sa'te 10) yeni anonim hesapla aşılabiliyordu.
+       * Kod 8 → 10 karakter: 31^10 ≈ 8,2·10^14 (31^8'in 961 katı). Gösterim "ABCDE-FGHJK"; rastgelelik sha256(iki
+         gen_random_uuid) 32 bayt → karakter başına 16 bit.
+       * Hesaptan bağımsız GENEL sınır: follow_transfer_fails (10 dk kovalar, RLS açık politika yok, yalnız RPC yazar).
+         Son 60 dakikada tüm hesaplarda 100 hatalı kod → redeem herkes için 'busy' (doğru kod da reddedilir; deneme
+         değerlendirilmez). 1 günden eski kovalar RPC'de silinir.
+       * Değer gerekçesi: saldırgan saatte en çok 100, günde 2 400 tahmin yapabilir. 1 000 geçerli kod aynı anda açıkken
+         bir yılda isabet ≈ 1 000 · 2 400 · 365 / 31^10 ≈ 1·10^-6. Gerçek kullanımda hatalı giriş kişi başına 1–2 ve
+         günlük taşıma sayısı yüzlerle sınırlı → saatte 100 hata normal trafikte görülmez. Bedel (kabul edildi):
+         saldırgan kod girişini en çok ~1 saatlik pencerelerle kilitleyebilir; kod üretimi, takipler ve bildirimler
+         etkilenmez; kullanıcıya "Taşıma şu an geçici olarak kapalı. Biraz sonra tekrar dene." denir.
+     - P3 davet ilişkisi (0017 kurallarıyla uyum):
+       * Eski hesabın davet edeni eskide HER ZAMAN silinir (invited_at kalır) → kişi tek kez sayılır.
+       * Yeni hesabın zaten bir davet edeni varsa (eski hesap değil) KORUNUR, ezilmez; yoksa eskininki aktarılır.
+       * Karşılıklı davet (0017: A→B, B→A sayılmaz): aday davet eden yeni ya da eski hesap tarafından davet edilmişse
+         aktarılmaz; davetliler yeni hesaba geçtikten sonra yeni hesabın davet edeni onun davetlisi olduysa ilişki silinir.
+       * Yeni hesap eski hesabın koduyla girmişse (aynı kişi) silinir (3.62'deki kural aynen).
+     - Tasarım tur 14: T14-1 kicker "TAŞIMA" (zaten); T14-2 kod kutusunda 44 pt "Kopyala" — expo-clipboard yok, native
+       paket eklenmedi: web navigator.clipboard ("Kopyalandı ✓"), native Share sayfası (Android'de "Kopyala" seçeneği;
+       davet kartı kopyalamıyor, yalnız `selectable` — bu yol aynen korunur); T14-3 uyarı kod kutusunun hemen altında
+       (4 px); T14-4 pasif "Taşı" surfaceAlt + textDim, opaklık yok. Başarı metnine "Eski telefon da takipleri tutmaya
+       devam eder." eklendi.
+     - Mock: KARTA-23456 / EXPDA-23456 / USEDA-23456, ?transfer=busy.
+     - Testler: PGlite 6s güncellendi (+10: 10 karakter, genel sayaç hesaptan bağımsız + istemciye kapalı, yeni anonim
+       hesap doğru kodla busy, hesap sayacı artmaz, 60 dk sonra açılır, eski kova silinir, mevcut davet eden korunur,
+       iki karşılıklı davet durumu); Deno transfer_d33 güncellendi (10 karakter, busy, not); e2e transfer_ui +7
+       (Kopyala 44 pt + pano, uyarı aralığı, pasif renk, kicker, busy, yeni metin).
+     - Not: 8084 sunucusu CI=1 ile izlemesiz başlatılmıştı (Döngü 33); değişiklikleri görmediği için izlemeli
+       (`EXPO_PUBLIC_PREVIEW_MODE=1 npx expo start --web --port 8084 --clear`) yeniden başlatıldı.
+     - Deploy yok (Edge değişmedi). Migration 0031 (değişti, prod'a UYGULANMADI). İstemci OTA ile, 0031'den sonra.
+
+3.64 Taşıma kilidi izleme, takılı fikstür geri atma, takvim saat değişimi, ücretli geçiş runbook'u, F15 iskeleti (Döngü 35)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 35) · Fri Dec 11 2026, bitiş ~17:15 TSS.
+     - Migration YOK (0032 gerekmedi). Prod SQL / deploy / OTA / commit yapılmadı. Native paket yok.
+     - 1) Test turu 27 P2 — follow_transfer_fails izleme: supabase/functions/_shared/transferWatch.ts (yeni).
+       * busyHours(rows, nowMs) saf: her 10 dk kova için 0031 kuralının aynısı (başlangıcı son 60 dk içindeki 6 kova
+         toplamı ≥ 100) → o kovanın UTC saati "busy"; son 24 sa'te başlayan kovalardan farklı saat sayısı + toplam hata +
+         60 dk tepe. > 3 saat → warn.
+       * watchTransferFails(db): service_role ile bucket ≥ şimdi − 25 sa okur; log
+         "[transfer-watch] busy_hours_24h=N fails_24h=F peak_60m=P", N > 3 ise console.warn + "UYARI". Tablo yoksa
+         (42P01 / PGRST205) sessiz; diğer hata / throw → null (senkronu bozmaz).
+       * Yeni cron yok: sync-matches schedule modunda (ücretsiz 09Z, ücretli 03/15Z) ayrı promise olarak başlar; API'den
+         bağımsız (askıda ya da ücretsiz takvim dışı atlanan çalışmada da çalışır), waitUntil'e Promise.all ile eklenir.
+       * Admin sorgusu: docs/ucretli-gecis.md D5 (saat başına hata + 60 dk tepe).
+     - 2a) Açık P3 — kalıcı yazım hatası alan takılı fikstürün baş yuvalarını yakması (stuckFixtures.ts):
+       * pickStuck 5. parametre `demoted`: bu id'ler listenin sonuna itilir (baş floor(limit/2) yuvayı almaz), rotasyonlu
+         kuyrukta sırası gelince yine denenir. Çıktı her durumda yeniden eskiye.
+       * Durum migration'sız: app_config `stuck_failed_football` / `stuck_failed_nba` = { "id": hataZamanıMs }.
+         STUCK_FAIL_TTL_MS 3 gün sonra düşer (geçici atlama), en çok 200 id. refreshStuck: yazımı düşen id eklenir,
+         başarıyla yazılan ya da damgalanan id silinir; kayıt okunamazsa demotion'sız devam eder ve kayıt ezilmez.
+         Sonuçta `demoted` sayısı. sync-matches ve sync-nba loadFails/saveFails bağlar.
+     - 2b) Açık P3 — takvim girişi maç saati değişince güncellenmiyor (istemci, basit):
+       * src/lib/calendar.ts: CALENDAR_ADDED_KEY 'skor.calendarAdded.v1' (AsyncStorage), parseCalendarAdded,
+         calendarAddedState (an karşılaştırması: "+03:00" ile "Z" aynı), recordCalendarAdd (başlaması 1 günden eski
+         kayıt düşer, en çok 100), calendarChangedText. CalendarMatch'e isteğe bağlı fixture_id.
+       * CalendarButton: ekleme sonrası "📅 Takvime eklendi ✓"; kayıtlı saat farklıysa "📅 Saat değişti — yeniden ekle"
+         (turuncu kenar) + altında "Takvimdeki kayıt eski saatte: 11 Aralık 22:00 (TSİ). Yenisini ekle, eskisini sil."
+         (testID calendar-changed). a11y etiketleri duruma göre. Google Takvim etkinliği uygulamadan güncellenemez.
+     - 3) API-Football Pro geçiş hazırlığı — docs/ucretli-gecis.md koda karşı gözden geçirildi:
+       * Bayat: A4 "tam 8 satır" (0018 durumu) → üretimdeki 0001–0031 durumu, 14 satır (ai-reports/billing/showcase/
+         nba-digest/poll-log temizlikleri, nba-sync-tick). B9: nba-sync-live → nba-sync-tick (yine 5 satır). B11 sorgusu
+         nba_tick (`2-59/5 * * * *`). Kural 3/4 ve D2 notu (B9 "etkilenmez" yanlıştı) düzeltildi. B5 çıkış kodu 3 (askı)
+         eklendi. A bölümüne "üretimde 0001–0031, A2/A3/A3b yapıldı" durum notu.
+       * Yeni D4 "Askı kalkınca ilk 24 saat": takılı tazeleme tavanları (ücretli 40 id = 2 istek / schedule, ücretsiz 6,
+         NBA 3; kota bekçisi; geri atma), zenginleştirme yalnız pencere içi biten maçlar, ücretsiz canlı detay ≤ 3, nabız;
+         tek satırlık kontrol sorgusu (takili_futbol, geri_atilan, son_nabiz). Kod doğrulaması: refreshStuckFootball her
+         ids= partisi öncesi hasQuotaForOptional; syncSchedule enrichment finishedIds yalnız tarih döngüsünden; ücretsiz
+         getFixturesByIds MAX_SINGLE_FETCH (3) + kota bekçisi. footballBudget `stuck` = 2 × ceil(40/20) (d28 testi eşitliği
+         sınıyor). verify:api çıkış kodları 0/1/2/3 paidSwitch_d22 / suspended_d24 testlerinde.
+       * Yeni D5: taşıma kilidi izleme (yukarıda).
+       * sql-tests/0019_runbook.pglite.mjs: başlangıç durumu 0001–0018 → 0001–0031 (PROD_LAST '0032'); 20 sql bloğu;
+         A4 14 satır birebir, B9 nba-sync-tick ve nba-sync-live yok, B11 nba_tick; D4 ve D5 sorguları örnek satırlarla
+         (2 takılı / 2 geri atılan / nabız; saat başına [[125,125],[30,30]]); D5 log biçimi kodla aynı.
+     - F15 "Takımının haftası" iskeleti (UI yok): src/lib/teamWeek.ts — teamWeekRange (son geçmiş pazartesi 00:00 TSİ,
+       7 gün), isTeamWeekDay, buildTeamWeek (yalnız biten maçlar; skoru eksik maç varsa ya da maç yoksa null; futbol tek
+       maç en yüksek puan "Haftanın en yüksek puanı", NBA haftalık toplam "Haftanın en skoreri"), teamWeekLabel,
+       teamWeekShareText. Oyuncu kaynağı (player_ratings / box_score) ve kart sonra bağlanır.
+     - Testler: tests/d35.test.ts (10), tests/teamWeek_d35.test.ts (4); e2e/calendar_ui.mjs + "eklendi" durumu ve saat
+       değişti senaryosu (360 px x1.3 kırpılma yok, ≥ 44, yeniden ekleyince uyarı kalkar, kayıt güncellenir).
+     - Kapılar: tsc 0, eslint 0, test:functions 459/0, deno check 0, PGlite 7/7, e2e (8084 izlemeli) çıkış 0, 0 FAIL; LF temiz.
+     - Deploy gereği (koordinatör): sync-matches ve sync-nba (transferWatch + stuck geri atma). İstemci (CalendarButton)
+       OTA ile. Runbook değişikliği yalnız doküman.
+
+3.65 Takvim P3'leri, T15-2, F15 "Takımının haftası" uygulama içi kartı (Döngü 36)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 36) · Sun Dec 13 2026, ~04:20 TSS.
+     - Migration YOK (0032 gerekmedi: kart mevcut matches okumasıyla). Prod SQL / deploy / OTA / commit yok. Native yok.
+       Push YOK (pazarlama kararı: önce kart).
+     - Test turu 28 P3:
+       * (a) e2e/calendar_ui.mjs: "≈ şimdi + 3 sa" beklentisi mock'un clampToToday kuralıyla hesaplanır (yarına taşan →
+         bugün 23:55 TSİ) → saatten bağımsız. 23:50–24:00 TSİ arasında 9007 düğmesi haklı olarak kalkacağı için test
+         gece yarısını (+30 sn) bekleyip başlar (en çok 10 dk).
+       * (b) Eklenmiş maç PST / TBD / CANC olunca düğme kalkar; cihazda kayıt varsa yerine not (testID calendar-orphan):
+         "Maç ertelendi. / Maç saati belirsiz. / Maç iptal edildi." + "Takvimdeki kaydı sil." (ABD hariç: maç başlamıştı).
+         Saf: calendar.ts calendarOrphanNote. Mock: ?mockStatus=<id>:<durum> (e2e).
+       * (c) Kayıt biçimi { k: başlama, a: ekleme anı } (Döngü 35 biçimi okunur, a = 0). Sınır (100) dolunca EN ESKİ
+         EKLENEN düşer, yeni kayıt her zaman kalır (uzak tarihli maç eklenince düşmüyordu). Başlaması 1 günden eski
+         kayıtlar yine düşer.
+       * (d) busyHours alt sınır notu: transferWatch.ts başlığı + docs/ucretli-gecis.md D5 (kilit açıkken deneme
+         sayılmaz → yeni kova yok → taşan saat görünmeyebilir). Kod değişmedi.
+     - T15-2: takvim notu iki parça (CalendarNote): bilgi soluk 12 pt, eylem cümlesi ("Yenisini ekle, eskisini sil." /
+       "Takvimdeki kaydı sil.") metin rengi 13 pt, kalın 600. calendarChangedParts; calendarChangedText korunur.
+     - F15 "Takımının haftası" kartı (ana ekran, Bugün şeridi, liste başlığında F1 kartının altında):
+       * Veri: DataSource.listTeamWeek(sport, teamIds, from, to) — tek dar sorgu [şimdi − 7 gün, şimdi + 7 gün], liste
+         sütunları, en çok 40 satır, takım kimliğiyle (home/away_team_id). Hata → kart sessizce gizli.
+       * Saf: teamWeek.ts teamWeekView (kayan son 7 gün; rollingWeekRange), kimlikle eşleşme (TeamRef; yerelleştirilmiş
+         ad farkı sorun değil), sıradaki maç (≤ 7 gün, NS), teamWeekNextLabel ("Bugün 21:30" / "Cum 18 Aralık 12:00"),
+         teamWeekSummaryLabel (a11y). Pazartesi haftası fonksiyonları (teamWeekRange) push/paylaşım için duruyor.
+       * Bayat: penceredeki maç ≥ 3 sa önce başlamalıydı ama NS/TBD ya da biten maçın skoru eksik → nötr not
+         ("Son maç sonuçları henüz güncellenmedi. Haftalık özet veri gelince görünür.", soluk metin); yarım özet yok.
+         Biten maç yoksa kart yok (boş hafta kartı yok).
+       * Takım seçimi (useTeamWeek/pickTeamWeek): seçili sporda takip edilen takımlardan en son oynayan. Durum spor +
+         takım kümesiyle etiketli → spor değişince eski kart görünmez. Yenileme F1 ile aynı anahtar (odak / çek-yenile).
+       * Kart: kicker "TAKIMININ HAFTASI · SON 7 GÜN", takım adı, özet "1G 1B 1M · Gol 3-4" (NBA: "xG yM · Sayı a-b"),
+         maç satırları (G/B/M çerçeveli rozet yeşil/soluk/kırmızı, "vs"/"@" rakip, kendi skoru önce; satır ≥ 44, maç
+         ekranını açar), "Sıradaki: Bugün 21:30 · vs Rakip". Yasaklı ifade yok (oyuncusu/sezon/wrapped).
+       * Mock: ?teamweek=1|stale → Olympique Riviera takipte; 9601–9603 (−6/−4/−2 gün) yalnız listTeamWeek/getMatch'te
+         (ana listeye girmez); stale → 9604 3 gün önce NS. ?mockFail=teamweek.
+     - Testler: tests/d36.test.ts (5: orphan, sınır/eski biçim, not parçaları, kart görünümü, bayat/gizli),
+       d35 takvim testleri yeni biçime uyarlandı; e2e/team_week_ui.mjs (yeni, e2e zincirinin sonunda; içerik, a11y,
+       satır → maç ekranı, 360 px x1.3 kırpılma/taşma yok, 4 dokunma alanı ≥ 44, bayat not rengi, takip yok, NBA
+       sekmesi, Yarın şeridi, hata); e2e/calendar_ui.mjs + ertelendi/TBD/iptal notları, kayıtsız PST, T15-2 renk/boyut.
+     - Kapılar: tsc 0, eslint 0, test:functions 464/0, deno check 0, PGlite 7/7, tam e2e (8084 izlemeli) çıkış 0, 0 FAIL; LF temiz.
+     - Deploy: Edge değişikliği yok (Döngü 35'in sync-matches / sync-nba deploy'u hâlâ onay bekliyor). İstemci OTA ile.
+
+3.66 Takımının haftası daraltılmış kart (tasarım tur 16), test turu 29 P3'leri, N4 liste araması (Döngü 37)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 37) · Sun Dec 13 2026, ~05:00 TSS.
+     - Migration YOK. Prod SQL / deploy / OTA / commit yok. Edge değişikliği yok. Native paket yok.
+     - Tasarım tur 16:
+       * T16-3 (P2): TeamWeekCard varsayılan TEK SATIR (takım adı numberOfLines 1 · "1G 1B 1M" · ▾; kart dikey dolgusu 0,
+         satır ≥ 44) → 360 px x1.3'te ilk canlı maç ekranda. Dokununca açılır (özet, maçlar, sıradaki); aria-expanded.
+         Açık/kapalı durum oturum içinde (modül değişkeni; uygulama yeniden açılınca daraltılmış).
+       * T16-1: "Gol 3-4" → "Son 7 gün · Attı 3 · Yedi 4" (NBA aynı sözcükler).
+       * T16-2: bayat kartta CardTitle — kicker "TAKIMININ HAFTASI", başlık takım adı (17 pt).
+     - Test turu 29 P3:
+       * PEN: veride penaltı skoru yok (API-Football score.penalty tutulmuyor) → sonuç "B" kalır, item.pen = true,
+         gösterim "B (pen.)" (rozet genişler), a11y "penaltılarla bitti, kazanan bilgisi yok", paylaşım metninde de.
+       * Satır sınırı takip sayısıyla: teamWeekRowLimit = clamp(12 × takım, 40, 240) (Supabase ve mock aynı). Dönen satır
+         sınıra ulaştıysa durum partial → açık kartta "Liste eksik olabilir: çok sayıda takım takip ediyorsun." + a11y.
+       * Kimlik/ad eşleşmesi taraf başına: o tarafın kimliği doluysa kimlikle, boşsa adla (yalnız bir kimliği olan satır
+         artık eşleşir). tests/teamWeek_d29.test.ts'teki "davranış belgesi" beklentisi buna göre güncellendi.
+       * Takvim notu kapsamı: ABD "Maç yarıda kaldı.", AWD / WO "Maç hükmen sonuçlandı." (+ "Takvimdeki kaydı sil.");
+         başlama saatinden ≥ 3 sa geçtiği hâlde NS (NBA ertelemesi NS kalır / senkron gecikmesi) → "Maç saatinde
+         başlamadı, ertelenmiş olabilir. Takvimdeki kaydı kontrol et." (calendarOrphanNote 3. parametre nowMs).
+       * useNow liste başlığından çıktı: TeamWeekCard'ın açık gövdesinde (TeamWeekBody) → başlık her dakika yeniden
+         çizilmez; kapalı kart saat okumaz.
+     - N4 Liste araması (inovasyon Sürüm 7): src/lib/search.ts (foldSearch: ı/İ/ş/ğ/ç/ö/ü + NFD aksan atma, küçük harf,
+       harf/rakam dışı boşluk; searchTokens en çok 40 karakter; matchesSearch: her sözcük ev/deplasman/lig/ülke
+       metninde geçmeli; filterSections: boş lig bölümü düşer, boş sorguda aynı dizi). Ana ekran: filtre çiplerinin
+       sonunda 🔍 (≥ 44, "Maç ara" / "Aramayı kapat", aria-expanded) → altında kutu (autoFocus, "Takım ya da lig ara",
+       ✕ "Aramayı temizle" 44×44). Seçili gün + filtre + spor içinde süzer; kapatınca sorgu silinir. Boş durum:
+       "“sorgu” için maç bulunamadı" + "Takım ya da lig adını kontrol et. Arama yalnız <gün> listesinde ve seçili
+       filtrede yapılır." + "Aramayı temizle".
+     - Mock: ?teamweek=pen (9602 PEN 1-1), ?teamweekfull=1 (satır sınırı dolu taklidi; dolgu 8+ gün sonrası).
+     - Testler: tests/d37.test.ts (8), d36 ABD satırı kapsam değişikliğine uyarlandı, teamWeek_d29 güncellendi;
+       e2e/team_week_ui.mjs (daraltılmış tek satır, ≤ 60 px, açılma, oturum içi korunma, 360×740 x1.3'te ilk canlı maç
+       ekranda, Attı/Yedi, bayat başlık, PEN, eksik olabilir), yeni e2e/search_ui.mjs (zincirin sonunda), calendar_ui
+       ABD/AWD notları.
+     - Kapılar: tsc 0, eslint 0, test:functions 475/0, deno check 0, PGlite 7/7, tam e2e (8084 izlemeli) çıkış 0, 0 FAIL; LF temiz.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

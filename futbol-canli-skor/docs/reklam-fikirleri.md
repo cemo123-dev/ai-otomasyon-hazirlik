@@ -1442,3 +1442,11 @@ Koşul: `[K-DIGEST]` (strateji §3.8: `nba_digest_enabled` açık ve bir sabah g
 - Özet AI ile yazıldıysa etiket kadrajda kalır. Deterministik özet (AI'sız) gösterilecekse "AI" kelimesi karede geçmez.
 - Paylaşım metinleri: strateji §3.8.
 
+### 10.9 Sessiz Saatler ve Takvime ekle kareleri (1.1.1) — pazarlama ajanı, 11.12.2026 16:01
+| Özellik | Kare / ekran | Altyazı (≤ 30) | Not |
+|---|---|---|---|
+| Sessiz Saatler (N2) | Ayarlar > Sessiz Saatler, anahtar açık, saat aralığı görünür | **"Sessiz saatlerde bildirim yok"** (29) | Özellik kapalı başlar; karede açık hâli gösterilir. "Gece rahat uyu" gibi sağlık vaadi yok. Saat aralığı karede görünebilir, altyazıda yazılmaz. |
+| Takvime ekle (F8) | Maç ekranında "Takvime ekle" düğmesi ve Google Takvim'de açılan etkinlik | **"Maç saati takviminde"** (20) | Emir kipi yok (eylem çağrısı sayılmaz). Google Takvim arayüzü küçük kalır; Google logosu öne çıkarılmaz. Kulüp logosu küçük, gerçek maç. |
+- İki kare de ücretsizdir; Pro hapı yok. A ve B döneminde aynı kalır.
+- Sosyal kullanım: kısa metin "Maçı Google Takvim'e ekleyebilir, gece bildirimlerini Sessiz Saatler'le susturabilirsin." Hız ve tazelik sözü yok. Tazelik bandı (N1) reklamda gösterilmez (strateji §3.8).
+

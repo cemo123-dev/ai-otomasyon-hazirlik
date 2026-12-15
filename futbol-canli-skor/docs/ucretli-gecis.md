@@ -1,6 +1,6 @@
 # Ücretli API planına geçiş — kontrol listesi (API-Football Pro)
 
-Sürüm: Döngü 22 (tek anahtar `api_paid` + 0028 + doğrulama betiği; önceki: Döngü 9 sırası + 0019 + Döngü 9 düzeltmeleri). Kaynaklar: `docs/test-raporu.md` "Döngü 8" / "Döngü 9", `supabase/migrations/0018_pro_api.sql` (üretimde uygulandı), `supabase/migrations/0019_paid_switch_safety.sql`, GELISTIRMELER 3.34 / 3.35 / 3.36.
+Sürüm: Döngü 35 (A4/B9/B11 cron listesi üretimdeki durumuna (0001–0031, 0028 hariç) güncellendi; askı sonrası ilk 24 saat D4; taşıma kilidi izleme D5). Önceki: Döngü 22 (tek anahtar `api_paid` + 0028 + doğrulama betiği; önceki: Döngü 9 sırası + 0019 + Döngü 9 düzeltmeleri). Kaynaklar: `docs/test-raporu.md` "Döngü 8" / "Döngü 9", `supabase/migrations/0018_pro_api.sql` (üretimde uygulandı), `supabase/migrations/0019_paid_switch_safety.sql`, GELISTIRMELER 3.34 / 3.35 / 3.36.
 
 Kapsam: yalnız **futbol** ücretli plana geçer (7.500 istek/gün). **NBA ücretsiz kalır** (100/gün).
 
@@ -31,8 +31,8 @@ Ayrıntı ve kaynaklar: `docs/rakip-arastirmasi.md` bölüm 13. Saat saat akış
 
 1. (Döngü 22) Kural 1 ve 2'deki "secret + DB" sırası artık yoktur: secret tanımsız kalır, tek anahtar `api_paid`'dir. Tek koşul: A2'deki dağıtım (Döngü 22 kodu) **B8'den önce** bitmiş olmalı. Eski kod DB'yi okumaz; secret'sız eski kodla B8 yapılırsa canlı veri 30 dakikada bir gelir.
 2. `API_FOOTBALL_PAID` eski kılavuzdan kalma olarak `1` ise ücretli mod `api_paid`'den bağımsız "yapılandırıldı" sayılır. A1'de silin ki R1 tek başına geri dönüş olsun.
-3. Adım 5–8'i **09:00–19:30 UTC (12:00–22:30 TSİ)** arasında yapın. Bu saatlerde NBA işleri çalışmaz ve ücretli canlı iş (`* 9-23` UTC) her dakika çalışır; B11 kontrolleri ancak bu pencerede gözlenir. :00 ve :30'dan uzak bir dakika seçin.
-4. **`nba-sync-live`'a dokunmayın.** Hiçbir `cron.alter_job` komutu çalıştırmayın. Eski migration notları (0002/0006/0007) kaldırıldı. O notlar NBA kotasını bir gecede bitirir ve tetikleyiciyi atlar.
+3. Adım 5–8'i **09:00–19:30 UTC (12:00–22:30 TSİ)** arasında yapın. Bu saatlerde NBA maçı olmaz (`nba-sync-tick` 5 dk'da bir tetiklenir ama maç penceresi yoksa API'ye gitmez; D2) ve ücretli canlı iş (`* 9-23` UTC) her dakika çalışır; B11 kontrolleri ancak bu pencerede gözlenir. :00 ve :30'dan uzak bir dakika seçin.
+4. **NBA işlerine (`nba-sync-tick`, `nba-sync-schedule`) dokunmayın.** 0026'dan beri NBA canlı işi `nba-sync-tick`'tir; eski `nba-sync-live` yoktur, geri eklemeyin (D2). Hiçbir `cron.alter_job` komutu çalıştırmayın. Eski migration notları (0002/0006/0007) kaldırıldı. O notlar NBA kotasını bir gecede bitirir ve tetikleyiciyi atlar.
 5. `app_config.api_paid` değerini yalnız `'true'::jsonb` / `'false'::jsonb` ile yazın. `'"true"'` (metin) hata verir ve hiçbir şey değişmez.
 6. `FIXTURE_DAYS_AHEAD` secret'ını tanımlamayın. Gün sayısı `app_config.fixture_days_ahead` satırındadır (0019, varsayılan 7). Edge ve uygulama aynı değeri okur.
 7. Kota rezervi secret'larını geçişte ve geri dönüşte **değiştirmeyin** (tek istisna: R2 adımında, değeri 500 olan eski `FOOTBALL_QUOTA_RESERVE` secret'ı varsa silinir). Döngü 9'dan beri rezerv plana göre seçilir: ücretsiz planda `FOOTBALL_QUOTA_RESERVE` (varsayılan 6, en fazla 50), ücretli planda `FOOTBALL_QUOTA_RESERVE_PAID` (varsayılan 500). İkisi de tanımsız kalabilir.
@@ -41,6 +41,8 @@ Ayrıntı ve kaynaklar: `docs/rakip-arastirmasi.md` bölüm 13. Saat saat akış
 SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'lar Dashboard → Edge Functions → Secrets'tan (ya da `npx supabase secrets set … --project-ref hcihjovckgojhtoemkpc`) ayarlanır.
 
 ## A. Hazırlık (bugün, ücretsiz planda — davranış değişmez)
+
+**Durum (Döngü 35):** üretimde 0001–0027 ve 0029–0031 uygulandı; **0028 HENÜZ UYGULANMADI** — A3b ödeme gününden önce ŞART (yoksa [K-API] bayrakları ve plan doğrulaması çalışmaz). A2 (Döngü 22+ kodu) ve A3 (0019) yapıldı. Bu adımlar tekrar çalıştırılabilir; yeniden yapmak yerine A4 ile doğrulamak yeterlidir. Ödeme gününden önce son kodun dağıtıldığını (`npm run deploy:functions`) yine de kontrol edin.
 
 - [ ] **A1. Secret kontrolü.** `API_FOOTBALL_PAID` **tanımsız** olmalı (Döngü 22: gerekmez; `0` da zararsızdır). `API_NBA_PAID` tanımsız ya da `0` olmalı. `FIXTURE_DAYS_AHEAD` tanımsız olmalı. Eski kılavuzdan kalan bir `FOOTBALL_QUOTA_RESERVE` secret'ı tanımlıysa (ör. `500`) silin; ücretsiz plan varsayılanı 6'dır.
 - [ ] **A2. Fonksiyonları dağıtın (bayraklar kapalıyken).**
@@ -58,20 +60,26 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
   ```sql
   select jobname, schedule from cron.job order by 1;
   ```
-  Beklenen: tam **8 satır**, bu sırayla:
+  Beklenen: tam **14 satır**, bu sırayla (üretimdeki durum: 0001–0031, 0028 hariç — 0028 cron eklemez; PGlite runbook testi bu tabloyu migration zinciriyle karşılaştırır):
 
   | jobname | schedule |
   |---|---|
-  | `nba-sync-live` | `*/30 23,0-6 * * *` |
   | `nba-sync-schedule` | `0 20 * * *` |
+  | `nba-sync-tick` | `2-59/5 * * * *` |
+  | `skor-ai-reports-cleanup` | `50 4 * * *` |
+  | `skor-ai-showcase-auto` | `30 22 * * 0,3,6` |
+  | `skor-billing-events-cleanup` | `55 4 * * *` |
   | `skor-growth-cleanup` | `40 4 * * *` |
   | `skor-invite-recount` | `20 * * * *` |
   | `skor-maintenance` | `30 4 * * *` |
+  | `skor-nba-digest` | `5,35 6 * * *` |
+  | `skor-nba-digest-cleanup` | `57 4 * * *` |
+  | `skor-poll-log-cleanup` | `52 4 * * *` |
   | `skor-sync-cleanup` | `15 23 * * *` |
   | `skor-sync-live` | `*/30 12-22 * * *` |
   | `skor-sync-schedule` | `0 9 * * *` |
 
-  Bu tabloyu not edin: B9 ve B11 ona göre karşılaştırır. Geçiş yalnız `skor-sync-live` ve `skor-sync-schedule` satırlarını değiştirir; diğer 6 satır hiç değişmez.
+  Bu tabloyu not edin: B9 ve B11 ona göre karşılaştırır. Geçiş yalnız `skor-sync-live` ve `skor-sync-schedule` satırlarını değiştirir; diğer 12 satır hiç değişmez. Satır eksik ya da fazlaysa (ör. `nba-sync-live` hâlâ duruyorsa: D2) **DURUN** ve farkı not edin.
   ```sql
   select
     (select (tgtype & 4) > 0 and (tgtype & 8) > 0 and (tgtype & 16) > 0
@@ -93,7 +101,7 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
 
 - [ ] **B5. Planı doğrulayın.** `/status` kotaya sayılmaz.
 
-  **Tek komut (Döngü 22, önerilen).** Proje klasöründe. Anahtar yalnız ortam değişkeninden okunur; betik onu ekrana ya da dosyaya yazmaz. Çıktı: plan, `active`, bitiş, kalan gün, günlük limit, bugün kullanılan, kalan kota; ardından 1 örnek istek (`/fixtures?live=all`, 1 istek harcar) ve yanıt başlığındaki kalan kota. Çıkış kodu 0 = Pro doğrulandı, 1 = Pro değil ya da istek hatası, 2 = anahtar yok.
+  **Tek komut (Döngü 22, önerilen).** Proje klasöründe. Anahtar yalnız ortam değişkeninden okunur; betik onu ekrana ya da dosyaya yazmaz. Çıktı: plan, `active`, bitiş, kalan gün, günlük limit, bugün kullanılan, kalan kota; ardından 1 örnek istek (`/fixtures?live=all`, 1 istek harcar) ve yanıt başlığındaki kalan kota. Çıkış kodu 0 = Pro doğrulandı, 1 = Pro değil ya da istek hatası, 2 = anahtar yok, 3 = hesap askıda (D3).
 
   PowerShell 5.1:
   ```
@@ -152,13 +160,13 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
 
   | jobname | schedule | command içinde |
   |---|---|---|
-  | `nba-sync-live` | `*/30 23,0-6 * * *` | A4'tekiyle aynı (değişmedi) |
   | `nba-sync-schedule` | `0 20 * * *` | A4'tekiyle aynı (değişmedi) |
+  | `nba-sync-tick` | `2-59/5 * * * *` | A4'tekiyle aynı (değişmedi) |
   | `skor-sync-cleanup` | `15 23 * * *` | `{"mode":"live"}` (değişmedi; `cadence` yok, bu doğru) |
   | `skor-sync-live` | `* 9-23 * * *` | `"cadence":"paid"` |
   | `skor-sync-schedule` | `0 3,15 * * *` | `"cadence":"paid"` |
 
-  A4'teki diğer 3 satır (`skor-growth-cleanup`, `skor-invite-recount`, `skor-maintenance`) bu sorguda görünmez ve değişmez.
+  A4'teki diğer 9 satır (`skor-ai-*`, `skor-billing-events-cleanup`, `skor-growth-cleanup`, `skor-invite-recount`, `skor-maintenance`, `skor-nba-digest*`, `skor-poll-log-cleanup`) bu sorguda görünmez ve değişmez.
 - [ ] **B10. Fikstür doldu mu?** B8 fikstür senkronunu bir kez kuyruğa aldı. İş arka planda 1–2 dakika sürer.
 
   **1) Log.** B8'den 2–3 dakika sonra Dashboard → Edge Functions → `sync-matches` → Logs'ta `schedule ok` satırını arayın. Beklenen biçim:
@@ -169,6 +177,7 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
   - `"skipped":[]` boş olmalı. İçinde tarih varsa o günler reddedilmiştir (plan henüz Pro değil ya da geçici API hatası).
   - `quota` = Pro kotasında kalan istek. 7.500'e yakın olmalı (ör. 7.4xx). 100'ün altındaysa plan Pro değildir: **DURUN**.
   - `enriched` istatistiği eksik biten maç sayısıdır; `0` da olabilir. Bu partiler yüzünden istek sayısı 9'dan fazla olabilir.
+  - `stuck` (Döngü 28–35): başlaması gerektiği hâlde NS'te takılı kalmış eski maçların tek seferlik tazelemesi. Ücretli planda çalıştırma başına en çok 40 id (`ids=` ile 2 istek), ücretsiz planda 6. Her istekten önce kota bekçisi sorulur. Ayrıntı ve askı sonrası ilk gün: D4.
   - `budget` (Döngü 22): bugünün ve yarının (UTC) tahmini istek sayısı, ör. `[{"day":"…","matches":60,"total":2002,"withMargin":3003,"ok":true}]`. `withMargin` = tahmin × 1,5; `ok` = `withMargin` + 500 rezerv ≤ 7.500. `ok:false` olursa logda `[quota] GÜNLÜK TAHMİN LİMİTİ AŞIYOR` satırı da çıkar; o gün `live_detail` bayrağını kapatmayı düşünün (rezerv freni yine korur). Model: `supabase/functions/_shared/footballBudget.ts` (en kötü cumartesi 60 maç ≈ 2.000 istek; 120 maçta ≈ 2.900).
   - `schedule atlandı: ücretsiz plan takvimi dışında (ücretli plan doğrulanmadı ya da aktif değil (/status))` satırı görünüyorsa plan Pro doğrulanmadı: B5'i tekrarlayın. `(ücretli mod kapalı (api_paid false))` görünüyorsa B8 uygulanmadı ya da eski kod çalışıyor (A2). Sonra aşağıdaki elle çağrıyı yapın.
 
@@ -193,14 +202,14 @@ SQL komutları Supabase Dashboard → SQL Editor'de çalıştırılır. Secret'l
 - [ ] **B11. B8'den 10 dakika sonra kontrol edin** (Kural 3 penceresi içinde, 09:00–19:30 UTC).
   - `sync-matches` logunda `live ok` her dakika bir kez görünmeli (10 dakikada yaklaşık 10 satır). `live atlandı` satırı ve `kota rezervi korunuyor` uyarısı görünmemeli.
   - `live ok` satırındaki `quota` alanı her dakika azalır. `/status` → `requests.current` (B5'teki komut) artar: canlı maç yokken **dakikada 1** (yalnız canlı liste), canlı maç varken **dakikada 2–3** (canlı liste + detay partisi; yeni biten maç varsa +1). 10 dakikada canlı maç yoksa yaklaşık +10 beklenir.
-  - NBA değişmedi mi? NBA işleri bu saatlerde çalışmaz; log kontrolü yerine şu sorguyu çalıştırın:
+  - NBA değişmedi mi? Bu saatlerde NBA maçı olmaz (tick API'ye gitmez); log kontrolü yerine şu sorguyu çalıştırın:
     ```sql
     select
-      (select schedule from cron.job where jobname = 'nba-sync-live') as nba_live,
+      (select schedule from cron.job where jobname = 'nba-sync-tick') as nba_tick,
       (select schedule from cron.job where jobname = 'nba-sync-schedule') as nba_schedule,
       (select value from public.app_config where key = 'nba_api_paid') as nba_api_paid;
     ```
-    Beklenen: tek satır → `*/30 23,0-6 * * *`, `0 20 * * *`, `false`.
+    Beklenen: tek satır → `2-59/5 * * * *`, `0 20 * * *`, `false`.
   - Uygulamayı arka plana alıp öne getirin (Döngü 8: plan ön plana dönüşte yenilenir). Futbolda 9 gün ve "sık güncellenir" notu görünmeli.
 
 Beklenen bütçe: en kötü cumartesi yaklaşık 2.350 istek/gün (tavan yaklaşık 3.000 / 7.500). Kalan istek 500'ün (`FOOTBALL_QUOTA_RESERVE_PAID` varsayılanı) altına inerse isteğe bağlı çekimler (canlı maç detayı, maç önü, devre arası) durur. Canlı skor ve fikstür devam eder.
@@ -278,13 +287,37 @@ NBA ücretsiz kalır (100/gün). 0026 uygulandıysa `nba-sync-live` (`*/30 23,0-
   3. Supabase panosu → Edge Functions → `sync-nba` → Logs. Beklenen satır: `[sync-nba] tick ok {"tick":"no_state"}`. Satırda `tick` anahtarı yoksa (ör. `{"updated":…,"enriched":…}`) eski sürüm çalışıyor demektir: 1. adımı tekrarlayın, 0026'yı çalıştırmayın.
   4. Ancak bundan sonra `0026_smart_scheduler.sql`.
 - Kural 4 artık `nba-sync-tick` için geçerlidir: futbol geçişinde ve geri dönüşte ona dokunmayın. Dakikalık NBA (`cron.alter_job`) yalnız API-NBA ücretli plana geçtiğinde (`API_NBA_PAID=1`) yapılır; komut 0026 başlığındadır.
-- 0026'dan sonra A4 listesinde `nba-sync-live` yerine `nba-sync-tick` görünür. Ayrıca `skor-poll-log-cleanup` (`52 4 * * *`) satırı eklenir. B11 sorgusunda `nba_live` `null` döner; bu beklenir. B9 etkilenmez.
+- 0026'dan sonra A4 listesinde `nba-sync-live` yerine `nba-sync-tick` görünür. Ayrıca `skor-poll-log-cleanup` (`52 4 * * *`) satırı eklenir. Döngü 35'ten beri A4, B9 ve B11 bu durumu bekler (B9'da `nba-sync-tick` satırı, B11'de `nba_tick`).
 - 0026'dan sonra 0003 ya da 0004'ü yeniden çalıştırmayın: `nba-sync-live` geri gelir ve `nba-sync-tick` ile birlikte iki NBA canlı işi çalışır (kota iki kat; Döngü 13 bulgu 6). Yanlışlıkla çalıştırıldıysa: `select cron.unschedule('nba-sync-live');`.
 - Haftalık kontrol (UTC günü başına, tek sorgu):
   ```sql
   select polled_at::date as gun, count(*) filter (where reason <> 'enrich') as yoklama, count(*) filter (where reason = 'milestone') as olay, count(*) filter (where reason = 'enrich') as zenginlestirme, sum(requests) as istek, min(remaining_after) as en_dusuk_kalan, max(gap_min) as en_uzun_aralik_dk from public.sync_poll_log where sport = 'nba' and polled_at > now() - interval '7 days' group by 1 order by 1 desc;
   ```
   Beklenen: `istek` ≤ ~90, `en_dusuk_kalan` ≥ 5, `en_uzun_aralik_dk` ≤ 30. Maçsız günde satır yoktur. Bir günde `istek` > 94 olursa ya da `sync_state.last_reason = 'budget_exhausted'` gece yarısından (UTC) 1 saatten fazla önce görülürse 0026 sonundaki GERİ DÖNÜŞ bloğunu çalıştırın.
+
+### D4. Askı kalkınca ilk 24 saat (Döngü 35)
+
+Askı (D3) kalkınca kod ek bir adım istemez; aşağıdaki sınırlar kendiliğinden işler. Askı sürerken birikenler tek seferde değil, kota sınırları içinde günlere yayılarak tamamlanır.
+
+- **Önce `verify:api`.** `npm run verify:api -- --no-sample` çıkış kodu **0** (Pro) ya da **1** ile `Free` planı göstermeli; **3** ise askı sürüyor demektir. B adımlarına geçmek için yine B5–B8 sırası geçerlidir; askı kalktı diye `api_paid` açılmaz.
+- **Takılı maç tazeleme (`stuck`).** Askıda başlaması gereken maçlar NS'te kalır. Her `schedule` çalışmasında en çok 40 id (ücretli; `ids=` ile 2 istek) ya da 6 id (ücretsiz; tekil `id=`, 6 istek) tazelenir. NBA'de en çok 3. Her istekten önce kota bekçisi sorulur (ücretli 500, ücretsiz 6 rezerv). Liste her çalıştırmada en yeni yarıyla başlar, kalan yuvalar eskilerde döner. Bir maç kalıcı yazım hatası alırsa 3 gün boyunca baş yuvalarından geri atılır (`app_config.stuck_failed_football` / `stuck_failed_nba`); bu süre içinde yalnız sırası gelince yeniden denenir. Ücretsiz planda 1.000 takılı maç ≈ 167 gün sürer; ücretli planda (günde 2 schedule) 80/gün.
+- **İstatistik tamamlama (`enriched`).** Yalnız o çalışmanın tarih penceresindeki (ücretsiz −1…+1, ücretli −1…+7) biten maçlar istenir; askıda kaçan daha eski günler bu yoldan geri doldurulmaz (takılı tazeleme kapsar). Ücretli planda 20 maç = 1 istek.
+- **Canlı detay.** Ücretsiz planda çalıştırma başına en çok 3 tekil detay isteği (`API_FOOTBALL_MAX_SINGLE_FETCH`); fazlası tarih başına tek `/fixtures?date=` isteğiyle durum/skor düzeltmesine düşer.
+- **Nabız.** İlk başarılı çalışmada `sync_heartbeat_football` yazılır; uygulamadaki "veri bir süredir güncellenmedi" şeridi kalkar.
+- Kontrol (tek satır, ilk schedule'dan sonra):
+  ```sql
+  select (select count(*) from public.matches where sport_type = 'football' and status_short in ('NS', 'TBD') and kickoff_at < now() - interval '3 hours' and (updated_at is null or updated_at < kickoff_at)) as takili_futbol, (select count(*) from public.app_config c, jsonb_object_keys(c.value) k where c.key = 'stuck_failed_football') as geri_atilan, (select value #>> '{}' from public.app_config where key = 'sync_heartbeat_football') as son_nabiz;
+  ```
+  Beklenen: `takili_futbol` her schedule'dan sonra azalır (ücretli 40, ücretsiz 6 kadar), `son_nabiz` son çalışma saatidir. `geri_atilan` > 0 ise `sync-matches` logunda `takılı fikstür … yazılamadı` satırını arayın.
+
+### D5. Taşıma kodu kilidi izleme (Döngü 35)
+
+0031 `redeem_follow_transfer`, son 60 dakikada ≥ 100 hatalı deneme görünce taşımayı herkes için geçici kapatır (`busy`). `sync-matches` her `schedule` çalışmasında (yeni cron yok) son 24 saatte kilidin açık kaldığı saat sayısını loglar: `[transfer-watch] busy_hours_24h=<N> fails_24h=<F> peak_60m=<P>`. N > 3 ise satır `console.warn` ile `UYARI` içerir: kaba kuvvet denemesi ya da eşik meşru kullanıcıyı kesiyor olabilir. Elle kontrol (tek sorgu, saat başına):
+  ```sql
+  select date_trunc('hour', f.bucket) as saat, sum(f.fails) as hata, max((select sum(g.fails) from public.follow_transfer_fails g where g.bucket > f.bucket - interval '60 minutes' and g.bucket <= f.bucket)) as en_yuksek_60dk from public.follow_transfer_fails f where f.bucket > now() - interval '24 hours' group by 1 order by 1 desc;
+  ```
+  Not (Döngü 36): `busy_hours_24h` bir **alt sınırdır**. Kilit açıkken denemeler sayılmaz (yeni kova yazılmaz); kilit bir sonraki saate taştıysa o saat görünmeyebilir. Gerçek kilit süresi için `peak_60m` ve bu sorgudaki ardışık saatlere birlikte bakın.
+  Beklenen: `en_yuksek_60dk` < 100. Aynı gün 3'ten fazla saatte ≥ 100 görünüyorsa eşik (0031, sabit 100) ya da kod uzunluğu yeniden değerlendirilir; geçici çözüm gerekmez, kilit 60 dakikada kendiliğinden açılır.
 
 ## Notlar
 

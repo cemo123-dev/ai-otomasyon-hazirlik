@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { teamWeekRowLimit } from '@/lib/teamWeek';
 import { ensureSession } from '../supabase';
 import {
   type AnalysisRequestResult,
@@ -23,6 +24,7 @@ import { SHOWCASE_WINDOW_MS } from '../showcase';
 import { allFeatures, parseFootballConfig } from '../paidFeatures';
 import type { Standing } from '../standings';
 import { localizeTeams, trTeam } from '../teamNames';
+import { normalizeTransferInput, parseTransferCreate, parseTransferRedeem } from '../transfer';
 import type { DataSource, RedeemResult } from './types';
 
 // preview_status 0005_prematch.sql, halftime_* 0006_halftime.sql ile gelir.
@@ -364,6 +366,23 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       return ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
     },
 
+    async listTeamWeek(sport, teamIds, fromMs, toMs) {
+      const ids = [...new Set(teamIds)].filter(Number.isFinite).slice(0, 20);
+      if (!ids.length) return [];
+      const list = ids.join(',');
+      const { data, error } = await sb
+        .from('matches')
+        .select(LIST_COLUMNS)
+        .eq('sport_type', sport)
+        .gte('kickoff_at', new Date(fromMs).toISOString())
+        .lt('kickoff_at', new Date(toMs).toISOString())
+        .or(`home_team_id.in.(${list}),away_team_id.in.(${list})`)
+        .order('kickoff_at')
+        .limit(teamWeekRowLimit(ids.length)); // Döngü 37: takip sayısıyla ölçeklenir
+      if (error) throw error;
+      return ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
+    },
+
     async getNbaRecaps(ids) {
       const out = new Map<number, NbaRecap>();
       if (!ids.length) return out;
@@ -482,6 +501,23 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       const { data, error } = await sb.rpc('redeem_invite', { p_code: code });
       if (error) throw error;
       return data as RedeemResult;
+    },
+
+    // ── F14 (0031_follow_transfer.sql). Kurulmadıysa (PGRST202) 'unavailable': kart gizlenir / metin söyler.
+    async createFollowTransfer() {
+      if (!(await ensureSession())) return { status: 'unauthenticated' };
+      const { data, error } = await sb.rpc('create_follow_transfer');
+      if (error?.code === 'PGRST202') return { status: 'unavailable' };
+      if (error) throw error;
+      return parseTransferCreate(data);
+    },
+
+    async redeemFollowTransfer(code) {
+      if (!(await ensureSession())) return { status: 'unauthenticated' };
+      const { data, error } = await sb.rpc('redeem_follow_transfer', { p_code: normalizeTransferInput(code) });
+      if (error?.code === 'PGRST202') return { status: 'unavailable' };
+      if (error) throw error;
+      return parseTransferRedeem(data);
     },
 
     // ── F7 (0020_ai_reports.sql). Kurulmadıysa 'unavailable': sayfa "şu an alınamıyor" der, uygulama bozulmaz.

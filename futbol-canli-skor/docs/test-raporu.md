@@ -1976,3 +1976,139 @@ Yapan / zaman: test ajanı · Fri Dec 11 05:30 TSS 2026 · kapsam: Döngü 32 (G
 **Bulgu:** P0/P1/P2 yok. P3: başlama saati sonradan değişirse takvim kaydı eski kalır (bilinen sınır, spec'te belirtilmiş).
 
 **Karar:** OTA güvenli. Önceki sıranın sonuna eklenir (0029, Edge 5 fonksiyon, 0030, OTA). Bu değişiklik 0029/0030'a bağlı değil, tek başına da OTA ile gidebilir.
+
+## Döngü 26
+
+Yapan / zaman: test ajanı · Fri Dec 11 16:25 TSS 2026 · kapsam: F14 taşıma kodu + 0031_follow_transfer.sql (Döngü 33, GELISTIRMELER 3.62; prod'a uygulanmadı)
+
+**Kapılar:** tsc 0 · eslint src 0 · test:functions 445 geçti / 0 kaldı · deno check 0 · PGlite 7/7 (6s bölümü: 0031 için 25 OK; zincir, tekrar, 17→16, zincir-28…31, geri dönüş ve yeniden uygulama) · e2e transfer_ui (27 OK), settings_error_ui, quiet_hours_ui, account_ui, referrer_ui, largefont_ui, growth_largefont_ui geçti.
+
+**Doğrulananlar:**
+- Grant'ler: `create` ve `redeem` public ve anon'dan geri alınmış, yalnız authenticated çağırabiliyor. `random_code` ve `hash` yardımcıları public, anon ve authenticated'a kapalı. Tablo anon ve authenticated'a `revoke all`, RLS açık, politika yok.
+- Fonksiyonların hepsinde `search_path=''`. Çağrılar `pg_catalog`'dan: `sha256`, `gen_random_uuid`, `hashtextextended`.
+- Kod saklama: sha256 hex birincil anahtar, düz metin yok. Rastgelelik `gen_random_uuid`'den, karakter başına 16 bit, mod 31 sapması 2/65536.
+- Süre ve kullanım: 24 sa süre, tek kullanım, yeni kod öncekini iptal ediyor. Üretim 5/24 sa ve advisory kilitle sıralı.
+- Hata sınırı: 10 hata/24 sa. Sınır dolunca doğru kod da reddediliyor. Kendi kodu, süresi dolmuş ve kullanılmış kod deneme saymıyor.
+- 30 gün temizliği her çağrıda çalışıyor. Self-redeem → `self`.
+- Yarış durumu: kod satırı `FOR UPDATE` ile kilitleniyor. READ COMMITTED'da ikinci işlem kilidi bekliyor, güncel satırı yeniden okuyup `used` alıyor; çift kopya yok. PGlite tek bağlantı olduğu için bu kod incelemesiyle doğrulandı.
+- Davet ilişkisi: eski hesabın davet edeni yeni hesaba taşınıyor, eskide siliniyor (`invited_at` kalıyor). Eski hesabın davet kodu ve davetlileri taşınıyor. Yeni hesap eski hesabın koduyla girmişse davet siliniyor. Çift sayım yok. Ödül otomatik değil, lider tablosu elle (0018), yani çift ödül yok.
+- Pro, push token, bekleme listesi ve AI hakları taşınmıyor; istemci metni de bunu söylüyor.
+- 0001–0030 üstüne idempotent ve geri dönüş bloğu doğru (PGlite).
+- İstemci: alfabe dışı veya eksik kodda "Taşı" kapalı, yani biçim hatası deneme hakkı yakmıyor. Hata metinleri 7 durumu ayrı ayrı karşılıyor. Başarıda takipler, ayarlar ve davet önbelleği yenileniyor, push kaydı yapılıyor.
+
+**Bulgular**
+1. **P2 — Kaba kuvvetle davet ilişkisi kaçırma.** Hata sınırı hesap başına. Anonim hesap açmak serbest (Supabase anonim oturum IP başına ~30/sa), saldırgan her yeni hesapla 10 deneme daha alır. Alan 31^8 ≈ 8,5·10^11. N geçerli kod ve G denemede başarı olasılığı ≈ N·G/8,5·10^11: 1.000 kod ve 10^6 denemede ~%0,1. Etkisi küçük değil: kurbanın takipleri kopyalanır ve **davet kodu ile davetlileri saldırgana taşınır** (kurban fark etmez). Öneriler (biri yeter):
+   - Davet ilişkisini taşımak için eski telefonda ek onay iste.
+   - Genel (hesaptan bağımsız) saatlik `invalid` sınırı koy.
+   - Kodu 10 karaktere çıkar.
+   - Anonim oturuma captcha ekle.
+2. **P2 — 0031'siz sunucuda kart görünür.** Kart gizlenmesi ancak ilk dokunuşta (`unavailable`) oluyor; kullanıcı kartın kaybolduğunu görür, açıklama yok (e2e `?transfer=0` dokunduktan sonra ölçüyor). Sıra şart: önce 0031, sonra OTA. Ya da açılışta hafif bir varlık yoklaması.
+3. **P3 — Kilit sırası.** redeem önce kendi profilini, sonra çift kilidini ve karşı profili alıyor. A↔B eşzamanlı çapraz taşıma (ya da taşıma + davet) kilitlenmeye girebilir. Postgres bunu yakalar ve bir işlem hata alır, veri bozulmaz.
+4. **P3 — Davet döngüsü.** Eski hesabın davet edeni X, yeni hesabın davet koduyla girmişse taşıma sonrası X↔B karşılıklı davet oluşur. 0017'deki karşılıklı davet kontrolü atlanıyor. Çok nadir.
+5. **P3** — Yeni hesabın kendi davet edeni (Y) varsa, eski hesabın davet edeniyle sessizce eziliyor.
+6. **P3** — Eski telefon takipleri tutmaya devam ediyor, push iki cihaza da gider. Beklenen davranış; metinde "taşı" dense de eski telefon sessizleşmiyor.
+
+**Karar:** 0031 prod'a güvenli (P0/P1 yok). P2-1 hukuk ve ürün kararı. Sıra: 0031, sonra OTA. Deploy yok.
+
+## Döngü 27
+
+Yapan / zaman: test ajanı · Fri Dec 11 16:50 TSS 2026 · kapsam: 0031 son hali (Döngü 34, GELISTIRMELER 3.63) + TransferCard
+
+**Kapılar:** tsc 0 · eslint 0 · test:functions 445 geçti / 0 kaldı · PGlite 7/7 (zincir 650 OK; 0031 için 38 OK, yeni genel sayaç ve davet testleri dahil) · e2e transfer_ui (34 OK), settings_error_ui, referrer_ui, account_ui, growth_largefont_ui geçti. Native fark yok (expo-clipboard eklenmedi; package.json yalnız e2e satırı).
+
+**Doğrulananlar:**
+- Kod 10 karakter, 31^10 ≈ 8,2·10^14. Rastgelelik sha256(iki uuid) = 32 bayt, karakter başına 2 bayt (20 bayt kullanılıyor), mod 31 sapması ihmal edilebilir.
+- `follow_transfer_fails`: RLS açık, politika yok, anon ve authenticated'a `revoke all`. İstemci okuyamıyor ve yazamıyor (PGlite). Yalnız security definer RPC yazıyor.
+- Genel sınır: son 60 dk'da 100 hata → herkes için `busy`, doğru kod da. `busy`'de hesap sayacı artmıyor. 60 dk sonra açılıyor. 1 günden eski kovalar siliniyor.
+- Kaba kuvvet bütçesi: saatte en çok 100, yılda ~10^-6 isabet. P2-1 (davet kaçırma) kapandı.
+- Davet kuralları:
+  - Yeni hesabın mevcut davet edeni korunuyor; eskininki her durumda siliniyor, yani tek sayım.
+  - Karşılıklı davet aktarılmıyor (aday kontrolü + 3. adım bekçisi).
+  - Yeni hesap eski hesabın koduyla girmişse davet siliniyor.
+  - Çift sayım yok, iki kişilik döngü yok (PGlite P3 testleri). 3'lü halka 0017'deki gibi kabul edilen risk.
+- Geri dönüş `follow_transfer_fails`'ı kaldırıyor. 0001–0030 üstüne tekrar ve zincir uygulaması ile geri dönüş sonrası yeniden uygulama OK.
+- TransferCard:
+  - Web'de `navigator.clipboard`, "Kopyalandı ✓" 2,5 sn görünüyor. Native'de `Share.share`; Android ve iOS sayfasında "Kopyala" var.
+  - Kod metni `selectable`. Kopyala düğmesi 44 px.
+  - Busy metni: "Taşıma şu an geçici olarak kapalı. Biraz sonra tekrar dene."
+  - Pasif "Taşı": surfaceAlt zemin + textDim metin, opaklık 1, `accessibilityState.disabled`.
+
+**Bulgular**
+1. **P2 — Genel sınır ucuz bir hizmet engelleme (DoS) yüzeyi.** "Saldırgan en çok 1 saat kilitler" yalnız tek seferlik saldırı için doğru. Busy açılınca saldırgan saatte 100 hatalı deneme daha gönderir (~10 anonim hesap/sa, IP başına anonim oturum sınırının altında) ve özelliği süresiz kapalı tutar. Takip ya da davet sızmaz, yalnız taşıma girişi kapanır. Kabul edilebilir, ama izlenmeli: `follow_transfer_fails` için günlük kontrol ya da uyarı (ör. günde > 3 busy saati).
+2. P3 — Native'de düğme "Kopyala" diyor ama paylaşım sayfası açılıyor. Metin "Kopyala / Paylaş" olabilir. Web'de güvensiz bağlamda (http) `clipboard` yok → `Share` dener; hata olursa geri bildirim yok (kod seçilebilir, kabul).
+3. P3 — 60 dk penceresi 10 dk kovalarla ölçülüyor, etkin pencere 50–60 dk. Önemsiz.
+
+**Karar:** 0031 prod'a uygulanmaya hazır: **evet**. P0/P1 yok. Sıra değişmedi: 0031, sonra OTA (0031 yokken kart ilk dokunuşa kadar görünür).
+
+## Döngü 28
+
+Yapan / zaman: test ajanı · Fri Dec 11 21:40 TSİ 2026 (18:38Z) · kapsam: Döngü 35 (GELISTIRMELER 3.64)
+
+**Kapılar:** tsc 0 · eslint 0 · test:functions 459 geçti / 0 kaldı · deno check 0 · PGlite 7/7 · e2e transfer_ui, stale_banner_ui geçti · calendar_ui 1 FAIL ("başlangıç ≈ şimdi + 3 sa"; bulgu 4, test saatine bağlı, ürün hatası değil).
+
+**1. transferWatch:**
+- Kural, kova bazında 0031 ile aynı: kova S için S−50…S toplamı ≥ 100, yani S süresince `bucket > t−60dk` kümesinin aynısı.
+- Fark (P3): busy açıkken RPC hata saymadığı için sonraki kovalar boş ve haritada yok. Kilidin taştığı bir sonraki UTC saati sayılmıyor, yani `busyHours` bir alt sınır. Tekrarlanan saldırıda her tetik bir kova ürettiği için uyarı yine çalışır.
+- `try/catch` içinde, hiçbir yolda fırlatmıyor. Tablo yoksa (42P01/PGRST205) sessiz.
+- Yalnız `schedule` modunda çalışıyor. Atlanan çalışmada `await` ediliyor, normal yolda `Promise.all([task, watch])` ile `waitUntil`'e veriliyor; `task`'ın kendi `.catch`'i var. Senkronu bozmuyor.
+- 24 sa okuma ~150 satır.
+
+**2. stuckFixtures demotion:**
+- `app_config` `stuck_failed_{spor}` = {id: ms}. Kayıtlar 3 gün sonra düşüyor, en çok 200 tutuluyor (en yeni hatalar).
+- Okuma hatasında demotion yok ve kayıt yazılmıyor (`failsOk=false`), eski davranış sürüyor. Yazma hatası yalnız uyarı.
+- Kayıt yarışı: aynı sporun iki eşzamanlı schedule'ında son yazan kazanır. En kötü durumda bir hata kaydı kaybolur, zararsız. Sporların anahtarları ayrı.
+- Seçim çıktısı her durumda yeniden eskiye. Hatalı id'ler kuyruğun sonuna itiliyor, rotasyonda yine deneniyor.
+- sync-matches ve sync-nba ikisi de `loadFails`/`saveFails` ile bağlı.
+- P3: iki dosyadaki `touch` kendi hatasını yutuyor, bu yüzden `touchedOk` hep true. Damgalanamayan id'ler de "bitti" sayılıp kayıttan siliniyor. Etkisi yok: bunlar zaten demotion listesinde değil.
+
+**3. Takvim kaydı:**
+- AsyncStorage `skor.calendarAdded.v1`, bozuk JSON → {}. Okuma ve yazma hataları yutuluyor.
+- Karşılaştırma an üzerinden (`Date.parse`): "+00:00" ile "Z" eşit.
+- 100 sınırı başlama saati en yakın olanları tutuyor; 1 günden eski kayıt düşüyor.
+- P3: 100 ileri tarihli kayıt doluyken daha uzak bir maç eklenirse yeni kayıt hemen düşer ve "eklendi ✓" görünmez. Pratikte zor.
+- P3: maç ertelenir (PST) ya da saati TBD olursa düğme gizleniyor (`canAddToCalendar` yalnız NS). "Saat değişti" uyarısı tam da bu durumda görünmüyor.
+- Not: `numberOfLines` kaldırıldı (tasarım tur 15).
+
+**4. ucretli-gecis.md:**
+- A4/B9/B11 cron tablosu prod ile birebir: 14 satır, `nba-sync-tick 2-59/5`, eski `nba-sync-live` yok, schedule'lar aynı (cron.job SELECT).
+- D4 SQL'i kodla uyumlu: 3 sa, NS/TBD, `updated_at < kickoff_at`. D5 sorgusu 0031 penceresiyle aynı.
+- **P1 (doküman/operasyon):** "Durum (Döngü 35): üretimde 0001–0031 uygulandı; … A3b (0028) yapıldı" **yanlış**. Prod'da `football_paid_config()` yok, `app_config_touch_updated_at` fonksiyonu ve tetikleyicisi yok. 0029, 0030 ve 0031 var. Ödeme günü bu cümleye güvenilirse A3b atlanır ve [K-API] özellik bayrakları ile plan doğrulaması çalışmaz. Düzelt: "0028 HENÜZ UYGULANMADI; A3b ödeme gününden önce şart".
+
+**5. teamWeek.ts:** saf iskelet, hiçbir yerden içe aktarılmıyor, çalışma zamanı etkisi yok. Deno testi var.
+
+**Diğer:** P3: calendar_ui "başlangıç ≈ şimdi + 3 sa" kontrolü saat ~20:50 TSİ'den sonra kırılıyor. Mock `clampToToday` saati 23:55 TSİ'ye sıkıştırıyor (20:55Z); test saatine bağlı kararsız test. Testte tolerans ya da clamp'e göre beklenti gerekli.
+
+**Karar:** sync-matches ve sync-nba deploy güvenli: **evet** (P0 yok; P1 yalnız doküman ve operasyon).
+
+## Döngü 29
+
+Yapan / zaman: test ajanı · Sun Dec 13 04:50 TSİ 2026 · kapsam: Döngü 36 (GELISTIRMELER 3.65; F15 Takımının haftası kartı, takvim kayıt biçimi ve PST/TBD/CANC notu)
+
+**Kapılar:** tsc 0 · eslint 0 · test:functions 464 geçti / 0 kaldı (+ yeni `tests/teamWeek_d29.test.ts` 4 geçti) · deno check 0 · PGlite 7/7 · e2e team_week_ui (24 OK), calendar_ui (33 sn, gece yarısı beklemesi tetiklenmedi), night_recap_ui, stale_banner_ui, cache_ui, home_error_ui, skeleton_ui, largefont_ui, nba_ui, teams_ui geçti.
+
+**listTeamWeek (prod, yalnız SELECT):**
+- `matches` RLS: "herkes okur", SELECT, anon ve authenticated, `true`. İkisi de okuyabiliyor.
+- `home_team_id` ve `away_team_id` LIST_COLUMNS'ta var. `(sport_type, home_team_id)` ve `(sport_type, away_team_id)` indeksleri var, `or(...in...)` sorgusu indeksli.
+- `sport_type` eşitliği futbolu ve NBA'i ayırıyor. Sorgu en çok 20 kimlik alıyor, ±7 gün, `order kickoff_at`, `limit 40`.
+- Prod: futbolda kimliği eksik satır 0/93, NBA'de 3/75. `team_follows` şu an boş. Askı sürdüğü için ±7 günde satır yok, kart gizli (doğru).
+
+**G/B/M:** deplasmanda gf/ga yönü doğru (d29 testi + e2e "@ … 0-0"). AET skoru uzatmayı içeriyor. NBA'de beraberlik yok; NBA özeti B'yi göstermiyor.
+
+**Bayat tespiti:** pencerede ≥ 3 sa geçmiş NS/TBD ya da skoru eksik biten maç varsa nötr not çıkıyor; yarım özet gösterilmiyor. Not soluk renkte (e2e).
+
+**Hata yolları:** sorgu hatasında kart sessizce gizli, liste duruyor. Takip yoksa, NBA sekmesinde futbol takımı için ya da Yarın şeridinde kart yok. Spor değişiminde eski kart görünmüyor (`tag`).
+
+**Takvim:**
+- Döngü 35 biçimi (`{id: iso}`) okunuyor ve `{k, a: 0}` olarak çevriliyor. Yeni biçim `{k, a}`.
+- 100 sınırı aşılınca en eski eklenen düşüyor; yeni kayıt her durumda kalıyor. Döngü 28'deki P3 kapandı.
+- PST/TBD/CANC'te düğme yerine not çıkıyor ("Takvimdeki kaydı sil.").
+- calendar_ui beklentisi `clampToToday` kuralıyla hesaplanıyor. Yalnız 23:50–24:00 TSİ arasında gece yarısına kadar (en çok ~10 dk) bekleniyor; diğer saatlerde süre değişmiyor (bu çalıştırmada 33 sn). Döngü 28'deki kararsız test kapandı.
+
+**Bulgular (P0/P1/P2 yok)**
+1. P3 — PEN: API skoru penaltıları içermiyor. Penaltılarla tur atlayan takım "B" görünüyor (kupa maçları). `period_scores`/penaltı alanı varsa G/M'ye çevrilebilir, ya da "B (pen.)" etiketi kullanılabilir. Davranış testi: d29.
+2. P3 — 40 satır sınırı: çok takım izleyen kullanıcıda (20 takım × ±7 gün) en eski satırlar önce gelir, en yeni geçmiş maçlar ve sıradaki maçlar kesilebilir. Haftalık sonuç bu durumda eksik sayılır ve kesildiği bilinmez. Takım başına sorgu ya da daha yüksek sınır önerilir.
+3. P3 — Satırda yalnız bir taraf kimliksizse (prod NBA 3 satır) ve izlenen takım o tarafsa ad yedeğine düşülmüyor, maç sayılmıyor (d29 testi).
+4. P3 — NBA ertelemesi `normalizeStatus` ile NS kalıyor. Takvim PST notu NBA'de hiç çıkmaz, eski saat "eklendi ✓" görünür. Futbolda ABD/AWD/WO da not dışında.
+5. P3 — `nightHeader` memo'su artık `nowMs`'e bağlı, liste başlığı dakikada bir yeniden çiziliyor. Performans etkisi küçük.
+
+**Karar:** OTA için hazır: **evet**. Migration ve deploy gerekmiyor (kart mevcut `matches` okuma politikasını kullanıyor). Native fark yok.

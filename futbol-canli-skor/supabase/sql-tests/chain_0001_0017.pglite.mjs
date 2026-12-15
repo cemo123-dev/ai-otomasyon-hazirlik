@@ -95,7 +95,7 @@ async function applyAll(order, label) {
 // 1) Tam zincir sırayla
 const db = await applyAll(files, 'zincir');
 // 2) 0015–0021 ikinci kez (idempotent)
-if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_', '0028_', '0029_', '0030_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
+if (!['0019_', '0020_', '0021_', '0023_', '0024_', '0025_', '0026_', '0027_', '0028_', '0029_', '0030_', '0031_'].every((p) => files.some((x) => x.startsWith(p)))) fails++;
 for (const f of files.filter((x) => /^(001[5-9]|002[0-9]|003[0-9])_/.test(x))) {
   const r = await db.exec(prep(readFileSync(new URL(f, DIR), 'utf8'))).then(() => 'ok', (e) => e.message);
   if (r !== 'ok') fails++;
@@ -932,6 +932,149 @@ expect('0030 GERİ DÖNÜŞ: hatasız, 6 parametre, kolonlar yok', await db30.ex
   (e) => e.message), (g) => g?.n === '6' && g?.c === 0);
 expect('0030 geri dönüşten sonra yeniden uygulanabilir', await db30.exec(prep(src30)).then(async () => (await db30.query(
   `select string_agg(pronargs::text, ',') n from pg_proc where proname = 'set_notification_prefs'`)).rows[0]?.n, (e) => e.message), (n) => n === '9');
+
+// ─────────────────────────────────────────────── 6s) 0031 taşıma kodu (F14, Döngü 33, GELISTIRMELER 3.62)
+const F31 = files.find((x) => /^0031_/.test(x));
+const src31 = readFileSync(new URL(F31, DIR), 'utf8');
+const [TA, TB, TC, TI, TD, TE] = [3101, 3102, 3103, 3104, 3105, 3106].map(U);
+await db.exec(`reset role; insert into auth.users (id) values ('${TA}'), ('${TB}'), ('${TC}'), ('${TI}'), ('${TD}'), ('${TE}') on conflict do nothing;
+  insert into public.profiles (id, invite_code) values ('${TI}', 'QWERTY'), ('${TA}', 'ASDFGH'), ('${TB}', 'ZXCVBN') on conflict (id) do update set invite_code = excluded.invite_code;
+  update public.profiles set invited_by = '${TI}', invited_at = now() - interval '3 days', invite_active_at = now() where id = '${TA}';
+  insert into public.profiles (id, invited_by, invited_at) values ('${TC}', '${TA}', now()) on conflict (id) do update set invited_by = excluded.invited_by, invited_at = excluded.invited_at;
+  insert into public.team_follows (user_id, sport_type, team_id, team_name) values ('${TA}', 'football', 10, 'T10'), ('${TA}', 'nba', 20, 'T20'), ('${TB}', 'football', 10, 'T10');
+  insert into public.match_follows (user_id, fixture_id, source) values ('${TA}', 2990001, 'manual'), ('${TA}', 2990006, 'team');
+  insert into public.match_unfollows (user_id, fixture_id) values ('${TA}', 2990002);
+  insert into public.notification_prefs (user_id, kickoff, quiet_enabled, quiet_start, quiet_end) values ('${TA}', false, true, 1320, 420)`);
+const CREATE = 'select public.create_follow_transfer() r';
+const REDEEM = (c) => `select public.redeem_follow_transfer('${c}') r`;
+const tr1 = async (role, uid, sql) => { const g = await run(role, uid, sql); return Array.isArray(g) ? g[0]?.r : g; };
+const c1 = await tr1('authenticated', TA, CREATE);
+expect('0031: kod 10 karakter (Döngü 34), karışan harf yok, 24 sa', c1, (g) => g?.status === 'ok' && /^[A-HJKMNP-Z2-9]{10}$/.test(g.code)
+  && Math.abs(Date.parse(g.expires_at) - Date.now() - 24 * 3600_000) < 60_000);
+expect('0031: kod düz metin saklanmaz, sha256 hex saklanır', (await run(null, null,
+  `select (select count(*)::int from public.follow_transfers where code_hash = '${c1?.code}') plain,
+          (select count(*)::int from public.follow_transfers where code_hash = encode(sha256(convert_to('${c1?.code}', 'UTF8')), 'hex')) hashed`))[0],
+  (g) => g?.plain === 0 && g?.hashed === 1);
+expect('0031: istemci tabloyu okuyamaz', await run('authenticated', TA, 'select * from public.follow_transfers'), denied);
+expect('0031: anon kod üretemez', await run('anon', null, CREATE), denied);
+expect('0031: oturumsuz → unauthenticated', await tr1('authenticated', null, CREATE), (g) => g?.status === 'unauthenticated');
+const c2 = await tr1('authenticated', TA, CREATE);
+expect('0031: yeni kod öncekini geçersiz kılar', await tr1('authenticated', TB, REDEEM(c1?.code)), (g) => g?.status === 'used');
+for (let i = 0; i < 3; i++) await tr1('authenticated', TA, CREATE);
+expect('0031: üretim 24 sa\'te en çok 5', await tr1('authenticated', TA, CREATE), (g) => g?.status === 'rate_limited');
+// c2 artık geçersiz (sonraki üretimler iptal etti): son geçerli kodu yeniden üretmek yerine iptali geri al
+await db.exec(`reset role; update public.follow_transfers set revoked_at = null where code_hash = encode(sha256(convert_to('${c2?.code}', 'UTF8')), 'hex');
+  update public.follow_transfers set revoked_at = now() where user_id = '${TA}' and code_hash <> encode(sha256(convert_to('${c2?.code}', 'UTF8')), 'hex')`);
+expect('0031: kendi kodu → self (deneme saymaz)', await tr1('authenticated', TA, REDEEM(c2?.code)), (g) => g?.status === 'self');
+const fmt = `${c2?.code.slice(0, 5).toLowerCase()}-${c2?.code.slice(5)}`;
+expect('0031: küçük harf + tire ile kullanım → ok (takım 1 yeni, maç 2, tercih)', await tr1('authenticated', TB, REDEEM(` ${fmt} `)),
+  (g) => g?.status === 'ok' && g.teams === 1 && g.matches === 2 && g.prefs === true);
+expect('0031: takipler, kaynak, bırakılanlar, tercihler kopyalandı', (await run(null, null,
+  `select (select string_agg(sport_type || team_id, ',' order by sport_type) from public.team_follows where user_id = '${TB}') t,
+          (select string_agg(fixture_id || source, ',' order by fixture_id) from public.match_follows where user_id = '${TB}') m,
+          (select count(*)::int from public.match_unfollows where user_id = '${TB}' and fixture_id = 2990002) u,
+          (select kickoff::text || quiet_enabled::text || quiet_start || '-' || quiet_end from public.notification_prefs where user_id = '${TB}') p`))[0],
+  (g) => g?.t === 'football10,nba20' && g?.m === '2990001manual,2990006team' && g?.u === 1 && g?.p === 'falsetrue1320-420');
+expect('0031: eski hesap değişmedi (kopya)', (await run(null, null,
+  `select (select count(*)::int from public.team_follows where user_id = '${TA}') t, (select count(*)::int from public.match_follows where user_id = '${TA}') m`))[0],
+  (g) => g?.t === 2 && g?.m === 2);
+expect('0031: davet ilişkisi TAŞINDI (sayaç iki kez saymaz)', (await run(null, null,
+  `select (select invited_by::text from public.profiles where id = '${TB}') b_by, (select invited_by::text from public.profiles where id = '${TA}') a_by,
+          (select invited_at is not null from public.profiles where id = '${TA}') a_at, (select invited_by::text from public.profiles where id = '${TC}') c_by,
+          (select invite_code from public.profiles where id = '${TB}') b_code, (select invite_code from public.profiles where id = '${TA}') a_code,
+          (select count(*)::int from public.profiles where invited_by = '${TI}') i_total`))[0],
+  (g) => g?.b_by === TI && g?.a_by === null && g?.a_at === true && g?.c_by === TB && g?.b_code === 'ASDFGH' && g?.a_code === null && g?.i_total === 1);
+expect('0031: tek kullanımlık (ikinci kullanım → used)', await tr1('authenticated', TD, REDEEM(c2?.code)), (g) => g?.status === 'used');
+const cE = await tr1('authenticated', TE, CREATE);
+await run(null, null, `update public.follow_transfers set expires_at = now() - interval '1 second' where user_id = '${TE}'`);
+expect('0031: süresi dolmuş → expired', await tr1('authenticated', TD, REDEEM(cE?.code)), (g) => g?.status === 'expired');
+await run(null, null, `update public.follow_transfers set expires_at = now() + interval '1 hour' where user_id = '${TE}'`);
+const bad = ['ABCDEFGH', 'ABCDEFGHJKM', 'ABCDE-FGHJI', '2222222222', '3333333333', '4444444444', '5555555555', '6666666666', '7777777777', '8888888888'];
+const badRes = [];
+for (const c of bad) badRes.push((await tr1('authenticated', TD, REDEEM(c)))?.status);
+expect('0031: hatalı / biçim dışı kod → invalid (10 deneme)', badRes, (g) => g.every((x) => x === 'invalid'));
+expect('0031: 10 hatadan sonra geçerli kod da rate_limited (kaba kuvvet)', await tr1('authenticated', TD, REDEEM(cE?.code)), (g) => g?.status === 'rate_limited');
+await run(null, null, `update public.profiles set transfer_fail_at = now() - interval '25 hours' where id = '${TD}'`);
+expect('0031: 24 sa sonra yeniden denenebilir', await tr1('authenticated', TD, REDEEM(cE?.code)), (g) => g?.status === 'ok');
+expect('0031: başarıda hata sayacı sıfırlanır', (await run(null, null, `select transfer_fail_count n from public.profiles where id = '${TD}'`))[0]?.n, (n) => n === 0);
+expect('0031: yeni hesap eski hesabın davet koduyla girmişse davet silinir (aynı kişi)', await (async () => {
+  const [X, Y] = [U(3107), U(3108)];
+  await db.exec(`reset role; insert into auth.users (id) values ('${X}'), ('${Y}') on conflict do nothing;
+    insert into public.profiles (id, invite_code) values ('${X}', 'PXKMNB') on conflict (id) do update set invite_code = excluded.invite_code;
+    insert into public.profiles (id, invited_by, invited_at) values ('${Y}', '${X}', now()) on conflict (id) do update set invited_by = excluded.invited_by`);
+  const c = await tr1('authenticated', X, CREATE);
+  const r = await tr1('authenticated', Y, REDEEM(c?.code));
+  return [r?.status, (await run(null, null, `select invited_by::text b, invite_code k from public.profiles where id = '${Y}'`))[0]];
+})(), (g) => g[0] === 'ok' && g[1]?.b === null && g[1]?.k === 'PXKMNB');
+await run(null, null, `update public.follow_transfers set created_at = now() - interval '31 days' where user_id = '${TE}'`);
+await tr1('authenticated', TC, CREATE);
+// Döngü 34 P2-1: hesaptan bağımsız genel sınır (son 60 dk'da 100 hatalı kod → herkes için 'busy', doğru kod da)
+const fails31 = async () => (await run(null, null, `select coalesce(sum(fails), 0)::int n from public.follow_transfer_fails where bucket > now() - interval '60 minutes'`))[0]?.n;
+const before34 = await fails31();
+await tr1('authenticated', TC, REDEEM('ZZZZZ-ZZZZZ'));
+expect('0031 genel sayaç: hatalı kod hesaptan bağımsız sayılır (10 dk kova)', [before34, await fails31()], (g) => g[1] === g[0] + 1 && g[0] >= 10);
+expect('0031 genel sayaç: istemci okuyamaz / yazamaz', await run('authenticated', TC, 'select * from public.follow_transfer_fails'), denied);
+const cG = await tr1('authenticated', TE, CREATE);
+await db.exec(`reset role; insert into public.follow_transfer_fails (bucket, fails) values (now() - interval '50 minutes', 200)`);
+const [G1, G2] = [U(3109), U(3110)];
+await db.exec(`reset role; insert into auth.users (id) values ('${G1}'), ('${G2}') on conflict do nothing`);
+expect('0031 genel sınır: yeni anonim hesap da doğru kodla busy (kaba kuvvet kaçırma kapalı)', await tr1('authenticated', G1, REDEEM(cG?.code)), (g) => g?.status === 'busy');
+expect('0031 genel sınır: hesap sayacı artmaz (deneme değerlendirilmedi)', (await run(null, null, `select transfer_fail_count n from public.profiles where id = '${G1}'`))[0]?.n ?? 0, (n) => n === 0);
+await db.exec(`reset role; update public.follow_transfer_fails set bucket = now() - interval '61 minutes' where fails = 200`);
+expect('0031 genel sınır: 60 dk sonra açılır', await tr1('authenticated', G1, REDEEM(cG?.code)), (g) => g?.status === 'ok');
+await db.exec(`reset role; update public.follow_transfer_fails set bucket = now() - interval '25 hours' where fails = 200`);
+await tr1('authenticated', G2, REDEEM('YYYYY-YYYYY'));
+expect('0031 genel sayaç: 1 günden eski kova silinir', (await run(null, null, `select count(*)::int n from public.follow_transfer_fails where fails = 200`))[0]?.n, (n) => n === 0);
+// Döngü 34 P3: yeni hesabın mevcut davet edeni korunur; karşılıklı davet aktarılmaz (0017)
+expect('0031 P3: yeni hesabın mevcut davet edeni KORUNUR, eskininki silinir (tek sayım)', await (async () => {
+  const [O, N, I1, I2] = [U(3111), U(3112), U(3113), U(3114)];
+  await db.exec(`reset role; insert into auth.users (id) values ('${O}'), ('${N}'), ('${I1}'), ('${I2}') on conflict do nothing;
+    insert into public.profiles (id) values ('${I1}'), ('${I2}') on conflict do nothing;
+    insert into public.profiles (id, invited_by, invited_at) values ('${O}', '${I1}', now()), ('${N}', '${I2}', now())
+      on conflict (id) do update set invited_by = excluded.invited_by, invited_at = excluded.invited_at`);
+  const c = await tr1('authenticated', O, CREATE);
+  const r = await tr1('authenticated', N, REDEEM(c?.code));
+  const g = (await run(null, null, `select (select invited_by::text from public.profiles where id = '${N}') n, (select invited_by::text from public.profiles where id = '${O}') o`))[0];
+  return [r?.status, g?.n === I2, g?.o === null];
+})(), (g) => g[0] === 'ok' && g[1] && g[2]);
+expect('0031 P3: karşılıklı davet aktarılmaz (eskinin davet edeni yeni hesabın davetlisi)', await (async () => {
+  const [O, N, X] = [U(3115), U(3116), U(3117)];
+  await db.exec(`reset role; insert into auth.users (id) values ('${O}'), ('${N}'), ('${X}') on conflict do nothing;
+    insert into public.profiles (id) values ('${N}') on conflict do nothing;
+    insert into public.profiles (id, invited_by, invited_at) values ('${X}', '${N}', now()) on conflict (id) do update set invited_by = excluded.invited_by;
+    insert into public.profiles (id, invited_by, invited_at) values ('${O}', '${X}', now()) on conflict (id) do update set invited_by = excluded.invited_by`);
+  const c = await tr1('authenticated', O, CREATE);
+  const r = await tr1('authenticated', N, REDEEM(c?.code));
+  const g = (await run(null, null, `select (select invited_by::text from public.profiles where id = '${N}') n, (select invited_by::text from public.profiles where id = '${O}') o`))[0];
+  return [r?.status, g?.n, g?.o];
+})(), (g) => g[0] === 'ok' && g[1] === null && g[2] === null);
+expect('0031 P3: davetli yeni hesaba geçince oluşan karşılıklılık da sayılmaz', await (async () => {
+  const [O, N, Y] = [U(3118), U(3119), U(3120)];
+  await db.exec(`reset role; insert into auth.users (id) values ('${O}'), ('${N}'), ('${Y}') on conflict do nothing;
+    insert into public.profiles (id, invite_code) values ('${O}', 'HJKMNP') on conflict (id) do update set invite_code = excluded.invite_code;
+    insert into public.profiles (id, invited_by, invited_at) values ('${Y}', '${O}', now()) on conflict (id) do update set invited_by = excluded.invited_by;
+    insert into public.profiles (id, invited_by, invited_at) values ('${N}', '${Y}', now()) on conflict (id) do update set invited_by = excluded.invited_by`);
+  const c = await tr1('authenticated', O, CREATE);
+  const r = await tr1('authenticated', N, REDEEM(c?.code));
+  const g = (await run(null, null, `select (select invited_by::text from public.profiles where id = '${N}') n, (select invited_by::text from public.profiles where id = '${Y}') y`))[0];
+  return [r?.status, g?.n, g?.y === N];
+})(), (g) => g[0] === 'ok' && g[1] === null && g[2] === true);
+expect('0031: KVKK 30 gün sonra satır silinir', (await run(null, null, `select count(*)::int n from public.follow_transfers where user_id = '${TE}' and created_at < now() - interval '30 days'`))[0]?.n, (n) => n === 0);
+expect('0031: security definer + search_path boş; yardımcılar istemciye kapalı', (await db.query(
+  `select bool_and(prosecdef) filter (where proname in ('create_follow_transfer', 'redeem_follow_transfer')) d,
+          bool_and(proconfig[1] = 'search_path=""') s,
+          bool_or(has_function_privilege('authenticated', p.oid, 'execute')) filter (where proname like 'follow_transfer_%') h
+     from pg_proc p where proname in ('create_follow_transfer', 'redeem_follow_transfer', 'follow_transfer_random_code', 'follow_transfer_hash')`)).rows[0],
+  (g) => g?.d === true && g?.s === true && g?.h === false);
+expect('0031: begin/commit tek işlem', [/^begin;$/m.test(src31), /^commit;$/m.test(src31)], (g) => g[0] && g[1]);
+const rb31 = src31.slice(src31.lastIndexOf('GERİ DÖNÜŞ')).split('\n').slice(1)
+  .filter((l) => l.startsWith('--   ')).map((l) => l.slice(5)).join('\n');
+const db31 = await applyAll(files, 'zincir-31');
+expect('0031 GERİ DÖNÜŞ: hatasız, tablo / fonksiyon / kolon yok', await db31.exec(rb31).then(async () => (await db31.query(
+  `select to_regclass('public.follow_transfers') is null and to_regclass('public.follow_transfer_fails') is null t, to_regprocedure('public.redeem_follow_transfer(text)') is null r,
+          (select count(*)::int from information_schema.columns where table_name = 'profiles' and column_name like 'transfer_fail_%') c`)).rows[0],
+  (e) => e.message), (g) => g?.t === true && g?.r === true && g?.c === 0);
+expect('0031 geri dönüşten sonra yeniden uygulanabilir', await db31.exec(prep(src31)).then(() => 'ok', (e) => e.message), (g) => g === 'ok');
 
 console.log(fails ? `\n${fails} BAŞARISIZ` : '\nTümü geçti');
 process.exit(fails ? 1 : 0);
