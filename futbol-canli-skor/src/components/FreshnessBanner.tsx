@@ -1,4 +1,5 @@
-import type { StyleProp, ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { HelpButton } from '@/components/HelpButton';
 import { InfoStrip } from '@/components/ui';
 import { freshnessBody, type Freshness } from '@/lib/freshness';
 
@@ -18,14 +19,15 @@ export function FreshnessBanner({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <InfoStrip
-      style={style}
-      title="Skorlar gecikmiş olabilir"
-      body={freshnessBody(freshness, nowMs)}
-      onClose={onClose}
-      // Tasarım tur 12 T12-2: nötr şerit + 🕒 ("Liste yenilenemedi" turuncu ⚠ bandından ayrışsın)
-      tone="info"
-      testID="freshness-banner"
-    />
+    <View style={style}>
+      <InfoStrip
+        title="Skorlar gecikmiş olabilir"
+        body={freshnessBody(freshness, nowMs)}
+        onClose={onClose}
+        tone="info"
+        testID="freshness-banner"
+      />
+      <HelpButton banner />
+    </View>
   );
 }

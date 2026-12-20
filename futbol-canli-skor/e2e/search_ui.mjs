@@ -64,7 +64,7 @@ const type = async (p, q) => {
   check('"ege anadolu" → iki sözcük aynı maçta değil → sonuç yok', !(await vis(p, 'Ege Yıldızı')) && !(await vis(p, 'Anadolu Gücü')));
   const empty = (await p.getByText(/için maç bulunamadı$/).first().textContent().catch(() => '')) ?? '';
   check(`boş durum başlığı "${empty}"`, empty === '“ege anadolu” için maç bulunamadı');
-  check('boş durum açıklaması', (await p.getByText('Takım ya da lig adını kontrol et. Arama yalnız bugün listesinde ve seçili filtrede yapılır.').count()) === 1);
+  check('boş durum açıklaması', await vis(p, 'Yüklü günlerde eşleşme yok. Takım ya da lig adını kontrol et.'));
   await p.screenshot({ path: OUT + 'search1-bos.png' });
   await p.getByRole('button', { name: 'Aramayı temizle' }).first().click();
   await p.waitForTimeout(250);
@@ -88,6 +88,23 @@ const type = async (p, q) => {
   await p.waitForTimeout(300);
   const nba = await p.locator('text=/Monarchs/').count();
   check(`NBA: "monarchs" → ${nba} eşleşme, ilgisiz takım yok`, nba > 0 && !(await vis(p, 'Desert Vipers')));
+  await p.close();
+}
+
+{
+  const p = await page('/');
+  await p.getByText('Biten', { exact: true }).first().click();
+  await p.getByTestId('search-toggle').click();
+  await type(p, 'anadolu gucu');
+  await p.getByTestId('search-day-0').click({ timeout: 5000 });
+  check('Filtreyi genişletince sorgu korunur', await p.getByTestId('search-input').inputValue() === 'anadolu gucu');
+  check('Canlı maç Tümü listesinde görünür', await vis(p, 'Anadolu Gücü'));
+  await p.getByTestId('search-toggle').click();
+  await p.getByRole('tab', { name: /^Yarın/ }).click();
+  await p.getByTestId('search-toggle').click();
+  await type(p, 'anadolu gucu');
+  await p.getByTestId('search-day-0').click({ timeout: 5000 });
+  check('Yarın listesinden bugünkü eşleşmeye geçilir', await vis(p, 'Anadolu Gücü'));
   await p.close();
 }
 

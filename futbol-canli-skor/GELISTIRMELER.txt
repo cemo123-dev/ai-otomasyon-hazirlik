@@ -2321,6 +2321,16 @@ google-services.json           Firebase (Android FCM) yapılandırması
        Gerçek OpenFootball ve OpenLigaDB, sahte Supabase ile 28 satır (5 sonuç). Türkiye 2026–27 dosyası 404.
        football-data.org yalnızca taklit yanıtlarla sınandı. Üretime uygulanmadı.
 
+3.71 Günler arası arama, yardım ve Google Play edinim deneyi (Döngü 42)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 10.03–10.07. Codex arama, entegrasyon ve test.
+       Hume, Tesla ve Dewey rakip, pazar ve UX incelemeleri. Epicurus yardım ekranı ve tarayıcı testi.
+     - Sonuç yoksa yüklü diğer günlerdeki eşleşme sayıları sunulur. Seçim sorguyu korur ve Tümü'ne geçer.
+       Ek spor API çağrısı yok. Gece yarısını geçen canlı maç bugünkü aramada da bulunur.
+     - N7 Ayarlar ve gecikme uyarısından açılan Yardım ve SSS. Yedek liste, bildirim ve takip taşıma açıklamaları.
+     - docs/d42-*.md içinde rakip ve pazar notları, UX öncelikleri, iki video ve kapalı test daveti.
+     - TypeScript, ESLint, 501 Deno testi ve Playwright web önizlemesinde search_ui, help_ui, stale_banner_ui geçti.
+       Gerçek cihaz ve kullanıcı edinimi ölçümü yapılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

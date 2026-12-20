@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { FollowErrorNotice } from '@/components/FollowErrorNotice';
+import { HelpButton } from '@/components/HelpButton';
 import { InviteCard } from '@/components/InviteCard';
 import { WaitlistSettingsCard } from '@/components/ProWaitlist';
 import { TeamLogo } from '@/components/TeamLogo';
@@ -103,6 +104,7 @@ export default function SettingsScreen() {
       <Text style={styles.intro}>
         Skor+ her kornerde değil, yalnız önemli anlarda bildirim gönderir. Bildirimler yalnız 🔔 ile takip ettiğin maçlar için gelir.
       </Text>
+      <HelpButton />
       <FollowErrorNotice />
       {loadError ? (
         // Tasarım tur 2 R-2: ana ekrandaki "Liste yenilenemedi" bandıyla aynı iskelet

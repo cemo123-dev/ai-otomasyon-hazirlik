@@ -32,6 +32,25 @@ export function matchesSearch(m: Searchable, tokens: string[]): boolean {
   return tokens.every((t) => hay.includes(t));
 }
 
+// Only offer destinations with results. A live match spanning midnight belongs
+// to both its kickoff day and today's list, as in useMatches.
+export function searchCounts(
+  rows: Iterable<Searchable & { kickoff_at: string; status_short: string }>,
+  q: string, today: string, dayOf: (iso: string) => string, live: (status: string) => boolean,
+) {
+  const tokens = searchTokens(q);
+  const counts = new Map<string, number>();
+  if (!tokens.length) return counts;
+  const add = (date: string) => counts.set(date, (counts.get(date) ?? 0) + 1);
+  for (const m of rows) {
+    if (!matchesSearch(m, tokens)) continue;
+    const date = dayOf(m.kickoff_at);
+    add(date);
+    if (date !== today && live(m.status_short)) add(today);
+  }
+  return counts;
+}
+
 /** Liste bölümlerini süzer; boş kalan lig bölümü düşer. Sorgu boşsa aynı dizi döner (yeniden çizim yok). */
 export function filterSections<T extends Searchable, S extends { data: readonly T[] }>(sections: S[], q: string): S[] {
   const tokens = searchTokens(q);

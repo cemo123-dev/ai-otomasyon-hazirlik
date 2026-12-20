@@ -202,5 +202,5 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   // all: seçili sporun yüklü maçları (F1 kartı NBA'dayken ayrı sorgu atmadan kullanır; Döngü 16 bulgu 3)
   const all = hasData ? matches : null;
   const cachedAt = hasData ? (data?.cachedAt ?? null) : null;
-  return { groups, liveCount, loading, error, refreshError, reload: load, all, cachedAt };
+  return { groups, liveCount, loading, error, refreshError, reload: load, all, cachedAt, today };
 }

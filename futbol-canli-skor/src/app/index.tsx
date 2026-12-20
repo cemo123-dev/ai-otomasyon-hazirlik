@@ -22,16 +22,16 @@ import { useMatches, type MatchFilter } from '@/hooks/useMatches';
 import { useNightRecap } from '@/hooks/useNbaRecaps';
 import { useTeamWeek } from '@/hooks/useTeamWeek';
 import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
-import { DAY_OFFSETS, dayLabel, dayOffsetsFor, type DayOffset } from '@/lib/days';
+import { DAY_OFFSETS, dayKeyFromToday, dayLabel, dayOffsetsFor, istanbulDayKey, type DayOffset } from '@/lib/days';
 import { applyLeaguePrefs, leagueId, type LeagueRef } from '@/lib/leaguePrefs';
 import { cacheLabel } from '@/lib/listCache';
-import { filterSections, SEARCH_MAX_LEN, searchTokens } from '@/lib/search';
+import { filterSections, SEARCH_MAX_LEN, searchCounts, searchTokens } from '@/lib/search';
 import { shouldShowOnboarding } from '@/lib/onboarding';
 import { bannerBody, dismissKey, pickBannerShowcase } from '@/lib/showcase';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { STORE_MODE } from '@/lib/storeMode';
 import { PREVIEW_MODE } from '@/lib/supabase';
-import type { Sport } from '@/lib/types';
+import { isLive, type Sport } from '@/lib/types';
 import { colors, hit, radius, space } from '@/theme';
 
 const SPORTS: { key: Sport; label: string }[] = [
@@ -76,7 +76,7 @@ export default function MatchesScreen() {
   const day: DayOffset = offsets.includes(pickedDay) ? pickedDay : 0;
   const { followed, teams } = useFollows();
   const followSets = useMemo(() => ({ fixtures: followed, teams: new Set(teams.keys()) }), [followed, teams]);
-  const { groups, liveCount, loading, error, refreshError, reload, all, cachedAt } = useMatches(
+  const { groups, liveCount, loading, error, refreshError, reload, all, cachedAt, today } = useMatches(
     sport,
     filter,
     followSets,
@@ -131,6 +131,18 @@ export default function MatchesScreen() {
     return applyLeaguePrefs(groups, leagues.prefs, sport, isFollowed, searching);
   }, [groups, leagues.prefs, sport, followSets, searching]);
   const shown = useMemo(() => (searchOpen ? filterSections(arranged.groups, query) : arranged.groups), [arranged, query, searchOpen]);
+  const alternatives = useMemo(() => {
+    if (!searching || shown.length || !all) return [];
+    const counts = searchCounts(all.values(), query, today, istanbulDayKey, isLive);
+    const noon = Date.parse(`${today}T12:00:00+03:00`);
+    return [day, ...offsets.filter(d => d !== day)].flatMap(d => {
+      if (day === d && filter === 'all') return [];
+      const n = counts.get(dayKeyFromToday(d, noon));
+      if (!n) return [];
+      const label = dayLabel(d, noon);
+      return [{ d, n, title: d > 1 ? label.sub : label.title }];
+    });
+  }, [searching, shown.length, all, query, today, day, offsets, filter]);
   const [menu, setMenu] = useState<LeagueMenuTarget | null>(null);
   const [justHidden, setJustHidden] = useState<LeagueRef | null>(null);
   const closeSearch = () => {
@@ -140,13 +152,13 @@ export default function MatchesScreen() {
   // F15 (Döngü 36): "Takımının haftası" — seçili sporda takip edilen takım; yalnız Bugün şeridinde (push yok)
   const teamWeek = useTeamWeek(sport, teams, nightRefresh);
   const nightHeader = useMemo(
-    () => (
+    () => searching ? undefined : (
       <View>
         <NightRecapCard state={night} onShowAll={showAllNba} />
         {day === 0 ? <TeamWeekCard state={teamWeek} /> : null}
       </View>
     ),
-    [night, showAllNba, teamWeek, day],
+    [night, showAllNba, teamWeek, day, searching],
   );
 
   useFocusEffect(
@@ -417,6 +429,7 @@ export default function MatchesScreen() {
             />
           ) : null}
           <SectionList
+            keyboardShouldPersistTaps="handled"
             sections={shown}
             keyExtractor={(m) => String(m.fixture_id)}
             renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} cached={cachedAt !== null} />}
@@ -459,10 +472,25 @@ export default function MatchesScreen() {
             }
             contentContainerStyle={styles.list}
             ListEmptyComponent={
-              searching ? (
+              alternatives.length ? (
+                <View style={styles.suggestions}>
+                  <Text style={styles.suggestionTitle} accessibilityLiveRegion="polite">
+                    Seçili listede sonuç yok. Tüm maçlarda bulduk.
+                  </Text>
+                  {alternatives.map(({ d, n, title }) => (
+                    <Pressable key={d} testID={`search-day-${d}`} accessibilityRole="button"
+                      accessibilityLabel={`${title}, ${n} maç. Tümü filtresinde göster`}
+                      onPress={() => { setDay(d); setFilter('all'); }}
+                      style={({ pressed }) => [styles.suggestion, pressed && { opacity: 0.7 }]}>
+                      <Text style={styles.suggestionText}>{title} · {n} maç</Text>
+                      <Text style={styles.undoBtnText}>Göster →</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : searching ? (
                 <StateMessage
                   title={`“${query.trim()}” için maç bulunamadı`}
-                  body={`Takım ya da lig adını kontrol et. Arama yalnız ${dayLabel(day).title.toLocaleLowerCase('tr')} listesinde ve seçili filtrede yapılır.`}
+                  body="Yüklü günlerde eşleşme yok. Takım ya da lig adını kontrol et."
                   action="Aramayı temizle"
                   primary={false}
                   onAction={() => setQuery('')}
@@ -654,6 +682,10 @@ const styles = StyleSheet.create({
   chipDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live },
   chipText: { color: colors.text, fontWeight: '700', fontSize: 13 },
   searchCloseIcon: { color: colors.text, fontWeight: '800' },
+  suggestions: { padding: space(4), gap: space(2) },
+  suggestionTitle: { color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: space(1) },
+  suggestion: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: hit, gap: space(2), padding: space(3), backgroundColor: colors.surfaceAlt, borderRadius: radius.md },
+  suggestionText: { color: colors.text, fontSize: 15, fontWeight: '600' },
   searchBtnActive: { backgroundColor: colors.surfaceAlt, borderRadius: radius.pill },
   searchScope: { color: colors.textMuted, fontSize: 12, marginHorizontal: space(4), marginTop: -space(2), marginBottom: space(2) },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginHorizontal: space(4), marginBottom: space(3), paddingLeft: space(3), minHeight: hit, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
