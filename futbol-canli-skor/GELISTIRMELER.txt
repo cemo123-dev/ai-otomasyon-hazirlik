@@ -2440,6 +2440,12 @@ Yapan / zaman — Codex, 21 Aralık 2026 01.27–01.31 TSİ.
   - OpenLigaDB, Supabase ve yerel sonuçlar arasında otomatik geçiş. Süper Lig ikinci canlı kaynak bekliyor.
   - PC maç merkezinde 8 test geçti. Ayrıntılar docs/d53-kota.md içinde.
 
+3.83 Döngü 53 üretim altyapısı
+Yapan / zaman — Codex ve Volta, 21 Aralık 2026 01.37–01.42 TSİ.
+  - Expo Hosting üzerinde https://skorplus-canli.expo.app/ açıldı. Android Canlı sekmesi buraya yönlenir.
+  - 0034 ve live-centre ortak 24 saatlik sayaç, lig bazlı kilit ve sayfa önbelleği sağlar.
+  - İlk üretim kontrolünde sağlayıcı beklemeye geçti, Süper Lig yedek sonuçları tarayıcıda doğrulandı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

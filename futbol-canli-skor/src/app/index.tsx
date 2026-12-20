@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect } from 'expo-router';
-import { Linking, Platform } from 'react-native';
+import { Linking } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, type TextStyle, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -74,10 +74,7 @@ export default function MatchesScreen() {
   // −1…+7 (0018). NBA ücretsiz kalır: hep ±1. Varsayılan Bugün.
   const [pickedDay, setDay] = useState<DayOffset>(0);
   const centre = process.env.EXPO_PUBLIC_LIVE_CENTRE_URL;
-  const liveUrl = centre?.startsWith('https://') ? centre :
-    __DEV__ && Platform.OS === 'web' && typeof window !== 'undefined' &&
-    ['localhost', '127.0.0.1'].includes(window.location.hostname) && window.location.port === '8085'
-      ? 'http://127.0.0.1:8091/' : null;
+  const liveUrl = centre?.startsWith('https://') ? centre : 'https://skorplus-canli.expo.app/';
   function selectDay(next: DayOffset) {
     setDay(next);
     if ((next !== 0 && filter === 'live') || (next > 0 && filter === 'finished')) {

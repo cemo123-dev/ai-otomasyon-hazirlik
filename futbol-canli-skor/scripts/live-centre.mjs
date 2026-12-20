@@ -1,3 +1,5 @@
+import {leagueIds,checked,discover,refresh} from '../supabase/functions/_shared/liveCore.mjs';
+export {checked};
 // Run one instance behind HTTPS. Only server-rendered HTML is served.
 import { createServer } from 'node:http';
 import { readdirSync,readFileSync } from 'node:fs';
@@ -11,7 +13,6 @@ const leagues = new Map([['turkish-super-league','Süper Lig'],['english-premier
   ['spanish-la-liga','LaLiga'],['italian-serie-a','Serie A'],['french-ligue-1','Ligue 1'],['bundesliga','Bundesliga']]);
 const cache = new Map();
 let budget, next = 0;
-const leagueIds=new Map([['turkish-super-league',203],['spanish-la-liga',140],['italian-serie-a',135],['french-ligue-1',61],['bundesliga',78],['english-premier-league',39]]);
 // Local evidence is only a dated fallback, never a live data source.
 export function verified(slug,now){
   const folder=new URL('../docs/verified/',import.meta.url);
@@ -58,57 +59,10 @@ function once(key,ttl,fn) {
   cache.set(key,entry);
   return entry.promise;
 }
-const idOf=m=>m?.url?.match(/^\/football\/match\/[\w-]+\/([a-z0-9]+)\/?$/)?.[1];
 const hour=3600000;
-export function checked(m,slug,now) {
-  const age=now-Date.parse(m?.time);
-  if(m?.competition_slug!==slug || !Number.isFinite(age) || !idOf(m) ||
-    ![m.home,m.away].every(n=>typeof n==='string' && n.trim() && n.length<=90) || m.home===m.away) return;
-  if(m.status==='upcoming') return age<0 && age>=-36*hour ? {...m,score:'–'} : undefined;
-  if(age<0 || ![m.home_score,m.away_score].every(n=>/^[0-9]{1,2}$/.test(String(n)))) return;
-  if(m.status==='live' ? age>140*60000 : m.status!=='finished'||age>36*hour || age<90*60000) return;
-  return {...m,score:m.home_score+' – '+m.away_score};
-}
-async function discover(slug) {
-  const table=await get('standings',{slug});
-  const teams=table.tables?.[0]?.rows?.map(t=>t.team_slug);
-  if(table.competition_slug!==slug || !teams?.length || teams.length>24) throw Error('coverage');
-  const games=new Map();
-  let partial=false;
-  for(let i=0;i<teams.length;i+=4) {
-    await Promise.all(teams.slice(i,i+4).map(async team=>{
-      try {
-        if(!/^[a-z0-9-]+$/.test(team)) throw Error('slug');
-        const data=await get('team',{slug:team,limit:'30'});
-        if(!data.matches?.length) throw Error('empty');
-        for(const m of data.matches){
-          if(m?.competition_slug===slug && idOf(m) && [m.home_slug,m.away_slug].includes(team) &&
-             Math.abs(Date.now()-Date.parse(m.time))<42*hour) games.set(idOf(m),m);
-        }
-      } catch {partial=true}
-    }));
-  }
-  return {games:[...games.values()],partial};
-}
 async function load(slug) {
-  const base=await once('list:'+slug,3*hour,()=>discover(slug));
-  let partial=base.partial;
-  const rows=await Promise.all(base.games.map(async m=>{
-    const age=Date.now()-Date.parse(m.time);
-    if(age>windowMs && m.status!=='finished') {partial=true;return}
-    if(age>=0 && m.status!=='finished') {
-      try {
-        const detail=await once('score:'+idOf(m),interval,async()=> (await get('match',{id:idOf(m)})).match);
-        if(detail?.id!==idOf(m) || detail.home_slug!==m.home_slug || detail.away_slug!==m.away_slug ||
-           detail.competition_slug!==slug || Date.parse(detail.time)!==Date.parse(m.time)) throw Error('identity');
-        if(detail.status==='finished' && checked(detail,slug,Date.now())) Object.assign(m,detail);
-        m=detail;
-        if(!checked(m,slug,Date.now())) partial=true;
-      } catch { partial=true; return }
-    }
-    return checked(m,slug,Date.now());
-  }));
-  return {rows:rows.filter(Boolean).sort((a,b)=>Number(b.status==='live')-Number(a.status==='live')||Date.parse(b.time)-Date.parse(a.time)),partial,at:Date.now()};
+  const base=await once('list:'+slug,3*hour,()=>discover(slug,get));
+  return refresh(slug,base,get,once);
 }
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const date=new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
