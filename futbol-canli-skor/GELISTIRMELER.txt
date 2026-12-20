@@ -2378,6 +2378,14 @@ google-services.json           Firebase (Android FCM) yapılandırması
        doğrulandı. Gerçek verilerle 75 futbol ve 75 NBA sonucu ve tarih seçimi tekrar test edildi.
        Geçici 20 maçın tamamı TBD olduğundan yeni sonuç aktarılmadı. Yeni sağlayıcılar henüz açılmadı.
 
+3.77 Ana ekranda geçmiş skorlar (Döngü 48)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 15.43–15.45. Codex ana ekran, Euclid PC testi,
+       Pauli NBA kaynak incelemesi. Yeni bir veri kaynağı açılmadı.
+     - Arama kapalıyken her filtreden arşive gidilebilir. Dün boşsa veya bugünün akışı eski ve
+       liste boşsa son altı kayıt tarihleriyle gösterilir. Takip filtresi ayrı kalır.
+     - TypeScript, ana ekran lint ve arşiv testi geçti. Gerçek PC testinde NBA / Canlı / Dün
+       ekranından 24 Kasım skorları, 75 maçlık arşiv ve geri dönüş doğrulandı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

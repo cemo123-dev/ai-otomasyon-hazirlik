@@ -8,6 +8,7 @@ import { FreshnessBanner } from '@/components/FreshnessBanner';
 import { LeagueHeader, LeagueMenu, type LeagueMenuTarget } from '@/components/LeagueHeader';
 import { MatchRow } from '@/components/MatchRow';
 import { BackupInfo } from '@/components/BackupInfo';
+import { dataSource } from '@/lib/data';
 import { NightRecapCard } from '@/components/nba/NbaRecapCard';
 import { TeamWeekCard } from '@/components/TeamWeekCard';
 import { ReferrerBanner } from '@/components/ReferrerBanner';
@@ -33,7 +34,7 @@ import { bannerBody, dismissKey, pickBannerShowcase } from '@/lib/showcase';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { STORE_MODE } from '@/lib/storeMode';
 import { PREVIEW_MODE } from '@/lib/supabase';
-import { isLive, type Sport } from '@/lib/types';
+import { isLive, type Match, type Sport } from '@/lib/types';
 import { colors, hit, radius, space } from '@/theme';
 
 const SPORTS: { key: Sport; label: string }[] = [
@@ -311,7 +312,7 @@ export default function MatchesScreen() {
         </Text>
       ) : null}
 
-      {!searchOpen && (filter === 'finished' || (filter === 'all' && !loading && !shown.length)) ? (
+      {!searchOpen ? (
         <Pressable testID="archive-open" accessibilityRole="button" style={styles.archive}
           onPress={() => router.push({ pathname: '/archive', params: { sport } })}>
           <Text style={styles.undoBtnText}>Geçmiş maç sonuçları →</Text>
@@ -507,6 +508,10 @@ export default function MatchesScreen() {
                   primary={false}
                   onAction={() => setQuery('')}
                 />
+              ) : !searchOpen && !groups.length && !loading && !error && cachedAt === null && filter !== 'followed' &&
+                  (day === -1 || (day === 0 && fresh.freshness?.stale)) ? (
+                <LatestResults key={sport} sport={sport} day={day} now={fresh.nowMs}
+                  onAll={filter === 'all' ? undefined : () => setFilter('all')} />
               ) : filter === 'followed' ? (
                 nextFollow ? (
                   <StateMessage
@@ -654,6 +659,42 @@ function PreviewBanner() {
           bağlantısı kurulunca gelir.
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+function LatestResults({ sport, day, now, onAll }: {
+  sport: Sport; day: DayOffset; now: number; onAll?: () => void;
+}) {
+  const [rows, setRows] = useState<Match[] | null>(null);
+  const [source, setSource] = useState<Match | null>(null);
+  const selected = dayKeyFromToday(day, now);
+  useEffect(() => {
+    let active = true;
+    dataSource.listArchive(sport, 0, 6).then(page => {
+      if (active) setRows(page);
+    }).catch(() => { if (active) setRows([]); });
+    return () => { active = false; };
+  }, [sport, selected]);
+  if (!rows) return <ActivityIndicator color={colors.live} />;
+  if (!rows.length) return <StateMessage title="Sonuçlar şu anda gösterilemiyor."
+    action={onAll ? 'Tüm maçlar' : undefined} onAction={onAll} />;
+  const sameDay = rows.filter(m => istanbulDayKey(m.kickoff_at) === selected);
+  const results = sameDay.length ? sameDay : rows;
+  return (
+    <View testID="last-results" style={styles.suggestions}>
+      <Text style={styles.suggestionTitle} accessibilityLiveRegion="polite">
+        {sameDay.length ? 'Seçili filtrede maç yok. Biten maçlar' :
+          dayLabel(day, now).sub + ' için sonuç kaydı yok. Son kayıtlı skorlar'}
+      </Text>
+      {results.map(m => <View key={m.fixture_id}>
+        <Text style={{ color: colors.text }}>{istanbulDayKey(m.kickoff_at).split('-').reverse().join('.')} · {m.league_name}</Text>
+        <MatchRow match={m} onBackup={() => setSource(m)} />
+      </View>)}
+      {onAll && <Pressable accessibilityRole="button" style={styles.archive} onPress={onAll}>
+        <Text style={styles.undoBtnText}>Tüm maçlar</Text>
+      </Pressable>}
+      {source && <BackupInfo match={source} onClose={() => setSource(null)} />}
     </View>
   );
 }
