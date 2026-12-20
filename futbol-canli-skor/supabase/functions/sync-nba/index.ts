@@ -38,6 +38,7 @@ import { mirrorNbaLogos, withMirroredLogos } from '../_shared/logoMirror.ts';
 import { computeNbaMetrics, type NbaPlayerLine } from '../_shared/nbaMetrics.ts';
 import { runNbaAlerts } from '../_shared/alertStore.ts';
 import { admin, authorized, json } from '../_shared/supabaseAdmin.ts';
+import { syncNbaBackup } from '../_shared/nbaBackup.ts';
 import { followTeamFixtures, notifyKickoffs } from '../_shared/teamEvents.ts';
 
 const KEY = Deno.env.get('API_FOOTBALL_KEY')!; // api-sports anahtarı NBA için de geçerli
@@ -67,6 +68,11 @@ const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknow
 Deno.serve(async (req) => {
   if (!(await authorized(req))) return json({ error: 'unauthorized' }, 401);
   const { mode = 'live' } = await req.json().catch(() => ({}));
+  const backup = () => syncNbaBackup().catch(() => 'provider_failed');
+  if (mode === 'backup' || Deno.env.get('NBA_BACKUP_ONLY') === '1') {
+    const result = await backup();
+    return json({ mode: 'backup', result });
+  }
 
   const run = mode === 'tick'
     ? nbaTick()
@@ -76,9 +82,12 @@ Deno.serve(async (req) => {
       .then(async (r) => ((r as { apiOk?: boolean }).apiOk !== false && (await stampHeartbeat(admin, 'nba')), r))
       // Tick dışı çalıştırmanın harcadığı kota da sonraki tick'in bütçesine yansısın (0026 yoksa sessiz)
       .then(async (r) => (await recordRemaining('nba', r.quota), r));
-  const task = run
+  const primary = run
     .then((r) => console.log(`[sync-nba] ${mode} ok`, JSON.stringify(r)))
     .catch((e) => console.error(`[sync-nba] ${mode} HATA`, e instanceof Error ? e.message : e));
+  const task = mode === 'tick' && Deno.env.get('BALLDONTLIE_API_KEY')?.trim()
+    ? Promise.all([primary, backup().then(result => console.log('[nba-backup]', result))])
+    : primary;
 
   if (edgeRuntime) {
     edgeRuntime.waitUntil(task);

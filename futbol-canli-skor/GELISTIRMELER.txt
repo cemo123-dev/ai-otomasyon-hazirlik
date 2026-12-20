@@ -2367,6 +2367,17 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - Gerçek Supabase ile 75 futbol ve 75 NBA sonucu, en eski gün filtreleri, iki maç detayı ve geri dönüş
        doğrulandı. Önizleme archive_ui, 507 Deno testi, TypeScript ve ESLint geçti. Yeni kaynak açılmadı.
 
+3.76 Kalıcı yedek sonuçlar ve NBA alternatif kaynağı (Döngü 47)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 15.35–15.39. Codex istemci ve senkron entegrasyonu,
+       Arendt SQL ve yetki testleri, Rawls OpenLigaDB, Faraday BALLDONTLIE.
+     - 0033 ile mevcut ve yeni yedek FT skorları korunur. Aynı lig ve TSİ günü için ana sonuçlar öncelikli.
+       Yedek kayıtlarda kaynak bilgisi açılır. Kurulum ve sınırlamalar docs/d47-arsiv.md içinde.
+     - 513 Deno testi, tip kontrolü, lint, 0033 PGlite, arşiv ve kaynak ekranı testleri geçti.
+       Eski şemada 75 futbol ve 75 NBA sonucu görüldü. NBA yedeği örnek yanıtlarla test edildi.
+     - Codex, 20 Aralık 2026 15.41 TSİ. 0033 üretime uygulandı. İki tetikleyici, RLS ve rol izinleri
+       doğrulandı. Gerçek verilerle 75 futbol ve 75 NBA sonucu ve tarih seçimi tekrar test edildi.
+       Geçici 20 maçın tamamı TBD olduğundan yeni sonuç aktarılmadı. Yeni sağlayıcılar henüz açılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

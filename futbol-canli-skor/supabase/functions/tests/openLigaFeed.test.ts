@@ -96,3 +96,40 @@ Deno.test("HTTP, payload and timeout failures return empty results", async () =>
     globalThis.fetch = original;
   }
 });
+
+Deno.test("one request selects an unambiguous Bundesliga final, including 0-0", async () => {
+  const original = fetch;
+  let calls = 0;
+  const zero = { ...full, resultTypeKind: "After90Minutes", pointsTeam1: 0 };
+  const invalid = [null, "0", false, -1, 1.5, 100];
+  try {
+    globalThis.fetch = () => {
+      calls++;
+      return Promise.resolve(Response.json([
+        ...invalid.flatMap((value) => [
+          { ...past, matchResults: [{ ...full, pointsTeam1: value }] },
+          { ...past, matchResults: [{ ...full, pointsTeam2: value }] },
+        ]),
+        { ...past, matchResults: [full, zero] },
+        { ...past, matchResults: [{ ...full, resultTypeKind: "HalfTime" }] },
+        { ...past, matchResults: [{ ...full, resultTypeID: "2" }] },
+        { ...past, matchDateTimeUTC: "2099-01-01T00:00:00Z" },
+        { ...past, matchDateTimeUTC: "2024-02-31T00:00:00Z" },
+        { ...past, leagueShortcut: "bl2" },
+        { ...past, matchIsFinished: "true" },
+        { ...past, matchID: 0 },
+        { ...past, team2: { teamName: " bayern " } },
+        { ...past, leagueShortcut: "bl1", matchResults: [zero, null, half] },
+      ]));
+    };
+    const rows = await openLigaFeed();
+    if (
+      calls !== 1 || rows.length !== 1 || rows[0].status !== "FT" ||
+      rows[0].homeScore !== 0 || rows[0].awayScore !== 0
+    ) {
+      throw Error(JSON.stringify({ calls, rows }));
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});

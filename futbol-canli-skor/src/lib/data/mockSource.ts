@@ -447,7 +447,19 @@ export function createMockSource(): DataSource {
       return Date.now() - 5 * 60_000;
     },
     async listArchive(sport, offset, limit) {
-      return [...matches.values()]
+      const rows = [...matches.values()];
+      if (/[?&]mockArchive=1(?:&|$)/.test(globalThis.location?.search ?? '')) {
+        const nba = sport === 'nba';
+        rows.push({
+          fixture_id: -9047, sport_type: sport, backup_source: nba ? 'balldontlie' : 'openliga',
+          updated_at: new Date().toISOString(), kickoff_at: new Date(Date.now() - 86400000).toISOString(),
+          league_name: nba ? 'NBA' : 'Bundesliga', league_country: nba ? 'ABD' : 'Almanya', league_priority: 1,
+          home_team: 'Arşiv SK', away_team: 'Kıyı FK', home_score: nba ? 105 : 2, away_score: nba ? 99 : 0,
+          status_short: 'FT', elapsed_minute: null, period_scores: null, status_detail: null,
+          analysis_status: 'none', summary_teaser: null, events: null, stats: null,
+        });
+      }
+      return rows
         .filter(m => m.sport_type === sport && isFinished(m.status_short) && m.home_score != null && m.away_score != null)
         .sort((a, b) => Date.parse(b.kickoff_at) - Date.parse(a.kickoff_at) || b.fixture_id - a.fixture_id)
         .slice(offset, offset + limit);

@@ -13,6 +13,8 @@ export function visibleMatches<T extends BackupRow>(rows: Map<number,T>, now: nu
   const primary = new Set([...rows.values()].filter(m => !m.backup_source).map(group));
   return new Map([...rows].filter(([,m]) => !m.backup_source || (
     !primary.has(group(m)) && Date.parse(m.updated_at ?? '') > now - 36 * 3600000 &&
-    (m.status_short === 'FT' || Date.parse(m.kickoff_at) > now)
+    (m.status_short === 'FT' || (m.status_short === 'LIVE'
+      ? m.backup_source === 'balldontlie' && Date.parse(m.updated_at ?? '') > now - 12 * 60000
+      : Date.parse(m.kickoff_at) > now))
   )));
 }

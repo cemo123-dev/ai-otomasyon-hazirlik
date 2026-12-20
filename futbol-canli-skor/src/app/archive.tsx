@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MatchRow } from '@/components/MatchRow';
+import { BackupInfo } from '@/components/BackupInfo';
 import { StateMessage } from '@/components/ui';
 import { dataSource } from '@/lib/data';
 import { istanbulDayKey } from '@/lib/days';
@@ -25,6 +26,8 @@ function Results({ sport }: { sport: Sport }) {
   const [state, setState] = useState<'loading' | 'error' | 'more' | 'done'>('loading');
   const [query, setQuery] = useState('');
   const [date, setDate] = useState('');
+  const [backupId, setBackupId] = useState<number | null>(null);
+  const backup = backupId == null ? undefined : rows.find(m => m.fixture_id === backupId);
   useEffect(() => {
     let active = true;
     dataSource.listArchive(sport, request.offset, SIZE + 1).then(page => {
@@ -72,7 +75,7 @@ function Results({ sport }: { sport: Sport }) {
       )}
       <SectionList sections={sections} keyExtractor={m => String(m.fixture_id)} keyboardShouldPersistTaps="handled"
         renderSectionHeader={({ section }) => <Text style={styles.day}>{dateLabel(section.key)}</Text>}
-        renderItem={({ item }) => <View><Text style={styles.league}>{item.league_name}</Text><MatchRow match={item} /></View>}
+        renderItem={({ item }) => <View><Text style={styles.league}>{item.league_name}</Text><MatchRow match={item} onBackup={setBackupId} /></View>}
         ListEmptyComponent={state === 'loading' || state === 'error' ? undefined : (
           <StateMessage title={rows.length ? 'Yüklenen maçlarda eşleşme yok' : 'Henüz kayıtlı sonuç yok'}
             action={rows.length ? 'Filtreleri temizle' : undefined} onAction={() => { setQuery(''); setDate(''); }} />
@@ -83,6 +86,7 @@ function Results({ sport }: { sport: Sport }) {
             setRequest({ offset: request.offset + (state === 'more' ? SIZE : 0) });
           }}><Text style={styles.link}>{state === 'error' ? 'Yüklenemedi · Tekrar dene' : 'Daha eski maçları yükle'}</Text></Pressable>}
       />
+      {backup && <BackupInfo match={backup} onClose={() => setBackupId(null)} />}
     </SafeAreaView>
   );
 }

@@ -142,9 +142,9 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   useEffect(() => {
     if (!hasBackup) return;
     const timer = setInterval(() => setClock(Date.now()), 60000);
-    const refresh = setInterval(load, 15 * 60000);
+    const refresh = setInterval(load, (sport === 'nba' ? 5 : 15) * 60000);
     return () => { clearInterval(timer); clearInterval(refresh); };
-  }, [hasBackup, load]);
+  }, [hasBackup, load, sport]);
   const matches = useMemo(() => (data?.sport === sport ? visibleMatches(data.map, clock) : new Map<number, Match>()), [data, sport, clock]);
   const hasData = data?.sport === sport;
   const failed = failure?.sport === sport ? failure.message : null;

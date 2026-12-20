@@ -91,9 +91,8 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       if (error) throw error;
       // Liste satırında olmayan ağır kolonlar null: Match tipini kullanan kod tutarlı kalsın
       const primary = ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
-      if (sport !== 'football') return primary;
       try {
-        const { data: snapshots } = await sb.from('football_backup')
+        const { data: snapshots } = await sb.from(sport === 'football' ? 'football_backup' : 'nba_backup')
           .select('fixtures,fetched_at').gte('match_day', istanbulDayKey(from)).lt('match_day', istanbulDayKey(to));
         const backup = (snapshots ?? []).flatMap(({ fixtures, fetched_at }) =>
           (fixtures as Match[]).map(m => localizeTeams({ ...m, updated_at: fetched_at })));
@@ -113,6 +112,15 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
     },
 
     async listArchive(sport, offset, limit) {
+      const combined = await sb.from('archive_results').select('result')
+        .eq('sport_type', sport)
+        .order('kickoff_at', { ascending: false }).order('fixture_id', { ascending: false })
+        .range(offset, offset + limit - 1);
+      if (!combined.error) {
+        return combined.data.map(({ result }) => localizeTeams({ ...result, events: null, stats: null } as Match));
+      }
+      // 0033 henüz kurulmamışsa eski arşivi kullan.
+      if (!isMissingRpc(combined.error) && combined.error.code !== '42P01') throw combined.error;
       const { data, error } = await sb.from('matches').select(LIST_COLUMNS)
         .eq('sport_type', sport).in('status_short', [...FINISHED_STATUSES])
         .not('home_score', 'is', null).not('away_score', 'is', null)

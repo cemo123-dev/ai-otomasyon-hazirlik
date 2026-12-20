@@ -3,6 +3,7 @@ import type { Match } from '@/lib/types';
 import { colors } from '@/theme';
 
 const credits = {
+  balldontlie: 'BALLDONTLIE',
   'football-data': 'Football data provided by the Football-Data.org API',
   openliga: 'OpenLigaDB · ODbL 1.0',
   openfootball: 'OpenFootball',

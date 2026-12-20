@@ -67,7 +67,8 @@ function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: 
   const homeWin = !hidden && done && (m.home_score ?? 0) > (m.away_score ?? 0);
   const awayWin = !hidden && done && (m.away_score ?? 0) > (m.home_score ?? 0);
   const nba = m.sport_type === 'nba';
-  const backup = m.backup_source === 'football-data' ? 'Football data provided by the Football-Data.org API'
+  const backup = m.backup_source === 'balldontlie' ? 'BALLDONTLIE'
+    : m.backup_source === 'football-data' ? 'Football data provided by the Football-Data.org API'
     : m.backup_source === 'openliga' ? 'OpenLigaDB · ODbL 1.0' : m.backup_source ? 'OpenFootball' : null;
   const bell = !backup && !nba && !done && !off;
   const aiOpen = showcase && done;
