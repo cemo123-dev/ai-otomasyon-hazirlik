@@ -16,6 +16,7 @@ import {
   type PreviewRequestResult,
   type RedCardAnalysis,
   DEFAULT_PREFS,
+  FINISHED_STATUSES,
   type FollowedTeam,
   type Sport,
 } from '../types';
@@ -111,6 +112,15 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       return Number.isNaN(t) ? null : t;
     },
 
+    async listArchive(sport, offset, limit) {
+      const { data, error } = await sb.from('matches').select(LIST_COLUMNS)
+        .eq('sport_type', sport).in('status_short', [...FINISHED_STATUSES])
+        .not('home_score', 'is', null).not('away_score', 'is', null)
+        .order('kickoff_at', { ascending: false }).order('fixture_id', { ascending: false })
+        .range(offset, offset + limit - 1);
+      if (error) throw error;
+      return ((data ?? []) as unknown as Match[]).map(m => localizeTeams({ ...m, events: null, stats: null }));
+    },
     async recentPastMatches(sport, limit = 5) {
       const cols = 'fixture_id, status_short, kickoff_at, updated_at';
       type Row = Pick<Match, 'fixture_id' | 'status_short' | 'kickoff_at' | 'updated_at'>;

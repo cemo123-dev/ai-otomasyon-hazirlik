@@ -53,7 +53,7 @@ function rowLabel(m: Match, live: boolean, done: boolean, cachedLive = false, hi
  * göstermez, durum sütununda "önbellek" yazar (ağ yanıtına kadar; skor son kayıttaki gibi, nötr renkte).
  */
 function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: {
-  match: Match; showcase?: boolean; cached?: boolean; onBackup: (id: number) => void;
+  match: Match; showcase?: boolean; cached?: boolean; onBackup?: (id: number) => void;
 }) {
   const cachedLive = cached && isLive(m.status_short);
   const live = isLive(m.status_short) && !cached;
@@ -99,7 +99,7 @@ function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: 
             }
           : undefined
       }
-      onPress={() => backup ? onBackup(m.fixture_id) : router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id) } })}
+      onPress={() => backup ? onBackup?.(m.fixture_id) : router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id) } })}
       style={({ pressed }) => [styles.row, live && styles.rowLive, pressed && { backgroundColor: colors.surfaceAlt }]}
     >
         <View style={[styles.status, nba && styles.statusNba]}>

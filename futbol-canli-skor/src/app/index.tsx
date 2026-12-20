@@ -311,6 +311,12 @@ export default function MatchesScreen() {
         </Text>
       ) : null}
 
+      {!searchOpen && (filter === 'finished' || (filter === 'all' && !loading && !shown.length)) ? (
+        <Pressable testID="archive-open" accessibilityRole="button" style={styles.archive}
+          onPress={() => router.push({ pathname: '/archive', params: { sport } })}>
+          <Text style={styles.undoBtnText}>Geçmiş maç sonuçları →</Text>
+        </Pressable>
+      ) : null}
       {filter === 'live' && !searchOpen ? (
         // Pazarlama Sürüm 3 §7: futbol metni YALNIZ ücretli plan doğrulanınca F1 aşamasına geçer (dakika rakamı yok);
         // NBA ücretsiz kalır (~30 dk). İki spor tek cümlede birleşmez: not seçili sporu anlatır.
@@ -721,6 +727,7 @@ const styles = StyleSheet.create({
   undoText: { flex: 1, color: colors.text, fontSize: 13, paddingVertical: space(2) },
   undoBtn: { minHeight: hit, minWidth: hit, justifyContent: 'center', paddingHorizontal: space(3) },
   undoBtnText: { color: colors.accent, fontSize: 14, fontWeight: '800' },
+  archive: { minHeight: hit, justifyContent: 'center', paddingHorizontal: space(4), backgroundColor: colors.surfaceAlt },
   leagueHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',

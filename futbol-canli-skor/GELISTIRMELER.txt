@@ -2358,6 +2358,15 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - 507 Deno testi ve TypeScript geçti. Web önizlemesinde team_search_ui, onboarding_ui ve
        follow_return_ui geçti. Gerçek cihaz ve kullanıcı testi henüz yapılmadı.
 
+3.75 Maç arşivi ve ücretsiz sonuç kaynakları (Döngü 46)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 15.10–15.14. Codex arşiv ve gerçek veri testi,
+       Einstein Playwright, Locke futbol ve Maxwell NBA araştırması (docs/d46-futbol.md ve docs/d46-nba.md).
+     - Biten filtresinde ve Tümü boşken Geçmiş maç sonuçları bağlantısı. Ana tabloda iki skoru da bulunan
+       FT, AET ve PEN maçları, spor başına 100'lük sayfalar, TSİ tarih seçimi, yüklü maçlarda takım ve lig araması.
+       Eski kayıtlara tarih sınırı yok. Geçici yedek fikstürler arşive eklenmez.
+     - Gerçek Supabase ile 75 futbol ve 75 NBA sonucu, en eski gün filtreleri, iki maç detayı ve geri dönüş
+       doğrulandı. Önizleme archive_ui, 507 Deno testi, TypeScript ve ESLint geçti. Yeni kaynak açılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

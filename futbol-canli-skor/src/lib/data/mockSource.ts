@@ -446,6 +446,12 @@ export function createMockSource(): DataSource {
       if (staleMode() === 'empty') return Date.now() - 17 * 86_400_000;
       return Date.now() - 5 * 60_000;
     },
+    async listArchive(sport, offset, limit) {
+      return [...matches.values()]
+        .filter(m => m.sport_type === sport && isFinished(m.status_short) && m.home_score != null && m.away_score != null)
+        .sort((a, b) => Date.parse(b.kickoff_at) - Date.parse(a.kickoff_at) || b.fixture_id - a.fixture_id)
+        .slice(offset, offset + limit);
+    },
     async recentPastMatches(sport, limit = 5) {
       if (staleMode() === 'empty') {
         // Döngü 29: prod askısı taklidi — son veri yazımı 17 gün önce, ertesi gün başlaması gereken maçlar NS kaldı

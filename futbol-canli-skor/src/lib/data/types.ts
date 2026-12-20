@@ -50,6 +50,7 @@ export interface DataSource {
    */
   syncHeartbeat(sport: Sport): Promise<number | null>;
   recentPastMatches(sport: Sport, limit?: number): Promise<Pick<Match, 'fixture_id' | 'status_short' | 'kickoff_at' | 'updated_at'>[]>;
+  listArchive(sport: Sport, offset: number, limit: number): Promise<Match[]>;
   /** matches tablosundaki (seçili spor) INSERT/UPDATE değişikliklerini dinler. Aboneliği iptal eden fonksiyonu döndürür. */
   subscribeMatches(sport: Sport, onChange: (m: Match) => void): () => void;
   subscribeMatch(fixtureId: number, onChange: (m: Match) => void): () => void;
