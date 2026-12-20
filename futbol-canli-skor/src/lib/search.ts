@@ -24,6 +24,15 @@ export function searchTokens(q: string): string[] {
   return foldSearch(q.slice(0, SEARCH_MAX_LEN)).split(' ').filter(Boolean);
 }
 
+export function filterTeams<T extends { team_name: string; league: string }>(teams: T[], query: string): T[] {
+  const tokens = searchTokens(query);
+  if (!tokens.length) return teams;
+  return teams.filter(t => {
+    const text = foldSearch(`${t.team_name} ${t.league}`);
+    return tokens.every(token => text.includes(token));
+  });
+}
+
 export type Searchable = { home_team: string; away_team: string; league_name: string; league_country?: string | null };
 
 export function matchesSearch(m: Searchable, tokens: string[]): boolean {

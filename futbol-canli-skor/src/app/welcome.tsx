@@ -4,6 +4,8 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, Vi
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { TeamLogo } from '@/components/TeamLogo';
+import { PickedTeams } from '@/components/PickedTeams';
+import { filterTeams, SEARCH_MAX_LEN } from '@/lib/search';
 import { teamKey, useFollows } from '@/hooks/useFollows';
 import { dataSource } from '@/lib/data';
 import { friendlyError } from '@/lib/errors';
@@ -49,8 +51,6 @@ function teamsFrom(matches: Match[]): TeamOption[] {
   return [...map.values()].sort((a, b) => a.priority - b.priority || a.team_name.localeCompare(b.team_name, 'tr'));
 }
 
-const norm = (s: string) => s.toLocaleLowerCase('tr').trim();
-
 export default function WelcomeScreen() {
   const { teams, toggleTeam } = useFollows();
   const params = useLocalSearchParams<{ sport?: string; entry?: string }>();
@@ -89,10 +89,7 @@ export default function WelcomeScreen() {
   };
 
   const all = lists[sport];
-  const shown = useMemo(() => {
-    const q = norm(query);
-    return (all ?? []).filter((t) => !q || norm(t.team_name).includes(q) || norm(t.league).includes(q));
-  }, [all, query]);
+  const shown = useMemo(() => filterTeams(all ?? [], query), [all, query]);
 
   const full = picked.size >= MAX_TEAMS;
   const toggle = (t: TeamOption) =>
@@ -112,15 +109,19 @@ export default function WelcomeScreen() {
     if (!picked.size || busy) return;
     setBusy(true);
     setSaveError(null);
+    const saved = new Set<string>();
     try {
       // toggle_team_follow çift yönlü: zaten takip edilen takım yeniden gönderilmez (takip bırakılmasın)
       for (const t of picked.values()) {
-        if (teams.has(teamKey(t.sport_type, t.team_id))) continue;
-        await toggleTeam({ sport_type: t.sport_type, team_id: t.team_id, team_name: t.team_name, team_logo: t.team_logo });
+        if (!teams.has(t.key)) {
+          await toggleTeam({ sport_type: t.sport_type, team_id: t.team_id, team_name: t.team_name, team_logo: t.team_logo });
+        }
+        saved.add(t.key);
       }
       close();
     } catch (e) {
       // Başarılı olanlar takipte kalır; "Takip et" yeniden basılınca yalnız kalanlar gönderilir
+      if (saved.size) setPicked(prev => new Map([...prev].filter(([key]) => !saved.has(key))));
       setSaveError(friendlyError(e, 'Takımlar takibe alınamadı. Tekrar dene.'));
     } finally {
       setBusy(false);
@@ -144,12 +145,20 @@ export default function WelcomeScreen() {
       </Text>
 
       <View style={styles.block}>
-        <SegmentedTabs items={SPORTS} value={sport} onChange={setSport} />
+        <SegmentedTabs items={SPORTS} value={sport} onChange={(next) => {
+          if (next !== sport) setQuery('');
+          setSport(next);
+        }} />
       </View>
+      <PickedTeams items={[...picked.values()]} busy={busy} onRemove={(key) => {
+        const team = picked.get(key);
+        if (team && !busy) toggle(team);
+      }} />
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder="Takım ara"
+        maxLength={SEARCH_MAX_LEN}
+        placeholder="Takım veya lig ara"
         placeholderTextColor={colors.textDim}
         accessibilityLabel="Takım ara"
         autoCorrect={false}

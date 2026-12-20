@@ -2349,6 +2349,15 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - TypeScript, ESLint, 505 Deno testi ve web önizlemesinde backup_info_ui, stale_banner_ui, spoiler_ui geçti.
        Açılış sırasında Escape ile hemen kapatabilmek için bilgi penceresinin geçiş animasyonu kaldırıldı.
 
+3.74 Takım seçiminde esnek arama ve seçilen takımları düzenleme (Döngü 45)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 14.57–14.59. Codex arama ve entegrasyon,
+       Singer seçim etiketleri, Carver tarayıcı testi, Heisenberg saha planı (docs/d45-takim-secimi.md).
+     - Takım ve lig adları Türkçe karakterler olmadan ve sözcük sırası değişerek aranabilir.
+       Spor değişiminde sorgu temizlenir, seçimler korunur ve etiketlerden kaldırılabilir.
+       Kısmi kayıt hatasında başarıyla eklenen takımlar tekrar denenecekler listesinden çıkarılır.
+     - 507 Deno testi ve TypeScript geçti. Web önizlemesinde team_search_ui, onboarding_ui ve
+       follow_return_ui geçti. Gerçek cihaz ve kullanıcı testi henüz yapılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu
