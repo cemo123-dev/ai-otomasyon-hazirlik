@@ -1,0 +1,72 @@
+[
+  {
+    "league": 135,
+    "home": "Frosinone",
+    "away": "Lazio",
+    "kickoff": "2026-12-18T18:30:00+01:00",
+    "score": [
+      2,
+      6
+    ],
+    "sources": [
+      "https://sport.sky.it/calcio/serie-a/partite/2026/giornata-16/frosinone-lazio/video-highlights",
+      "https://www.eurosport.it/calcio/serie-a/2026-2027/frosinone-lazio_mtc21874155/live.shtml"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Lecce",
+    "away": "Inter",
+    "kickoff": "2026-12-18T20:45:00+01:00",
+    "score": [
+      1,
+      5
+    ],
+    "sources": [
+      "https://www.inter.it/it/match_center/5385/lecce-inter",
+      "https://sport.sky.it/calcio/serie-a/partite/2026/giornata-16/lecce-inter/video-highlights"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Sassuolo",
+    "away": "Parma",
+    "kickoff": "2026-12-19T15:00:00+01:00",
+    "score": [
+      4,
+      1
+    ],
+    "sources": [
+      "https://www.sassuolocalcio.it/sassuolo-channel-tv/serie-a-enilive-gli-highlights-di-sassuolo-parma-4-1/",
+      "https://www.parmacalcio1913.com/news/serie-a-enilive-sassuolo-parma-4-1/"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Milan",
+    "away": "Como",
+    "kickoff": "2026-12-19T18:00:00+01:00",
+    "score": [
+      1,
+      1
+    ],
+    "sources": [
+      "https://www.acmilan.com/it/news/articoli/serie_a/2026-12-19/il-2026-si-chiude-con-un-pari-milan-como-1-1",
+      "https://sport.sky.it/calcio/serie-a/partite/2026/giornata-16/milan-como/video-highlights"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Roma",
+    "away": "Juventus",
+    "kickoff": "2026-12-19T20:45:00+01:00",
+    "score": [
+      0,
+      3
+    ],
+    "sources": [
+      "https://www.juventus.com/it/news/articoli/serie-a-roma-juventus-il-tabellino-x7421",
+      "https://sport.sky.it/calcio/serie-a/partite/2026/giornata-16/roma-juventus/video-highlights"
+    ]
+  }
+]

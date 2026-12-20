@@ -2409,6 +2409,18 @@ google-services.json           Firebase (Android FCM) yapılandırması
        522 Deno testi, TypeScript ve ESLint geçti. Süper Lig metin okuyucusu 36 eski sonuç okudu.
        Bu okuyucu, asistan işlevi ve Android arayüzü henüz üretime gönderilmedi.
 
+3.80 Süper Lig ve diğer ligler için doğrulanmış sonuçlar (Döngü 51)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 20.17–20.24. Codex aktarıcı, TFF kontrolü, test ve otomasyon.
+       Franklin Süper Lig, Lovelace LaLiga, Lagrange Serie A, Ptolemy Ligue 1 araştırması.
+     - Onayla canlı veriye 7 Süper Lig, 6 LaLiga, 5 Serie A ve 9 Ligue 1 sonucu eklendi.
+       Futbol arşivi 101 → 128. Fransa ligi maçları 11–13 Aralık'tan. Kaynaklar docs/verified altında.
+     - scripts/verified-results.mjs girdi doğrulama ve korumalı SQL üretimi. Tekrarlı ekleme, çakışma,
+       0-0 ve 27 sonucun arşiv kontrolü yerel PGlite testinden geçti. PC'de gerçek verilerle bugün,
+       dün ve dört ligin arşivi doğrulandı. TypeScript ve ESLint geçti.
+     - Kullanıcı onayıyla cihazda her gece 00.30 TSİ Codex kontrolü kuruldu. Son üç günün eksik
+       finalleri iki kaynaktan doğrulanır. API kapsamına geçen ligler çıkarılır. İlk çalışması bekleniyor.
+       Bu görev anlık skor sağlamaz. Yeni kaynak etiketinin Android yayını henüz yapılmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

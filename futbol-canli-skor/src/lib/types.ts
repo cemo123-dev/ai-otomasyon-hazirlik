@@ -31,7 +31,7 @@ export type Sport = 'football' | 'nba';
 export type PeriodScores = { home: number[]; away: number[] };
 
 export type Match = {
-  backup_source?: 'openfootball' | 'football-data' | 'openliga' | 'balldontlie';
+  backup_source?: 'openfootball' | 'football-data' | 'openliga' | 'balldontlie' | 'verified';
   fixture_id: number;
   sport_type: Sport;
   /** NBA: çeyrek (ve uzatma) skorları */

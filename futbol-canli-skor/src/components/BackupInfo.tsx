@@ -4,6 +4,7 @@ import type { Match } from '@/lib/types';
 import { colors } from '@/theme';
 
 const credits = {
+  verified: 'Birden fazla kaynaktan doğrulanmış maç sonucu',
   balldontlie: 'BALLDONTLIE',
   'football-data': 'Football data provided by the Football-Data.org API',
   openliga: 'OpenLigaDB · ODbL 1.0',

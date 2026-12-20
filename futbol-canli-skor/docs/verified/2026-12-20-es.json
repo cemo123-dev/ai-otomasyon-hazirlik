@@ -1,0 +1,86 @@
+[
+  {
+    "league": 140,
+    "home": "Sevilla",
+    "away": "Racing Santander",
+    "kickoff": "2026-12-19T14:00:00+01:00",
+    "score": [
+      4,
+      0
+    ],
+    "sources": [
+      "https://sevillafc.es/actualidad/noticias/match-report-racing-h-2627",
+      "https://futbolweb.net/calendario-laliga-2026-2027/jornada/17"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Valencia",
+    "away": "Espanyol",
+    "kickoff": "2026-12-19T16:15:00+01:00",
+    "score": [
+      0,
+      2
+    ],
+    "sources": [
+      "https://www.laliga.com/partido/temporada-2026-2027-laliga-ea-sports-valencia-cf-rcd-espanyol-de-barcelona-17",
+      "https://futbolweb.net/calendario-laliga-2026-2027/jornada/17"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Osasuna",
+    "away": "Villarreal",
+    "kickoff": "2026-12-19T18:30:00+01:00",
+    "score": [
+      1,
+      3
+    ],
+    "sources": [
+      "https://www.laliga.com/partido/temporada-2026-2027-laliga-ea-sports-ca-osasuna-villarreal-cf-17",
+      "https://futbolweb.net/calendario-laliga-2026-2027/jornada/17"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Barcelona",
+    "away": "Real Sociedad",
+    "kickoff": "2026-12-19T21:00:00+01:00",
+    "score": [
+      3,
+      0
+    ],
+    "sources": [
+      "https://www.laliga.com/partido/temporada-2026-2027-laliga-ea-sports-fc-barcelona-real-sociedad-17",
+      "https://futbolweb.net/calendario-laliga-2026-2027/jornada/17"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Rayo Vallecano",
+    "away": "Málaga",
+    "kickoff": "2026-12-20T14:00:00+01:00",
+    "score": [
+      3,
+      2
+    ],
+    "sources": [
+      "https://www.laliga.com/partido/temporada-2026-2027-laliga-ea-sports-rayo-vallecano-malaga-cf-17",
+      "https://cadenaser.com/nacional/2026/12/20/rayo-vallecano-3-2-malaga-cf-resumen-resultado-y-goles-del-partido-de-la-jornada-17-de-laliga-cadena-ser/"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Celta Vigo",
+    "away": "Atlético Madrid",
+    "kickoff": "2026-12-20T16:15:00+01:00",
+    "score": [
+      0,
+      2
+    ],
+    "sources": [
+      "https://as.com/futbol/simeone-recupera-el-cholismo-f202612-n/",
+      "https://cadenaser.com/nacional/2026/12/20/celta-de-vigo-0-2-atletico-de-madrid-resumen-resultado-y-goles-del-partido-de-la-jornada-17-en-laliga-ea-sports-cadena-ser/"
+    ]
+  }
+]
