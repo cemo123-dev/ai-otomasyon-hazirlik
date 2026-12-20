@@ -1,0 +1,60 @@
+[
+  {
+    "league": 140,
+    "home": "Rayo Vallecano",
+    "away": "Málaga",
+    "kickoff": "2026-12-20T14:00:00+01:00",
+    "score": [
+      3,
+      2
+    ],
+    "sources": [
+      "https://www.laliga.com/partido/temporada-2026-2027-laliga-ea-sports-rayo-vallecano-malaga-cf-17",
+      "https://cadenaser.com/nacional/2026/12/20/rayo-vallecano-3-2-malaga-cf-resumen-resultado-y-goles-del-partido-de-la-jornada-17-de-laliga-cadena-ser/"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Celta Vigo",
+    "away": "Atlético Madrid",
+    "kickoff": "2026-12-20T16:15:00+01:00",
+    "score": [
+      0,
+      2
+    ],
+    "sources": [
+      "https://as.com/futbol/simeone-recupera-el-cholismo-f202612-n/",
+      "https://cadenaser.com/nacional/2026/12/20/celta-de-vigo-0-2-atletico-de-madrid-resumen-resultado-y-goles-del-partido-de-la-jornada-17-en-laliga-ea-sports-cadena-ser/"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Alavés",
+    "away": "Elche",
+    "kickoff": "2026-12-20T18:30:00+01:00",
+    "score": [
+      2,
+      0
+    ],
+    "sources": [
+      "https://rfef.es/sites/default/files/designaciones_1a_division_masculina_-_temp_2026-27_-_jornada_17_domingo.pdf?cb=fc0d0cf8#page=1",
+      "https://www.youtube.com/watch?v=0rOsyl858kw",
+      "https://www.youtube.com/watch?v=KDijseOI3j8"
+    ]
+  },
+  {
+    "league": 140,
+    "home": "Getafe",
+    "away": "Levante",
+    "kickoff": "2026-12-20T18:30:00+01:00",
+    "score": [
+      1,
+      0
+    ],
+    "sources": [
+      "https://rfef.es/sites/default/files/designaciones_1a_division_masculina_-_temp_2026-27_-_jornada_17_domingo.pdf?cb=fc0d0cf8#page=1",
+      "https://www.youtube.com/watch?v=kqgtiQ4Fnpk",
+      "https://www.youtube.com/watch?v=8lmMa6W5FKE"
+    ]
+  }
+]

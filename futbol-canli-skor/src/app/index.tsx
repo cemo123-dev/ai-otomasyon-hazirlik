@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect } from 'expo-router';
+import { Linking, Platform } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, type TextStyle, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -72,6 +73,17 @@ export default function MatchesScreen() {
   // Tarih şeridi: Dün / Bugün / Yarın (ücretsiz API planı ±1 gün verir); ücretli futbol planı doğrulanınca
   // −1…+7 (0018). NBA ücretsiz kalır: hep ±1. Varsayılan Bugün.
   const [pickedDay, setDay] = useState<DayOffset>(0);
+  const centre = process.env.EXPO_PUBLIC_LIVE_CENTRE_URL;
+  const liveUrl = centre?.startsWith('https://') ? centre :
+    __DEV__ && Platform.OS === 'web' && typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname) && window.location.port === '8085'
+      ? 'http://127.0.0.1:8091/' : null;
+  function selectDay(next: DayOffset) {
+    setDay(next);
+    if ((next !== 0 && filter === 'live') || (next > 0 && filter === 'finished')) {
+      setFilter('all');
+    }
+  }
   const footballPaid = useApiPaid('football');
   const fixtureDays = useFixtureDaysAhead(footballPaid === true);
   const offsets = sport === 'football' ? dayOffsetsFor(footballPaid, fixtureDays) : DAY_OFFSETS;
@@ -246,7 +258,7 @@ export default function MatchesScreen() {
 
       {/* T17-3 (Döngü 38): arama açıkken gün şeridi ve filtre çipleri gizlenir (klavye açıkken sonuç alanı büyür);
           arama seçili gün + filtre içinde sürer, kutunun altındaki not bunu söyler */}
-      {searchOpen ? null : <DayStrip offsets={offsets} day={day} onChange={setDay} />}
+      {searchOpen ? null : <DayStrip offsets={offsets} day={day} onChange={selectDay} />}
 
       {searchOpen ? null : (
         <View testID="filter-row" style={styles.filters} accessibilityRole="tablist">
@@ -316,6 +328,12 @@ export default function MatchesScreen() {
         <Pressable testID="archive-open" accessibilityRole="button" style={styles.archive}
           onPress={() => router.push({ pathname: '/archive', params: { sport } })}>
           <Text style={styles.undoBtnText}>Geçmiş maç sonuçları →</Text>
+        </Pressable>
+      ) : null}
+      {liveUrl && sport === 'football' && filter === 'live' && !searchOpen && day === 0 ? (
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(liveUrl)}
+          style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space(4) }}>
+          <Text style={{ color: colors.live, fontWeight: '700' }}>Canlı maç merkezini aç ↗</Text>
         </Pressable>
       ) : null}
       {filter === 'live' && !searchOpen ? (
@@ -685,7 +703,7 @@ function LatestResults({ sport, day, now, onAll }: {
   return (
     <View testID="last-results" style={styles.suggestions}>
       <Text style={styles.suggestionTitle} accessibilityLiveRegion="polite">
-        {sameDay.length ? 'Seçili filtrede maç yok. Biten maçlar' :
+        {sameDay.length ? (onAll ? 'Seçili filtrede maç yok. Biten maçlar' : 'Biten maçlar') :
           dayLabel(day, now).sub + ' için sonuç kaydı yok. Son kayıtlı skorlar'}
       </Text>
       {results.map(m => <View key={m.fixture_id}>

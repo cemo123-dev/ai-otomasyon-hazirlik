@@ -2421,6 +2421,25 @@ google-services.json           Firebase (Android FCM) yapılandırması
        finalleri iki kaynaktan doğrulanır. API kapsamına geçen ligler çıkarılır. İlk çalışması bekleniyor.
        Bu görev anlık skor sağlamaz. Yeni kaynak etiketinin Android yayını henüz yapılmadı.
 
+3.81 Paralel maç listesi ve canlı maç merkezi denemesi (Döngü 52)
+Yapan / zaman — Codex ve araştırma, veri, arayüz ajanları, 20 Aralık 2026 20.28 ve 21 Aralık 2026 01.17–01.25 TSİ.
+  - Ana liste ve yedek eşzamanlı sorgulanır. Aynı kapsamdaki istekler paylaşılır, geç yanıtlar yeni listeyi ezmez.
+  - Canlı filtresinden geçmiş güne veya Biten filtresinden gelecek güne geçince Tümü açılır.
+  - Gece kontrolü Beşiktaş, Alavés ve Getafe maçlarını ekledi. Arşivdeki ve yedekteki sayılar doğrulandı.
+  - PC denemesi için node scripts/live-centre.mjs çalıştırılır. 8085 yerel web sürümündeki Canlı bağlantısı 8091'e gider.
+    SportScore verisi görünür HTML atfıyla ayrı sayfada sunulur. Takım keşfi üç saatte, eksikse 15 dakikada yenilenir.
+    Maç sayfası 70 saniyede yenilenir. Kesintide doğrulanmış yerel sonuçlar maç sonu olarak gösterilir.
+    Kota sayacı tek süreçte tutulur ve yeniden başlatmada sıfırlanır. Genel yayından önce kalıcı sayaç, HTTPS adresi,
+    erişilebilir atıf ve EXPO_PUBLIC_LIVE_CENTRE_URL gerekir. Lig kapsamı ve gecikme garanti edilmez.
+  - Kontroller: TypeScript, ESLint, canlı merkez birim testleri, gün filtresi, gerçek ve örnek yedek E2E, yerel PGlite.
+
+3.82 Maç merkezinde kota ve otomatik yedek geçişi (Döngü 53)
+Yapan / zaman — Codex, 21 Aralık 2026 01.27–01.31 TSİ.
+  - Kayan 24 saat için kalıcı SQLite sayacı, 8.000 istek sınırı ve sağlayıcı bazında bekleme.
+  - Maç başına 75 saniye ara ve 140 dakika üst sınırı. 57 maç için tahmini 7.401 istek.
+  - OpenLigaDB, Supabase ve yerel sonuçlar arasında otomatik geçiş. Süper Lig ikinci canlı kaynak bekliyor.
+  - PC maç merkezinde 8 test geçti. Ayrıntılar docs/d53-kota.md içinde.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { dataSource } from '@/lib/data';
 import { dayKeyFromToday, istanbulDayKey, istanbulDayStartMs, type DayOffset } from '@/lib/days';
@@ -8,7 +8,10 @@ import { decodeListCache, encodeListCache, listCacheKey } from '@/lib/listCache'
 import { isFinished, isLive, type Match, type Sport } from '@/lib/types';
 import { visibleMatches } from '@/lib/backupMatches';
 import { followsMatch } from '@/lib/followSchedule';
+import { singleFlight } from './matchRequests';
 import { mergeMatch } from './useMatch';
+
+const requestMatches = singleFlight<Match[]>();
 
 export type MatchFilter = 'all' | 'live' | 'finished' | 'followed';
 
@@ -49,18 +52,17 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   const [data, setData] = useState<{ sport: Sport; map: Map<number, Match>; cachedAt?: number } | null>(null);
   const [failure, setFailure] = useState<{ sport: Sport; message: string } | null>(null);
 
-  // Seçili spor: spor değiştikten sonra geç dönen eski istek yeni sporun listesini/hatasını ezmesin
-  const sportRef = useRef(sport);
-  useEffect(() => {
-    sportRef.current = sport;
-  }, [sport]);
-
   const [clock, setClock] = useState(Date.now);
-  const load = useCallback(async () => {
+  const latest = useRef({ id: 0 });
+  const loadRef = useRef<(() => Promise<void>) | null>(null);
+  const load = useMemo(() => async function refresh() {
+    if (loadRef.current !== refresh) return;
+    const id = ++latest.current.id;
     try {
-      const list = await dataSource.listMatches(sport, daysAhead);
+      const key = JSON.stringify([sport, daysAhead, dayKeyFromToday(0)]);
+      const list = await requestMatches(key, () => dataSource.listMatches(sport, daysAhead));
+      if (id !== latest.current.id) return;
       setClock(Date.now());
-      if (sportRef.current !== sport) return;
       // Geç dönen liste, arada gelen daha yeni Realtime satırını ezmez (updated_at karşılaştırması)
       setData((prev) => {
         const old = prev?.sport === sport ? prev.map : null;
@@ -69,7 +71,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
       setFailure((f) => (f?.sport === sport ? null : f));
       writeListCache(sport, list);
     } catch (e) {
-      if (sportRef.current !== sport) return;
+      if (id !== latest.current.id) return;
       setFailure({ sport, message: friendlyError(e, 'Maçlar yüklenemedi. Tekrar dene.') });
     }
   }, [sport, daysAhead]);
@@ -80,9 +82,14 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   // Realtime olayları yeniden gönderilmez (ve ağ hatasıyla açılan ekran kendiliğinden toparlanır).
   const [today, setToday] = useState(() => dayKeyFromToday(0));
   const todayRef = useRef(today);
-  const loadRef = useRef(load);
+
   useEffect(() => {
+    const sequence = latest.current;
     loadRef.current = load;
+    return () => {
+      loadRef.current = null;
+      sequence.id++;
+    };
   }, [load]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +99,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
         todayRef.current = k;
         setToday(k);
       } else if (!force) return;
-      loadRef.current();
+      loadRef.current?.();
     };
     const schedule = () => {
       timer = setTimeout(() => {
@@ -114,7 +121,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   useEffect(() => {
     let alive = true;
     readListCache(sport).then((c) => {
-      if (!alive || !c || sportRef.current !== sport) return;
+      if (!alive || !c) return;
       setData((prev) =>
         prev?.sport === sport ? prev : { sport, map: new Map(c.rows.map((m) => [m.fixture_id, m])), cachedAt: c.savedAt },
       );

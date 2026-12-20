@@ -80,26 +80,34 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       // (bkz. useMatches): dünün başından son günün sonuna kadar tek sorgu. Gece yarısını geçen canlı maç da içeride kalır.
       const from = new Date(istanbulDayStartMs(-1)).toISOString();
       const to = new Date(istanbulDayStartMs(Math.max(1, Math.floor(daysAhead)) + 1)).toISOString();
-      const { data, error } = await sb
-        .from('matches')
-        .select(LIST_COLUMNS)
-        .eq('sport_type', sport)
-        .gte('kickoff_at', from)
-        .lt('kickoff_at', to)
-        .order('league_priority')
-        .order('kickoff_at');
-      if (error) throw error;
-      // Liste satırında olmayan ağır kolonlar null: Match tipini kullanan kod tutarlı kalsın
-      const primary = ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
-      try {
-        const { data: snapshots } = await sb.from(sport === 'football' ? 'football_backup' : 'nba_backup')
-          .select('fixtures,fetched_at').gte('match_day', istanbulDayKey(from)).lt('match_day', istanbulDayKey(to));
-        const backup = (snapshots ?? []).flatMap(({ fixtures, fetched_at }) =>
-          (fixtures as Match[]).map(m => localizeTeams({ ...m, updated_at: fetched_at })));
-        return [...primary, ...backup];
-      } catch {
-        return primary;
+      const [main, fallback] = await Promise.allSettled([
+        sb.from('matches').select(LIST_COLUMNS).eq('sport_type', sport)
+          .gte('kickoff_at', from).lt('kickoff_at', to).order('league_priority').order('kickoff_at'),
+        sb.from(sport === 'football' ? 'football_backup' : 'nba_backup')
+          .select('fixtures,fetched_at').gte('match_day', istanbulDayKey(from)).lt('match_day', istanbulDayKey(to)),
+      ]);
+      const primary = main.status === 'fulfilled' && !main.value.error
+        ? ((main.value.data ?? []) as unknown as Match[]).map(m => localizeTeams({ ...m, events: null, stats: null }))
+        : [];
+      const backup: Match[] = [];
+      if (fallback.status === 'fulfilled' && !fallback.value.error) {
+        for (const { fixtures, fetched_at } of fallback.value.data ?? []) {
+          if (!Array.isArray(fixtures) || !Number.isFinite(Date.parse(fetched_at)) ||
+              Date.parse(fetched_at) <= Date.now() - 36 * 3600000) continue;
+          for (const m of fixtures) {
+            if (m?.sport_type !== sport || !m.backup_source || !Number.isSafeInteger(m.fixture_id) ||
+                m.fixture_id >= 0 || typeof m.home_team !== 'string' || typeof m.away_team !== 'string' ||
+                !Number.isFinite(Date.parse(m.kickoff_at))) continue;
+            backup.push(localizeTeams({ ...m, updated_at: fetched_at }));
+          }
+        }
       }
+      if (!backup.length) {
+        if (main.status === 'rejected') throw main.reason;
+        if (main.value.error) throw main.value.error;
+        if (!primary.length && fallback.status === 'rejected') throw fallback.reason;
+      }
+      return [...primary, ...backup];
     },
 
     async syncHeartbeat(sport) {
