@@ -1,6 +1,8 @@
 // N4 Liste araması (Döngü 37): 🔍 çipi → arama kutusu; takım / lig / ülke adı, Türkçe karakter duyarsız (ı/i, ş/s,
 // ğ/g, ç/c, ö/o, ü/u; büyük İ/I), çok sözcük (hepsi geçmeli), boş durum metni + "Aramayı temizle", kapatınca tam
 // liste; NBA'de de çalışır; 360 px + x1.3: filtre satırı ve arama kutusu sığar, dokunma alanları ≥ 44.
+// Döngü 38 (tasarım tur 17): T17-1 🔍 başlıkta (⚙️ yanında) — 320/360 px, x1/x1.3'te başlık ve filtre satırı TEK satır;
+// T17-2 web kutusunda tek çerçeve (outline yok); T17-3 arama açıkken gün şeridi + filtre çipleri gizli, kapsam notu var.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { scaleFonts } from './lib/fontScale.mjs';
@@ -32,6 +34,21 @@ const type = async (p, q) => {
   await p.getByTestId('search-input').waitFor({ timeout: 5000 });
   check('açılınca kutu odakta, etiket "Takım ya da lig ara"', await p.getByTestId('search-input').evaluate((el) => document.activeElement === el && el.getAttribute('aria-label') === 'Takım ya da lig ara' && el.placeholder === 'Takım ya da lig ara'));
   check('düğme "Aramayı kapat", açık', (await tg.getAttribute('aria-label')) === 'Aramayı kapat' && (await tg.getAttribute('aria-expanded')) === 'true');
+  // T18-2 (Döngü 39): açıkken ✕ koyu dairede okunur (kontrast ≥ 4.5:1)
+  const ratio = await p.evaluate(() => {
+    const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const fg = lum(rgb(getComputedStyle(document.querySelector('[data-testid="search-toggle-icon"]')).color));
+    const bg = lum(rgb(getComputedStyle(document.querySelector('[data-testid="search-toggle"]')).backgroundColor));
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  });
+  check(`T18-2: ✕ kontrastı ${ratio.toFixed(1)}:1 (≥ 4.5)`, ratio >= 4.5);
+  check('T17-1: 🔍 başlık satırında (filtre satırında değil)', await tg.evaluate((el) => !!el.closest('[data-testid="header-top"]')));
+  check('T17-3: arama açıkken filtre çipleri ve gün şeridi gizli', (await p.getByTestId('filter-row').count()) === 0 && (await p.getByRole('tab', { name: /^Bugün/ }).count()) === 0);
+  const scope = (await p.getByTestId('search-scope').textContent()) ?? '';
+  check(`T17-3: kapsam notu "${scope}"`, scope === 'Bugün · Tümü listesinde aranıyor');
+  const outline = await p.getByTestId('search-input').evaluate((el) => getComputedStyle(el).outlineStyle);
+  check(`T17-2: kutuda odak çerçevesi (outline) yok → "${outline}"`, outline === 'none');
 
   await type(p, 'bogazici');
   check('"bogazici" → Boğaziçi SK var, Anadolu Gücü yok', (await vis(p, 'Boğaziçi SK')) && !(await vis(p, 'Anadolu Gücü')));
@@ -61,6 +78,7 @@ const type = async (p, q) => {
   await tg.click();
   await p.waitForTimeout(300);
   check('🔍 kapatınca kutu kalkar, sorgu silinir, tam liste', (await p.getByTestId('search-input').count()) === 0 && (await vis(p, 'Anadolu Gücü')) && (await vis(p, 'Ege Yıldızı')));
+  check('kapatınca filtre satırı geri gelir, kapsam notu kalkar', (await p.getByTestId('filter-row').count()) === 1 && (await p.getByTestId('search-scope').count()) === 0);
   await tg.click();
   check('yeniden açınca kutu boş', (await p.getByTestId('search-input').inputValue()) === '');
   // NBA'de de çalışır
@@ -73,7 +91,33 @@ const type = async (p, q) => {
   await p.close();
 }
 
-{ // 360 px + x1.3: başlık (filtre satırı + 🔍 + kutu) sığar
+// T17-1: 320 / 360 px, x1 / x1.3 — başlık satırı (marka + 🔍 + ⚙️ + Pro) ve filtre satırı tek satır, taşma yok
+for (const [w, scale] of [[320, 1], [320, 1.3], [360, 1], [360, 1.3]]) {
+  const p = await page('/', w, 800);
+  if (scale !== 1) await scaleFonts(p, scale);
+  await p.waitForTimeout(300);
+  const r = await p.evaluate(() => {
+    const one = (el) => {
+      const kids = [...el.children].map((c) => c.getBoundingClientRect()).filter((x) => x.width > 0);
+      // tek satır: tüm öğeler dikeyde örtüşür (ortalanmış farklı yükseklikler olabilir)
+      const bottom = Math.min(...kids.map((x) => x.bottom));
+      return { single: kids.every((x) => x.top < bottom), over: kids.some((x) => x.right > window.innerWidth + 1 || x.left < -1) };
+    };
+    const head = one(document.querySelector('[data-testid="header-top"]'));
+    const filt = one(document.querySelector('[data-testid="filter-row"]'));
+    const t = document.querySelector('[data-testid="search-toggle"]').getBoundingClientRect();
+    const brand = document.querySelector('[data-testid="brand"]');
+    return { head, filt, tw: t.width, th: t.height, brandClip: brand.scrollWidth > brand.clientWidth + 1 };
+  });
+  check(`${w}px x${scale}: başlık tek satır, taşma yok`, r.head.single && !r.head.over);
+  check(`${w}px x${scale}: marka "Skor+" kırpılmıyor`, !r.brandClip);
+  check(`${w}px x${scale}: filtre satırı tek satır, taşma yok`, r.filt.single && !r.filt.over);
+  check(`${w}px x${scale}: 🔍 ≥ 44×44 (${Math.round(r.tw)}×${Math.round(r.th)})`, r.tw >= 44 && r.th >= 44);
+  await p.screenshot({ path: OUT + `search0-${w}-x${scale}.png` });
+  await p.close();
+}
+
+{ // 360 px + x1.3: başlık (🔍 + kutu) sığar
   const p = await page('/', 360, 800);
   await p.getByTestId('search-toggle').click();
   await p.getByTestId('search-input').waitFor({ timeout: 5000 });
@@ -97,6 +141,10 @@ const type = async (p, q) => {
   check(`✕ ≥ 44×44 (${Math.round(r.cw)}×${Math.round(r.ch)})`, r.cw >= 44 && r.ch >= 44);
   const ege = await p.getByText('Ege Yıldızı', { exact: true }).first().boundingBox();
   check('x1.3: sonuç ekranda görünür', !!ege && ege.y + ege.height <= 800);
+  // T17-3: klavye açıkken (~%45 ekran) sonuç alanı: kutunun altından ekranın %55'ine kadar
+  const box = await p.getByTestId('search-input').boundingBox();
+  const room = 800 * 0.55 - (box.y + box.height);
+  check(`T17-3: klavye payıyla sonuç alanı ≥ 180 px (${Math.round(room)})`, room >= 180);
   await p.screenshot({ path: OUT + 'search2-360-x1.3.png' });
   await p.close();
 }

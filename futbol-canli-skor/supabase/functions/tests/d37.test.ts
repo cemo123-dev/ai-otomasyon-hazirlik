@@ -20,6 +20,7 @@ Deno.test('d37 N4: Türkçe karakter duyarsız katlama', () => {
   assertEquals(foldSearch('İSKOÇYA'), 'iskocya');
   assertEquals(foldSearch('IŞIK Ğ Ü Ö Ç'), 'isik g u o c');
   assertEquals(foldSearch('Atlético  Madrid!'), 'atletico madrid');
+  assertEquals(foldSearch('Gießen Ærø Łódź'), 'giessen aero lodz'); // Döngü 38: ß → ss
   assertEquals(foldSearch('  '), '');
   assertEquals(searchTokens('  ege   YILDIZI '), ['ege', 'yildizi']);
   assertEquals(searchTokens('x'.repeat(60)).join('').length, SEARCH_MAX_LEN);
@@ -74,17 +75,20 @@ Deno.test('d37 F15: PEN — kazanan veride yok → "B (pen.)", a11y belirsizliğ
   assertEquals(teamWeekResultLabel({ result: 'G', pen: true }), 'G (pen.)');
 });
 
-Deno.test('d37 F15: taraf başına eşleşme — yalnız bir tarafın kimliği dolu satır adla eşleşir; kimlik doluysa ad yok sayılır', () => {
+Deno.test('d37/d38 F15: kimlikli takım yalnız kimlikle eşleşir (Döngü 38); kimliksiz referans adla', () => {
   const team = { name: 'Olympique Riviera', id: 42 };
   const rows = [
-    row(1, NOW - 2 * D, 'Olympique Riviera', 'X', 2, 0, 'FT', [null, 7]), // ev kimliği boş → adla
-    row(2, NOW - 3 * D, 'Y', 'olympique riviera', 1, 1, 'FT', [8, null]), // deplasman kimliği boş → adla
-    row(3, NOW - 4 * D, 'Olympique Riviera', 'Z', 0, 1, 'FT', [99, 9]), // ad aynı ama kimlik farklı → başka takım
+    row(1, NOW - 2 * D, 'Olympique Riviera', 'X', 2, 0, 'FT', [null, 7]), // kimlik yok → kimlikli takımla eşleşmez
+    row(2, NOW - 3 * D, 'Y', 'olympique riviera', 1, 1, 'FT', [8, null]),
+    row(3, NOW - 4 * D, 'Olympique Riviera', 'Z', 0, 1, 'FT', [99, 9]), // aynı ad, başka kimlik → başka takım
     row(4, NOW - 5 * D, 'Riviera Olimpik', 'W', 3, 3, 'FT', [42, 5]), // ad farklı, kimlik aynı
   ];
   const v = teamWeekView(team, rows, NOW);
   assert(v.kind === 'ok');
-  if (v.kind === 'ok') assertEquals(v.week.items.map((i) => [i.fixture_id, i.home]), [[4, true], [2, false], [1, true]]);
+  if (v.kind === 'ok') assertEquals(v.week.items.map((i) => [i.fixture_id, i.home]), [[4, true]]);
+  const byName = teamWeekView('Olympique Riviera', rows, NOW);
+  assert(byName.kind === 'ok');
+  if (byName.kind === 'ok') assertEquals(byName.week.items.map((i) => i.fixture_id), [3, 2, 1]);
 });
 
 Deno.test('d37 F15: satır sınırı ve metinler', () => {

@@ -70,14 +70,15 @@ export type TeamRef = string | { name: string; id?: number | null };
 const refName = (t: TeamRef) => (typeof t === 'string' ? t : t.name);
 const refId = (t: TeamRef) => (typeof t === 'string' ? null : (t.id ?? null));
 /**
- * Döngü 37 (test turu 29 P3): kimlik taraf başına değerlendirilir — o tarafın kimliği varsa kimlikle, yoksa adla
- * (yalnız bir takım kimliği dolu satırlar da eşleşir).
+ * Döngü 38 (test turu 30 P3): izlenen takımın kimliği varsa YALNIZ kimlikle eşleşir (aynı adlı başka takım riski);
+ * ad yedeği yalnız kimliği olmayan takım referansında (ör. ad ile çağrılan paylaşım/test). Döngü 37'deki taraf başına
+ * ad yedeği geri alındı.
  */
 function sideOf(t: TeamRef, m: TeamWeekMatch): 'home' | 'away' | null {
   const id = refId(t);
+  if (id != null) return m.home_team_id === id ? 'home' : m.away_team_id === id ? 'away' : null;
   const n = norm(refName(t));
-  const is = (sideId: number | null | undefined, name: string) => (id != null && sideId != null ? sideId === id : norm(name) === n);
-  return is(m.home_team_id, m.home_team) ? 'home' : is(m.away_team_id, m.away_team) ? 'away' : null;
+  return norm(m.home_team) === n ? 'home' : norm(m.away_team) === n ? 'away' : null;
 }
 
 /**

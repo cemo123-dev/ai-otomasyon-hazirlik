@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useSpoiler } from '@/hooks/useSpoiler';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ReportAiButton } from '@/components/ai/ReportAi';
@@ -41,46 +42,73 @@ export function resultLabel(m: Match): string {
 export function NbaRecapCard({ match: m, recap }: { match: Match; recap?: NbaRecap | null }) {
   const h = m.home_score ?? 0;
   const a = m.away_score ?? 0;
-  const homeWon = h > a;
-  const awayWon = a > h;
+  // N5 (Döngü 38): skor gizliyken skor, kazanan vurgusu ve AI özeti (skor içerir) yok; satır altında "Skoru göster"
+  const spoiler = useSpoiler();
+  // Döngü 39: 'pending' (ayar okunmadı) → gizli gibi çizilir ama "Skoru göster" yok (titreme olmasın)
+  const sp = spoiler.state(m);
+  const hidden = sp !== 'show';
+  const homeWon = !hidden && h > a;
+  const awayWon = !hidden && a > h;
   return (
     <View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={resultLabel(m)}
+        accessibilityLabel={hidden ? `${m.home_team} - ${m.away_team}, skor gizli, ayrıntı için dokun` : resultLabel(m)}
         onPress={() => router.push(`/match/${m.fixture_id}`)}
         style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}
       >
         <Text style={styles.meta} {...maxFontScale(FS)}>
-          Dün gece · {isOt(m) ? 'Final/UZ' : 'Final'}
+          {/* Döngü 39 (test turu 31 P2): gizliyken "UZ" yazılmaz (uzatma = normal süre berabere) */}
+          Dün gece · {isOt(m) && !hidden ? 'Final/UZ' : 'Final'}
         </Text>
         <View style={styles.scoreLine}>
           <View style={styles.team}>
             <TeamLogo uri={m.home_logo} name={m.home_team} size={LOGO} />
-            <Text style={[styles.abbr, !homeWon && styles.lost]} numberOfLines={1} {...maxFontScale(FS)}>
+            <Text style={[styles.abbr, !homeWon && !hidden && styles.lost]} numberOfLines={1} {...maxFontScale(FS)}>
               {abbr(m.home_team)}
             </Text>
           </View>
-          <Text style={styles.score} {...maxFontScale(SCORE_FS)}>
-            <Text style={homeWon ? null : styles.lost}>{h}</Text>
-            <Text style={styles.lost}> – </Text>
-            <Text style={awayWon ? null : styles.lost}>{a}</Text>
-          </Text>
+          {hidden ? (
+            <Text style={[styles.score, styles.lost]} {...maxFontScale(SCORE_FS)}>
+              • – •
+            </Text>
+          ) : (
+            <Text style={styles.score} {...maxFontScale(SCORE_FS)}>
+              <Text style={homeWon ? null : styles.lost}>{h}</Text>
+              <Text style={styles.lost}> – </Text>
+              <Text style={awayWon ? null : styles.lost}>{a}</Text>
+            </Text>
+          )}
           <View style={[styles.team, styles.teamRight]}>
-            <Text style={[styles.abbr, !awayWon && styles.lost]} numberOfLines={1} {...maxFontScale(FS)}>
+            <Text style={[styles.abbr, !awayWon && !hidden && styles.lost]} numberOfLines={1} {...maxFontScale(FS)}>
               {abbr(m.away_team)}
             </Text>
             <TeamLogo uri={m.away_logo} name={m.away_team} size={LOGO} />
           </View>
         </View>
-        {recap?.recap ? (
+        {recap?.recap && !hidden ? (
           <Text style={styles.recap} {...maxFontScale(FS)} numberOfLines={5}>
             {noBreakRanges(recap.recap)}
           </Text>
         ) : null}
       </Pressable>
+      {sp === 'hidden' ? (
+        <View style={styles.reportWrap}>
+          <Pressable
+            testID={`spoiler-recap-${m.fixture_id}`}
+            accessibilityRole="button"
+            accessibilityLabel={`${m.home_team} - ${m.away_team} skorunu göster`}
+            onPress={() => spoiler.reveal(m.fixture_id)}
+            style={({ pressed }) => [styles.revealLink, pressed && { opacity: 0.6 }]}
+          >
+            <Text style={styles.revealLinkText} {...maxFontScale(FS)}>
+              Skoru göster
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
       {/* Döngü 16 bulgu 5: her AI özeti ayrı bildirilir (satır Pressable'ının DIŞINDA; iç içe düğme yok) */}
-      {recap?.source === 'gemini' ? (
+      {hidden ? null : recap?.source === 'gemini' ? (
         // Tasarım tur 9: sol kenar satır metniyle (row paddingHorizontal) hizalı
         <View style={styles.reportWrap}>
           <ReportAiButton fixtureId={m.fixture_id} surface="nba_digest" subject={`${m.home_team}–${m.away_team} özeti`} />
@@ -225,6 +253,8 @@ const styles = StyleSheet.create({
   lost: { color: colors.textMuted },
   reportWrap: { paddingHorizontal: space(1) },
   recap: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
+  revealLink: { minHeight: hit, justifyContent: 'center', alignSelf: 'flex-start' },
+  revealLinkText: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   errorText: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   secondary: {
     minHeight: 48,

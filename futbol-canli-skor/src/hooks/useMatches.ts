@@ -6,6 +6,7 @@ import { dayKeyFromToday, istanbulDayKey, istanbulDayStartMs, type DayOffset } f
 import { friendlyError } from '@/lib/errors';
 import { decodeListCache, encodeListCache, listCacheKey } from '@/lib/listCache';
 import { isFinished, isLive, type Match, type Sport } from '@/lib/types';
+import { visibleMatches } from '@/lib/backupMatches';
 import { mergeMatch } from './useMatch';
 
 export type MatchFilter = 'all' | 'live' | 'finished' | 'followed';
@@ -53,9 +54,11 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     sportRef.current = sport;
   }, [sport]);
 
+  const [clock, setClock] = useState(Date.now);
   const load = useCallback(async () => {
     try {
       const list = await dataSource.listMatches(sport, daysAhead);
+      setClock(Date.now());
       if (sportRef.current !== sport) return;
       // Geç dönen liste, arada gelen daha yeni Realtime satırını ezmez (updated_at karşılaştırması)
       setData((prev) => {
@@ -133,7 +136,15 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     );
   }, [sport, load]);
 
-  const matches = useMemo(() => (data?.sport === sport ? data.map : new Map<number, Match>()), [data, sport]);
+
+  const hasBackup = useMemo(() => data?.sport === sport && [...data.map.values()].some(m => m.backup_source), [data, sport]);
+  useEffect(() => {
+    if (!hasBackup) return;
+    const timer = setInterval(() => setClock(Date.now()), 60000);
+    const refresh = setInterval(load, 15 * 60000);
+    return () => { clearInterval(timer); clearInterval(refresh); };
+  }, [hasBackup, load]);
+  const matches = useMemo(() => (data?.sport === sport ? visibleMatches(data.map, clock) : new Map<number, Match>()), [data, sport, clock]);
   const hasData = data?.sport === sport;
   const failed = failure?.sport === sport ? failure.message : null;
   // Elde liste varken yenileme hatası tam ekran hata değil, liste üstünde kısa uyarı olur

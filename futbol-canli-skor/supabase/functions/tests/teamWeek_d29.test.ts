@@ -24,8 +24,13 @@ Deno.test('d29 PEN: 1-1 (pen) → B (penaltı sonucu sayılmaz)', () => {
   assertEquals(v.kind === 'ok' ? v.week.items[0].result : v.kind, 'B');
 });
 
-// BULGU d29 2 (P3) — Döngü 37'de düzeltildi: kimliksiz tarafta ad yedeğine düşülür (beklenti güncellendi)
-Deno.test('d29 tek taraf kimliksiz: takım ad ile eşleşir → ok (Döngü 37 düzeltmesi)', () => {
+// BULGU d29 2 (P3) — Döngü 38 (test turu 30): izlenen takımın kimliği varsa ad yedeği YOK (aynı adlı takım riski)
+Deno.test('d29 tek taraf kimliksiz: kimlikli takım adla eşleşmez → hidden (Döngü 38 kuralı)', () => {
   const v = teamWeekView({ name: 'Dep', id: 20 }, [row({ away_team_id: null })], NOW);
-  assertEquals(v.kind === 'ok' ? [v.week.items[0].home, v.week.items[0].result] : v.kind, [false, 'G']);
+  assertEquals(v.kind, 'hidden');
+});
+
+Deno.test('d29 kimliksiz takım referansı adla eşleşir', () => {
+  const v = teamWeekView({ name: 'Dep', id: null }, [row({ away_team_id: null })], NOW);
+  assertEquals(v.kind === 'ok' ? v.week.items[0].result : v.kind, 'G');
 });

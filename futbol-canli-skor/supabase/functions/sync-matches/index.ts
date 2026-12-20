@@ -41,6 +41,7 @@ import { followTeamFixtures, notifyKickoffs } from '../_shared/teamEvents.ts';
 import { buildTeaser } from '../_shared/teaser.ts';
 import { FINISHED, LIVE, type MatchRow } from '../_shared/types.ts';
 
+import { footballBackup } from '../_shared/footballBackup.ts';
 const KEY = Deno.env.get('API_FOOTBALL_KEY')!;
 const TZ = 'Europe/Istanbul';
 
@@ -51,6 +52,11 @@ Deno.serve(async (req) => {
   if (!(await authorized(req))) return json({ error: 'unauthorized' }, 401);
   const { mode = 'live', cadence, slot } = await req.json().catch(() => ({}));
   // Döngü 35: taşıma kilidi izleme — API'den bağımsız (askıda/atlanan çalışmada da), yalnız schedule; throw etmez
+  const backup = () => footballBackup().catch(() => console.error('[backup] sync failed'));
+  if (mode === 'backup' || !KEY?.trim() || Deno.env.get('FOOTBALL_BACKUP_ONLY') === '1') {
+    await backup();
+    return json({ ok: true, mode: 'backup_only' });
+  }
   const watch = mode === 'schedule' ? watchTransferFails(admin) : null;
 
   // 3.39 Üçüncü emniyet: secret açıkken /status planı doğrulanır (≤ 10 dk'da bir, kotaya sayılmaz). Abonelik
@@ -73,8 +79,15 @@ Deno.serve(async (req) => {
   const task = (mode === 'schedule' ? syncSchedule() : syncLive(isMinutelyCadence(paid, cadence)))
     // Döngü 30: sunucu nabzı — yalnız API'den en az bir yanıt alınan başarılı çalışmada (pencere boş olsa da)
     .then(async (r) => ((r as { apiOk?: boolean }).apiOk !== false && (await stampHeartbeat(admin, 'football')), r))
+    .then(async r => {
+      if ('skipped' in r && r.skipped.length) await backup();
+      return r;
+    })
     .then((r) => console.log(`[sync-matches] ${mode} ok`, JSON.stringify(r)))
-    .catch((e) => console.error(`[sync-matches] ${mode} HATA`, e instanceof Error ? e.message : e));
+    .catch(async (e) => {
+      console.error('[sync-matches]', mode, e instanceof Error ? e.message : 'HATA');
+      await backup();
+    });
 
   const all = watch ? Promise.all([task, watch]) : task;
   if (edgeRuntime) {

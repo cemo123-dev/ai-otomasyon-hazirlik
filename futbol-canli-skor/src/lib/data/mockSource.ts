@@ -183,6 +183,13 @@ export function createMockSource(): DataSource {
     const row = matches.get(Number(id));
     if (row) matches.set(Number(id), { ...row, status_short: st });
   }
+  // e2e (Döngü 39, skor gizle P2): ?mockNbaOt=1 → canlı NBA maçı uzatmada (UZ1), senaryo maçı uzatmayla bitti
+  if (/[?&]mockNbaOt=1(?=&|$)/.test(globalThis.location?.search ?? '')) {
+    const live = matches.get(9_000_009_102);
+    if (live) matches.set(live.fixture_id, { ...live, elapsed_minute: 5, status_detail: 'UZ1 02:10' });
+    const fin = matches.get(NBA_SCENARIO_ID);
+    if (fin) matches.set(fin.fixture_id, { ...fin, status_detail: 'Maç Sonu (UZ)' });
+  }
   const scenario = matches.get(NBA_SCENARIO_ID);
   if (moreM && scenario) {
     for (let i = 1; i <= Number(moreM[1]); i++) matches.set(9000009900 + i, { ...structuredClone(scenario), fixture_id: 9000009900 + i });

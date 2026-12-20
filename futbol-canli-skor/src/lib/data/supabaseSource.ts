@@ -19,7 +19,7 @@ import {
   type FollowedTeam,
   type Sport,
 } from '../types';
-import { istanbulDayStartMs } from '../days';
+import { istanbulDayKey, istanbulDayStartMs } from '../days';
 import { SHOWCASE_WINDOW_MS } from '../showcase';
 import { allFeatures, parseFootballConfig } from '../paidFeatures';
 import type { Standing } from '../standings';
@@ -31,12 +31,12 @@ import type { DataSource, RedeemResult } from './types';
 // Liste (3 günün tüm maçları) yalnız MatchRow'un kullandığı hafif kolonları çeker; ağır JSON
 // kolonları (events, stats, lineups) yalnız maç ekranında (getMatch). Realtime satırları tam gelir.
 const LIST_COLUMNS =
-  'fixture_id, sport_type, league_name, league_country, league_priority, kickoff_at, home_team, away_team, ' +
+  'fixture_id, sport_type, league_id, league_name, league_country, league_priority, kickoff_at, home_team, away_team, ' +
   'home_score, away_score, status_short, elapsed_minute, status_detail, period_scores, summary_teaser, ' +
   'analysis_status, preview_status, halftime_status, halftime_teaser, ' +
   'home_team_id, away_team_id, home_logo, away_logo, updated_at';
 // league_id (0001): F10 puan durumu için yalnız maç ekranında
-const MATCH_COLUMNS = `${LIST_COLUMNS}, league_id, events, stats, lineups`;
+const MATCH_COLUMNS = `${LIST_COLUMNS}, events, stats, lineups`;
 
 // 0013_lineups_freshness.sql: kadro + oyuncu puanları yalnız maç ekranında (liste sorgusu hafif kalsın)
 const DETAIL_COLUMNS = `${MATCH_COLUMNS}, lineup_detail, player_ratings`;
@@ -89,7 +89,17 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
         .order('kickoff_at');
       if (error) throw error;
       // Liste satırında olmayan ağır kolonlar null: Match tipini kullanan kod tutarlı kalsın
-      return ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
+      const primary = ((data ?? []) as unknown as Match[]).map((m) => localizeTeams({ ...m, events: null, stats: null }));
+      if (sport !== 'football') return primary;
+      try {
+        const { data: snapshots } = await sb.from('football_backup')
+          .select('fixtures,fetched_at').gte('match_day', istanbulDayKey(from)).lt('match_day', istanbulDayKey(to));
+        const backup = (snapshots ?? []).flatMap(({ fixtures, fetched_at }) =>
+          (fixtures as Match[]).map(m => localizeTeams({ ...m, updated_at: fetched_at })));
+        return [...primary, ...backup];
+      } catch {
+        return primary;
+      }
     },
 
     async syncHeartbeat(sport) {

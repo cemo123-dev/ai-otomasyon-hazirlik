@@ -2,7 +2,9 @@ import { router } from 'expo-router';
 import { memo } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFollows } from '@/hooks/useFollows';
+import { useSpoiler } from '@/hooks/useSpoiler';
 import { clockTime } from '@/lib/days';
+import { spoilerLiveLabel, spoilerStatusSpeech } from '@/lib/spoiler';
 import { isFinished, isLive, isOff, offLabel, statusSpeech, type Match } from '@/lib/types';
 import { colors, hit, space } from '@/theme';
 import { QuarterTable } from './nba/QuarterTable';
@@ -29,12 +31,18 @@ function FollowBell({ on, teams, onToggle }: { on: boolean; teams: string; onTog
 }
 
 /** Ekran okuyucu özeti: "Galatasaray 1, Fenerbahçe 0, 58. dakika" */
-function rowLabel(m: Match, live: boolean, done: boolean, cachedLive = false): string {
+function rowLabel(m: Match, live: boolean, done: boolean, cachedLive = false, hidden = false): string {
+  const sport = m.sport_type === 'nba' ? 'nba' : 'football';
+  // Döngü 39 (test turu 31 P2): gizliyken dakika / uzatma söylenmez (beraberliği ele verir)
   const status = cachedLive
     ? 'önbellekteki son durum, güncel durum yükleniyor'
-    : statusSpeech(m.status_short, m.elapsed_minute, m.sport_type === 'nba' ? 'nba' : 'football');
-  const scored = (live || done || cachedLive) && m.home_score != null && m.away_score != null;
-  const teams = scored ? `${m.home_team} ${m.home_score}, ${m.away_team} ${m.away_score}` : `${m.home_team} - ${m.away_team}`;
+    : hidden
+      ? spoilerStatusSpeech(m.status_short)
+      : statusSpeech(m.status_short, m.elapsed_minute, sport);
+  const scored = !hidden && (live || done || cachedLive) && m.home_score != null && m.away_score != null;
+  const teams = scored
+    ? `${m.home_team} ${m.home_score}, ${m.away_team} ${m.away_score}`
+    : `${m.home_team} - ${m.away_team}${hidden ? ', skor gizli' : ''}`;
   const when = status || (m.status_short === 'TBD' ? 'saat belli değil' : `başlama ${kickoffTime(m.kickoff_at)}`);
   return `${teams}, ${when}`;
 }
@@ -49,10 +57,17 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
   const live = isLive(m.status_short) && !cached;
   const done = isFinished(m.status_short);
   const off = isOff(m.status_short);
-  const homeWin = done && (m.home_score ?? 0) > (m.away_score ?? 0);
-  const awayWin = done && (m.away_score ?? 0) > (m.home_score ?? 0);
+  // N5 (Döngü 38): skor gizliyken skor, kaybeden soluklaştırması, çeyrek tablosu ve ekran okuyucu skoru yok
+  const spoiler = useSpoiler();
+  // Döngü 39: 'pending' (ayar okunmadı) → skor da düğme de yok; durum metinleri gizli moddaki gibi sızıntısız
+  const sp = spoiler.state(m);
+  const hidden = sp !== 'show';
+  const homeWin = !hidden && done && (m.home_score ?? 0) > (m.away_score ?? 0);
+  const awayWin = !hidden && done && (m.away_score ?? 0) > (m.home_score ?? 0);
   const nba = m.sport_type === 'nba';
-  const bell = !nba && !done && !off;
+  const backup = m.backup_source === 'football-data' ? 'Football data provided by the Football-Data.org API'
+    : m.backup_source === 'openliga' ? 'OpenLigaDB · ODbL 1.0' : m.backup_source ? 'OpenFootball' : null;
+  const bell = !backup && !nba && !done && !off;
   const aiOpen = showcase && done;
   const teams = `${m.home_team} - ${m.away_team}`;
   // iOS VoiceOver satırı tek öğe yapar; içteki zile odaklanılamaz. Takip, satırın erişilebilirlik
@@ -70,10 +85,10 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
   return (
     <Pressable
       // Web'de rol verilmez: içteki zil butonu iç içe <button> olurdu (geçersiz HTML)
-      accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
+      accessibilityRole={backup ? 'text' : Platform.OS === 'web' ? undefined : 'button'}
       // Takip durumu satır etiketinde de söylenir (Döngü 5, bulgu 7)
-      accessibilityLabel={`${rowLabel(m, live, done, cachedLive)}${bell && on ? ', takip ediliyor' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
-      accessibilityHint="Maç ayrıntılarını açar"
+      accessibilityLabel={`${backup ? backup + ', gecikmeli, ' : ''}${rowLabel(m, live, done, cachedLive, hidden)}${bell && on ? ', takip ediliyor' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
+      accessibilityHint={backup ? undefined : 'Maç ayrıntılarını açar'}
       accessibilityActions={bell ? [{ name: 'toggleFollow', label: on ? 'Takibi bırak' : 'Takip et' }] : undefined}
       onAccessibilityAction={
         bell
@@ -82,7 +97,7 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
             }
           : undefined
       }
-      onPress={() => router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id) } })}
+      onPress={backup ? undefined : () => router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id) } })}
       style={({ pressed }) => [styles.row, live && styles.rowLive, pressed && { backgroundColor: colors.surfaceAlt }]}
     >
         <View style={[styles.status, nba && styles.statusNba]}>
@@ -91,8 +106,13 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
               önbellek
             </Text>
           ) : live ? (
-            <LiveMinute minute={m.elapsed_minute} status={m.status_short} label={nba ? m.status_detail : undefined} />
+            <LiveMinute
+              minute={m.elapsed_minute}
+              status={m.status_short}
+              label={hidden ? spoilerLiveLabel(m.status_short, nba ? 'nba' : 'football', m.status_detail) : nba ? m.status_detail : undefined}
+            />
           ) : done ? (
+            // Döngü 40 (test turu 32 P3): bitişte gizli / okunuyor / açık hep "MS" (AET / PEN yazılmıyor zaten) → titreme yok
             <Text style={styles.statusText}>MS</Text>
           ) : off ? (
             <Text style={[styles.statusText, styles.statusOff]} numberOfLines={1} adjustsFontSizeToFit>
@@ -119,7 +139,8 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
               {m.away_team}
             </Text>
           </View>
-          {nba && (live || done) ? <QuarterTable match={m} compact /> : null}
+          {backup ? <Text style={styles.statusText}>Gecikmeli · {backup}</Text> : null}
+          {nba && (live || done) && !hidden ? <QuarterTable match={m} compact /> : null}
           {/* Veri tazeliği: ücretsiz planda canlı skor ~30 dk'da bir güncellenir; gecikme gizlenmez */}
           {live && m.updated_at ? <Text style={styles.fresh}>Son güncelleme {clockTime(m.updated_at)}</Text> : null}
           {aiOpen ? (
@@ -146,6 +167,26 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
           ) : null}
         </View>
 
+        {/* T18-3/T18-4 (Döngü 39): tek satır simge düğmesi (44×44; x1.3'te takım adlarını kesmez); zilsiz (biten) satırda
+            zil yerine boşluk → düğme canlı ve biten satırda aynı sütunda */}
+        {sp === 'pending' ? (
+          <View testID={`spoiler-pending-${m.fixture_id}`} style={styles.scores} />
+        ) : hidden ? (
+          <Pressable
+            testID={`spoiler-row-${m.fixture_id}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Skoru göster: ${m.home_team} - ${m.away_team}`}
+            onPress={() => spoiler.reveal(m.fixture_id)}
+            // Döngü 40: görünür genişlik skor sütunu kadar (28; takım adı skor görünürkenki kadar yer bulur), dokunma 44
+            hitSlop={{ left: 8, right: 8 }}
+            style={({ pressed }) => [styles.reveal, pressed && { opacity: 0.6 }]}
+          >
+            {/* U+FE0F: emoji sunumu (yoksa bazı yazı tiplerinde koyu düz glif → koyu zeminde görünmüyordu) */}
+            <Text style={styles.revealIcon} {...maxFontScale(1)}>
+              {'👁\uFE0F'}
+            </Text>
+          </Pressable>
+        ) : (
         <View style={styles.scores}>
           <Text style={[styles.score, live && styles.scoreLive, awayWin && styles.loser, m.home_score == null && styles.scoreNone]}>
             {m.home_score ?? '–'}
@@ -154,7 +195,8 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
             {m.away_score ?? '–'}
           </Text>
         </View>
-        {bell ? <FollowBell on={on} teams={teams} onToggle={toggleFollow} /> : null}
+        )}
+        {bell ? <FollowBell on={on} teams={teams} onToggle={toggleFollow} /> : sp === 'hidden' ? <View style={styles.bellSpacer} /> : null}
     </Pressable>
   );
 }
@@ -162,6 +204,9 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
 export const MatchRow = memo(MatchRowBase);
 
 const styles = StyleSheet.create({
+  reveal: { width: 28, height: hit, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.borderStrong },
+  revealIcon: { color: colors.text, fontSize: 16, lineHeight: 20 },
+  bellSpacer: { width: hit, marginRight: -space(2) },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

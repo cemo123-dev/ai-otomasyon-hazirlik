@@ -81,7 +81,11 @@ for (const s of [1, 1.3, 2]) {
 }
 for (const s of [1, 1.3, 2]) {
   const m = await run('magaza', `${BASE}/?store=1`, s, false);
-  if (s === 1 && m.date) check('mağaza tarih biçimi uzun ("10 Aralık Perşembe")', /^\d{1,2} \S{4,} \S{5,}$/.test(m.date.text), m.date.text);
+  // Döngü 39 (test turu 31 P3): gün adı 4 harfli olabilir (Salı, Cuma) — sabit "Perşembe" uzunluğu varsayılmaz
+  if (s === 1 && m.date) {
+    const exp = new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', weekday: 'long' });
+    check('mağaza tarih biçimi uzun ("10 Aralık Perşembe")', /^\d{1,2} \S{4,} \S{4,}$/.test(m.date.text) && exp.includes(m.date.text.split(' ')[1]), `${m.date.text} (bugün: ${exp})`);
+  }
 }
 
 await b.close();

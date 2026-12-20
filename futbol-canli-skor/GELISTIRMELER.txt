@@ -2188,6 +2188,139 @@ google-services.json           Firebase (Android FCM) yapılandırması
        ABD/AWD notları.
      - Kapılar: tsc 0, eslint 0, test:functions 475/0, deno check 0, PGlite 7/7, tam e2e (8084 izlemeli) çıkış 0, 0 FAIL; LF temiz.
 
+3.67 Arama düğmesi başlıkta (tasarım tur 17), test turu 30 P3'leri, N5 Skor gizle modu (Döngü 38)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 38) · Tue Dec 15 2026, ~17:40 TSİ.
+     - Migration YOK. Prod SQL / deploy / OTA / commit yok. Edge değişikliği yok. Native paket yok.
+     - Tasarım tur 17:
+       * T17-1 (P2): 🔍 filtre satırından çıktı → başlıkta ⚙️'nin solunda (44×44, "Maç ara" / "Aramayı kapat",
+         aria-expanded; açıkken ✕). Filtre çipleri: iç boşluk 8, aralık 6, yazı en çok x1.1 → 320/360 px, x1/x1.3'te
+         dört çip tek satır (wrap yalnız yedek). Başlık 320 px x1.3'te "S…" kırpılıyordu: marka x1 sabit (logo), Pro hapı
+         en çok x1.15, başlık aralığı 4. testID header-top / filter-row / brand.
+       * T17-2: web arama kutusunda tarayıcı odak çerçevesi kaldırıldı (outlineStyle 'none'; kutunun kendi kenarı kalır).
+       * T17-3: arama açıkken gün şeridi + filtre çipleri + canlı notu gizli; kutunun altında "<Gün> · <Filtre>
+         listesinde aranıyor" (search-scope). 360×800 x1.3'te klavye payıyla sonuç alanı ≥ 180 px.
+       * T17-4: takımının haftası rozeti sabit 26 px, yalnız G/B/M; "pen." ayrı küçük etiket (team-week-pen-<id>, skorun
+         solunda) → rakip sütunu tüm satırlarda aynı x'te.
+     - Test turu 30 P3:
+       * Arama katlaması: ß/ẞ → ss, æ → ae, ø → o, œ → oe, đ → d, ł → l (NFD ile ayrışmayan harfler).
+       * Takımının haftası eşleşmesi: takipteki takımın kimliği VARSA yalnız kimlikle (aynı adlı başka takım karışmaz);
+         isim yedeği yalnız kimliği olmayan takip kaydında. teamWeek_d29 / d37 beklentileri buna göre.
+     - N5 Skor gizle (inovasyon Sürüm 7): src/lib/spoiler.ts (saf: hasScoreInfo — canlı/biten/ABD/AWD/WO ya da dolu
+       skor alanı; isSpoilerHidden; ayar 'skor.spoiler.v1' = '1'), src/hooks/useSpoiler.ts (modül deposu +
+       useSyncExternalStore; ayar okunana dek GİZLİ varsayılır — açılışta bir kare skor sızmaz; "Skoru göster" yalnız
+       oturum içi, yeniden açılışta yine gizli). Kapsam:
+       * MatchRow: skor sütunu yerine "Skoru göster" (spoiler-row-<id>, ≥ 44), kaybeden soluklaştırması ve NBA çeyrek
+         tablosu yok, satır etiketi "…, skor gizli". Dokunma yalnız o maçı açar (maç ekranına gitmez).
+       * Maç ekranı: başlıkta skor yerine "Skoru göster", altında "🙈 Skor gizli" kartı; sekmeler (olaylar, istatistik,
+         kadro puanları, box score, AI raporları — hepsi skoru ele verir) çizilmez; Paylaş düğmesi (skorlu önizleme) yok.
+       * TeamWeekCard: başlıkta "Sonuçlar gizli", özet "Son 7 gün · sonuçlar gizli", satırda "?" rozet, skor/pen. yok,
+         satır yanında "Skoru göster" (spoiler-teamweek-<id>); sıradaki maç görünür. Kayıt, gizli maç kaldıkça gizli.
+       * Gece özeti (NbaRecapCard): skor "• – •", kazanan vurgusu, AI özet metni (skor içerir) ve Hata bildir yok;
+         satır altında "Skoru göster" (spoiler-recap-<id>).
+       * Yerel bildirim: uygulama ön plandayken gelen bildirim bu modda banner/liste/ses olarak gösterilmez (maç bu
+         oturumda açıldıysa gösterilir). Kilit ekranı / arka plan push metni SUNUCUDA üretilir → kapsam dışı; Ayarlar'da
+         açıkça yazar ("Kilit ekranına gelen bildirim metinleri skor içerebilir: onları bu ayar gizlemez…").
+       * Ayarlar: "🙈 Skoru gizle" anahtarı (spoiler-switch; cihazda, sunucu ayarları yüklenemese de görünür).
+       * Tarama: home_score / away_score / period_scores / teaser / gf-ga kullanan tüm bileşenler gözden geçirildi;
+         kalanlar (Timeline, HalftimeCards, PaywallGate, BoxScoreTab, QuarterTable, AlertsFeed, StandingsSection) yalnız
+         maç ekranı sekmelerinde → kapıda. Vitrin bandı metni skor içermez. Takvim yalnız başlamamış maçta.
+     - Testler: yeni tests/spoiler_d38.test.ts (4); d37 / teamWeek_d29 güncellendi. e2e: yeni e2e/spoiler_ui.mjs (zincirin
+       sonunda; kapalıyken değişiklik yok, liste / maç / takımının haftası / gece özeti gizli, a11y ve sayfa metninde
+       skor kalıbı yok, satır bazında açma, oturum içi kalıcılık, Ayarlar anahtarı + not + kalıcılık, 360 x1.3 ≥ 44);
+       search_ui (T17-1 320/360 x1/x1.3 tek satır + marka kırpılmıyor, T17-2 outline, T17-3 gizleme + kapsam notu +
+       sonuç alanı), team_week_ui (T17-4 "pen." ayrı, rozet genişliği ve rakip x hizası).
+     - Kapılar: tsc 0, eslint 0, test:functions 480/0, deno check 0, PGlite 7/7, tam e2e (8084 izlemeli) çıkış 0, 0 FAIL; LF temiz.
+     - e2e/settings_error_ui.mjs: yükleme hatasında "anahtar yok" denetimi yerel "Skoru gizle" anahtarını saymaz
+       (sunucu ayarına bağlı değil; bilerek görünür).
+
+3.68 Skor gizle cilası (tasarım tur 18), dolaylı sızıntı ve titreme (test turu 31) (Döngü 39)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 39) · Tue Dec 15 2026, ~18:10 TSİ.
+     - Migration YOK. Prod SQL / deploy / OTA / commit yok. Edge değişikliği yok. Native paket yok.
+     - Tasarım tur 18:
+       * T18-2 (P2): arama açıkken başlıktaki ✕ düz glif → renksiz kalınca koyu dairede siyahtı; text renginde, kalın
+         (e2e kontrast ölçümü 13.9:1).
+       * T18-3/T18-4 (P2): MatchRow "Skoru göster" iki satırlı metin düğmesi → tek simge düğmesi 👁️ (44×44, a11y
+         "Skoru göster: Ev - Deplasman"). Zilsiz (biten / NBA) satırda zil yerine boşluk → canlı ve biten satırda düğme
+         aynı sütunda (e2e x eşitliği).
+       * T18-5: maç ekranı başlığındaki küçük "Skoru göster" kaldırıldı; başlıkta nötr "• : •" (a11y "Skor gizli"), açma
+         yalnız perdedeki düğmede.
+       * T18-6: TeamWeekCard satır başına düğme yerine tek "Tümünü göster" (revealMany); başlıkta kayıt yerine 🙈 (a11y
+         "Sonuçlar gizli") → x1.3'te takım adı kırpılmıyor.
+       * T18-7: ayar metni kısaldı ("Bu cihazda uygulama içi skorlar gizlenir; maçta “Skoru göster”e dokun." + "Kilit
+         ekranı bildirimleri skor içerebilir; bu ayar onları gizlemez."); 360 px x1.3'te ≤ 7 satır (e2e).
+     - Test turu 31:
+       * P2 dolaylı sızıntı (src/lib/spoiler.ts: spoilerLiveLabel, spoilerStatusSpeech, spoilerFinishedLabel,
+         isNbaOvertime): gizliyken futbol canlı rozeti dakika / ET / BT / P yerine "Canlı" (devre arası "İY", askı, ara
+         kalır — sonucu ele vermez); biten maç "Bitti" (AET / PEN yok); NBA çeyrek kalır, uzatmada (çeyrek > 4 ya da
+         "UZ") "Canlı"; bitişte "Final" (gece özetinde "Final/UZ" yok). Liste, maç başlığı, gece özeti ve satır a11y
+         etiketleri ("canlı", "maç sonu"; "uzatma" / "105. dakika" yok).
+       * P3 titreme: spoilerState → 'show' | 'hidden' | 'pending'. Ayar okunmadan ('pending') skor da "Skoru göster" de
+         çizilmez (boş skor sütunu / başlıkta "• : •", perde ve sekmeler yok); okuma modül yüklenince başlar. Mod
+         kapalıyken ilk karede düğme görünmez (e2e MutationObserver ile tüm yükleme boyunca denetler).
+       * P3 okuma hatası: AsyncStorage okunamazsa GİZLİ sayılır (önce açık sayılıyordu).
+       * P3 e2e/header_ui.mjs: mağaza tarih denetimi "Perşembe" uzunluğunu varsayıyordu (Salı / Cuma günü FAIL) →
+         gün adı ≥ 4 harf + bugünün ayı; e2e zincirine eklendi.
+     - Mock: ?mockNbaOt=1 (canlı NBA 9000009102 "UZ1 02:10", senaryo maçı "Maç Sonu (UZ)").
+     - Testler: yeni tests/spoiler_d39.test.ts (4); e2e/spoiler_ui.mjs genişledi (titreme yok, okuma hatası, simge düğme
+       ve sütun hizası, başlıkta düğme yok, "Tümünü göster", x1.3 adlar / ayar satırı, ET / PEN / NBA UZ sızıntısı);
+       search_ui T18-2 kontrast; header_ui zincirde.
+     - Kalan: 320–360 px x1.3'te uzun ad ("Anadolu Gücü") zilli satırda skor gösterilirken de "…" ile kısalıyordu;
+       44 px düğme skor sütunundan (28 px) 16 px geniş → gizli modda bir harf daha erken kısalır.
+     - Kapılar: tsc 0, eslint 0, test:functions 484/0, deno check 0, PGlite 7/7, tam e2e (8084 izlemeli) çıkış 0, 0 FAIL; LF temiz.
+
+3.69 Skor gizle: NBA çeyrek sızıntısı ve titreme (test turu 32), N6 Lig sabitle / gizle (Döngü 40)
+     - Yapan / zaman (TSİ, date): Geliştirici ajanı (döngü 40) · Tue Dec 15 2026, ~18:50 TSİ.
+     - Migration YOK. Prod SQL / deploy / OTA / commit yok. Edge değişikliği yok. Native paket yok.
+     - Test turu 32:
+       * P2: gizli modda NBA normal sürede "Q4 00:30", uzatmada "Canlı" → fark uzatmayı ele veriyordu. Artık gizliyken
+         her canlı NBA maçı "Canlı" (çeyrek / saat yok), a11y "canlı" — liste, maç başlığı (gece özeti zaten "Final").
+         Devre arası ("İY" / "Devre Arası"), askı, ara kalır (sonucu ele vermez). isNbaOvertime kaldırıldı.
+       * P3 titreme: liste bitiş etiketi gizli / okunuyor / açık her durumda "MS" (spoilerFinishedLabel "Bitti" /
+         "Final" kaldırıldı; MS zaten AET / PEN söylemiyor) → kapalı modda "Bitti"→"MS" titremesi yok. Not: canlı
+         satırda okuma sırasında ('pending') "Canlı" yazar, mod kapalıysa okuma bitince dakikaya döner — okuma modül
+         yüklenince başladığı için çoğunlukla liste gelmeden biter; kalan kısa geçiş, açık modda dakika sızdırmamak için
+         bilerek seçildi.
+       * P3 uzun ad: 👁️ görünür genişliği skor sütunu kadar (28 px; yükseklik 44), hitSlop 8 + 8 → dokunma alanı 44.
+         Takım adı gizli modda da skor görünürkenki kadar yer bulur.
+     - N6 Lig sabitle / gizle (inovasyon Sürüm 7): src/lib/leaguePrefs.ts (saf), src/hooks/useLeaguePrefs.ts (modül
+       deposu; 'skor.leaguePrefs.v1'; okuma bitmeden yapılan değişiklik okumayı bekler, kayıtlının üzerine yazmaz),
+       src/components/LeagueHeader.tsx (başlık + alt sayfa menüsü).
+       * Giriş: lig başlığında ⋯ (44×44, "<Lig> seçenekleri: üste sabitle ya da gizle") ya da uzun basış (400 ms;
+         ekran okuyucu eylemi "Lig seçenekleri"). Menü: "📌 Üste sabitle" / "Sabitlemeyi kaldır", "🙈 Bu ligi gizle"
+         (gizli ligde "👁️ Gizlemeyi kaldır"), "Vazgeç".
+       * KARAR — varsayılan sıra: sabit / gizli yoksa applyLeaguePrefs aynı diziyi döndürür (birebir aynı liste).
+         Sabitlenenler en üstte, sabitleme sırasıyla (📌, a11y "üste sabitli"); diğerleri varsayılan sırada.
+       * KARAR — takip önceliği: gizli ligde takip edilen maç (maç ya da takım takibi) yine görünür; grup yalnız o
+         maçlarla, "gizli lig" etiketiyle, varsayılan yerinde kalır. Takip bırakılınca lig tamamen düşer.
+       * KARAR — arama: gizli ligleri de bulur (tüm maçlarıyla, "gizli lig" etiketiyle).
+       * Sabitleme ve gizleme birbirini kaldırır. Lig kimliği spor + ülke + ad (NBA / futbol ayrı). En çok 100 kayıt.
+       * Gizleyince listenin üstünde "“<Lig>” gizlendi. Takip ettiğin maçlar yine görünür." + "Geri al"; liste sonunda
+         "N lig gizli · Ayarlar’da geri alabilirsin" (Ayarlar'ı açar). Ayarlar: "🙈 Gizlenen ligler" kartı (ülkesiyle
+         liste, satır başına "Geri al"; boşken nasıl gizleneceğini anlatan metin).
+     - Testler: yeni tests/leaguePrefs_d40.test.ts (6); spoiler_d39 NBA ve konuşma beklentileri güncellendi. e2e: yeni
+       e2e/league_pin_ui.mjs (zincirin sonunda; varsayılan sıra, boş tercih aynı sıra, ⋯ menü, Vazgeç, sabitle +
+       kalıcılık + kaldır, uzun basış, gizle + takip önceliği + etiket, takibi bırakınca tamamen gizli, alt not, arama,
+       Geri al, Ayarlar listesi ve geri alma, 360 x1.3 başlık / menü / şerit ≥ 44 ve taşma yok); spoiler_ui (NBA normal
+       sürede "Q3" yok, maç başlığı, "MS" sabit — kapalı modda yükleme boyunca yalnız "MS", 👁️ 28 px).
+     - Kapılar: tsc 0, eslint 0, test:functions 490/0, deno check 0, PGlite 7/7, tam e2e (8084 izlemeli) çıkış 0, 0 FAIL; LF temiz.
+     - Not: lig başlığının dış kabı web'de düz <div> kalır, "header" rolü iç metin kabında (dış kap başlık etiketi
+       olunca e2e/skeleton_ui.mjs ilk kart ölçümü kartı bulamıyordu; görünüm aynı).
+
+3.70 Çoklu futbol kaynağı ve otomatik yedekleme (Döngü 41)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 09.20–09.26. Codex entegrasyon ve test,
+       Aquinas ve Harvey ücretsiz kaynak bağlayıcıları, Goodall OpenLigaDB.
+     - Ana senkron hata verdiğinde veya fikstür günlerinden biri alınamadığında yedekler denenir.
+       Anahtar yoksa veya FOOTBALL_BACKUP_ONLY=1 ise sync-matches yalnız yedekleri çağırır.
+       OpenFootball varsayılan, FOOTBALL_DATA_KEY varsa football-data.org, OPENLIGA_ENABLED=1 ise
+       OpenLigaDB (Bundesliga, ODbL). Son iki kaynak için yayın öncesi kullanım koşullarını kontrol et.
+     - 0032_football_backup.sql ardından sync-matches deploy ve Android güncellemesi gerekir.
+       En sık 14 dakikada bir, mevcut cron saatlerinde. Dün / bugün / yarın, 36 saat saklama görünürlüğü.
+       Aynı lig ve İstanbul gününde ana kayıt varsa yedek gösterilmez. Sonuçlar ve fikstür listeye özeldir.
+       Maç detayı, takip, AI ve bildirimler yedek verilerden üretilmez. Canlı skor vaadi yok.
+     - 499 Deno testi geçti. TypeScript, lint, sync-matches deno check ve yerel PGlite 0032 geçti.
+       Gerçek OpenFootball ve OpenLigaDB, sahte Supabase ile 28 satır (5 sonuç). Türkiye 2026–27 dosyası 404.
+       football-data.org yalnızca taklit yanıtlarla sınandı. Üretime uygulanmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

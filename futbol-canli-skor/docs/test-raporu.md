@@ -2112,3 +2112,101 @@ Yapan / zaman: test ajanı · Sun Dec 13 04:50 TSİ 2026 · kapsam: Döngü 36 (
 5. P3 — `nightHeader` memo'su artık `nowMs`'e bağlı, liste başlığı dakikada bir yeniden çiziliyor. Performans etkisi küçük.
 
 **Karar:** OTA için hazır: **evet**. Migration ve deploy gerekmiyor (kart mevcut `matches` okuma politikasını kullanıyor). Native fark yok.
+
+## Döngü 30
+
+Yapan / zaman: test ajanı · Tue Dec 15 17:25 TSİ 2026 · kapsam: Döngü 37 (GELISTIRMELER 3.66; N4 arama, F15 daraltma/PEN/satır sınırı, takvim notları)
+
+**Kapılar:** tsc 0 · eslint 0 · test:functions 475 geçti / 0 kaldı · deno check 0 · e2e search_ui, team_week_ui, calendar_ui, stale_banner_ui, cache_ui, home_error_ui, largefont_ui, night_recap_ui geçti. Native fark yok (package.json yalnız e2e satırı). Supabase MCP bağlanamadı (503); bu turda prod sorgusu gerekmedi.
+
+**d29 test değişikliği doğru:** `sideOf` artık taraf başına karar veriyor. Taraf kimliği varsa kimlikle, yoksa adla eşleşiyor. "Tek taraf kimliksiz → ok, deplasman G" beklentisi düzeltilmiş davranışla uyumlu. Döngü 29 P3-3 kapandı.
+
+**search.ts:**
+- ı/İ/i̇ (i + U+0307) → i, ş ğ ç ö ü katlanıyor, aksanlar NFD ile atılıyor (probe: "İSTANBUL", "i̇stanbul" → istanbul; "Atlético" → atletico).
+- Boşlukla bölünen her parça şart (AND). Boş ya da yalnız boşluklu sorgu süzmüyor, aynı dizi dönüyor.
+- Arama yalnız seçili gün + filtre + spor listesinde (`groups`) çalışıyor; boş durum metni bunu söylüyor. Kapatınca sorgu sıfırlanıyor. En çok 40 karakter.
+- Performans: 400 maçta tuş başına ~1,4 ms (masaüstü Deno). Zayıf telefonda ~10 kat olsa bile ~15 ms, sorun değil.
+
+**TeamWeekCard:**
+- Daraltma durumu modül değişkeninde (`expandedThisSession`): oturum boyunca korunuyor, uygulama yeniden yüklenince kapalıya dönüyor.
+- Hook sırası doğru (`useState` erken dönüşlerden önce).
+- `useNow` gövde bileşenine taşındı, liste başlığı memo'su artık `nowMs`'e bağlı değil. Döngü 29 P3-5 kapandı.
+
+**PEN:** veride penaltı skoru yok; sonuç B, etiket "B (pen.)". Paylaşım metni ve satır aynı etiketi (`teamWeekResultLabel`) kullanıyor.
+
+**Satır sınırı:** takım başına 12, en az 40, en çok 240 (20 takım tavanında 240). Dönen satır sayısı sınıra eşitse `partial` → "Liste eksik olabilir" ve a11y eki.
+
+**Takvim:**
+- ABD, AWD ve WO notları eklendi.
+- NS ve başlama saatinden ≥ 3 sa geçmişse "ertelenmiş olabilir / kontrol et" (kesin dil yok). Döngü 29 P3-4 (NBA ertelemesi) kapandı.
+- `nowMs` `CalendarButton`'dan geçiriliyor.
+
+**Bulgular (P0/P1/P2 yok)**
+1. P3 — Ad yedeğinde yanlış eşleşme: satır, öteki tarafın kimliği eşleştiği için gelir. İzlenen başka bir takımla aynı adı taşıyan kimliksiz taraf (ör. kadın ya da altyapı takımı aynı adla) o takıma sayılabilir. Çok nadir; adın yanında lig ya da ülke eşitliği istenebilir.
+2. P3 — `foldSearch` "ß" harfini atıyor ("Straße" → "stra e"); "strasse" araması bulmuyor. Önemsiz.
+3. P3 — Takvim: NS maç başlama saatini 0–3 sa geçmişse ne düğme ne not var (bilinçli ara bölge).
+
+**Karar:** OTA için hazır: **evet**. Migration ve deploy yok.
+
+## Döngü 31
+
+Yapan / zaman: test ajanı · Tue Dec 15 18:20 TSİ 2026 · kapsam: Döngü 38 (GELISTIRMELER 3.67; N5 Skor gizle, başlık 🔍, arama katlama, takım haftası kimlik eşleşmesi)
+
+**Kapılar:** tsc 0 · eslint 0 · test:functions 480 geçti / 0 kaldı · deno check 0 · e2e spoiler_ui, search_ui, settings_error_ui, team_week_ui, largefont_ui, narrow_ui, nba_ui geçti. `header_ui` (zincirde değil) 1 FAIL: "10 Aralık Perşembe" sabit tarih beklentisi, eski test, ürünle ilgisiz. Native fark yok.
+
+**Skor gösterimi taraması (grep: home_score / away_score / period_scores / teaser / gf-ga / score):**
+- MatchRow, maç ekranı ScoreHeader, TeamWeekCard ve NbaRecapCard kapılı (skor, kazanan vurgusu, a11y etiketi, AI özeti).
+- Kalanlar (Timeline, HalftimeCards, PaywallGate, BoxScoreTab, QuarterTable, NbaAnalysisCards, NbaStatsBars, AlertsFeed, StandingsSection, AssistantChat) yalnız maç ekranı sekmelerinde ve sekmeler gizliyken hiç çizilmiyor. Paylaş düğmesi gizli. Sayfa başlığı yalnız lig adı.
+- Başka rota yok (`src/app`: index, match, settings, paywall, welcome, legal).
+- İlk kare: ayar okunana dek gizli sayılıyor, sızıntı yok.
+- Oturum içi "göster" yalnız o fixture_id için; ayar değişince sıfırlanıyor; uygulama yeniden açılınca yine gizli.
+- AsyncStorage okuma hatası → `enabled=false` (fail-open, skor görünür). Kayıt hatası yutuluyor.
+
+**Ön plan bildirimi:** mod açıkken banner, liste ve ses kapalı. `data.fixture_id` bu oturumda açılmış maçsa gösteriliyor. `fixture_id` olmayan bildirim (sabah özeti gibi) de gizleniyor; doğru, çünkü özet skor içerir. Okuma hatasında gösteriyor (fail-open).
+
+**Başlık 🔍:** 320/360 × x1/x1.3'te başlık taşmıyor (probe). İki basamaklı canlı sayısı ("Canlı · 12"): 360 x1.3'te tek satır, 320 x1.3'te filtre satırı 2 satıra kırılıyor (52 → 98 px; wrap yedeği çalışıyor, kırpılma yok).
+
+**Arama:** ß/ẞ → ss, æ → ae, ø → o, œ, đ, ł katlanıyor.
+
+**Takım haftası:** kimliği olan takip yalnız kimlikle eşleşiyor. Aynı adlı başka takım riski (Döngü 30 P3-1) kapandı. Bedeli: tek tarafı kimliksiz satır yine sayılmıyor (Döngü 29 P3-3 geri geldi; bilinçli takas, testler buna göre güncel).
+
+**settings_error_ui değişikliği doğru:** yalnız `spoiler-settings` altındaki yerel anahtar sayım dışı; sunucu anahtarları için "yükleme hatasında anahtar yok" denetimi korunuyor.
+
+**Bulgular (P0/P1 yok)**
+1. **P2 — Skor gizlede dolaylı sonuç sızıntısı.**
+   - Canlı dakika rozeti uzatmada "95'…120'" gösteriyor: maçın 90 dakikada berabere bittiği anlaşılıyor (kupa ve eleme maçları).
+   - NBA'de satır etiketi `statusSpeech` → "uzatma", maç ekranı `status_detail` ve gece özeti "Final/UZ" gösteriyor: maçın başa baş bittiği anlaşılıyor.
+   - Öneri: gizliyken canlı rozet yalnız "Canlı", NBA meta yalnız "Final".
+2. P3 — Mod kapalı kullanıcıda her açılışta ilk karede "Skoru göster" yer tutucuları kısa süre görünüyor (okuma ms'ler sürer, titreme).
+3. P3 — AsyncStorage okuma hatasında mod kapalı sayılıyor (fail-open): bu mod için "şüphede gizle" daha tutarlı olur.
+4. P3 — `header_ui.mjs` sabit tarih beklentisiyle kırık (zincir dışı); güncellenmeli ya da silinmeli.
+
+**Karar:** OTA için hazır: **evet**. Mod isteğe bağlı ve varsayılan kapalı; P2 düzeltmesi sonraki OTA'ya kalabilir.
+
+## Döngü 32
+
+Yapan / zaman: test ajanı · Tue Dec 15 18:45 TSİ 2026 · kapsam: Döngü 39 (GELISTIRMELER 3.68; tur 31 bulguları + tasarım T18)
+
+**Kapılar:** tsc 0 · eslint 0 · test:functions 484 geçti / 0 kaldı · deno check 0 · e2e spoiler_ui, header_ui (artık zincirde, geçti), search_ui, team_week_ui, night_recap_ui, nba_ui, largefont_ui, narrow_ui, settings_error_ui, home_error_ui, cache_ui, stale_banner_ui geçti. Native fark yok.
+
+**Tur 31 bulguları:**
+- **P2 dolaylı sızıntı:**
+  - Futbol tamamen kapandı. 2H, ET, P ve BT hepsi "Canlı"; HT "İY"; bitiş "Bitti" (AET/PEN yok). a11y "canlı" / "maç sonu" (probe).
+  - Gece özetinde "Final/UZ" yok. NBA listesinde "UZ" ve a11y "uzatma" yok (e2e).
+  - **NBA'de kısmen açık:** normal süredeki maç gizliyken de "Q4 00:30" gösteriyor, uzatmadaki maç "Canlı" gösteriyor. Etiket farkının kendisi uzatmayı ele veriyor (probe: `Q4 00:30` ve `UZ1 → Canlı`). Aynısı a11y'de: "4. çeyrek" ile "canlı".
+- **P3 titreme:** kapandı. 'pending' durumunda düğme ya da skor çizilmiyor; mod kapalıyken yükleme boyunca "Skoru göster" hiç çizilmedi (MutationObserver e2e).
+- **P3 okuma hatası:** kapandı. `catch` → enabled=true, satırlar gizli. Bildirim işleyicisi de aynı değeri kullanıyor.
+- **P3 header_ui:** kapandı. Gün adı ve ay kuralı, zincirde geçiyor.
+
+**Tutarlılık:** liste satırı, maç başlığı ("• : •", düğme yalnız perdede), gece özeti, a11y ve TeamWeekCard ("Tümünü göster" = `revealMany`, başlıkta 🙈) aynı `spoilerState` / `spoilerLiveLabel` yardımcılarını kullanıyor.
+
+**Mod kapalı:** davranış değişmedi. NBA "UZ1" görünüyor, futbol dakika rozeti görünüyor, "Skoru göster" yok (probe + e2e "kapalı: skorlar görünür").
+
+**T18:** gerileme yok. ✕ kontrastı 13.9:1 (search_ui), 👁️ düğmesi 44×44 ve sütun hizası, "Tümünü göster" x1.3'te ≥ 44, ayar metni (e2e).
+
+**Bulgular (P0/P1 yok)**
+1. **P2 (artık, NBA) — uzatma etiket farkından anlaşılıyor.** Öneri: gizliyken NBA canlı rozeti de her durumda "Canlı" (ya da çeyrek 4'te sabitlensin). a11y aynı kuralla.
+2. P3 — Mod kapalı kullanıcıda 'pending' karesinde biten maç durumu "Bitti" yazıp hemen "MS"e dönüyor (durum metni kısa titremesi). Skor ya da düğme titremesi yok.
+3. P3 (geliştirici notu) — 320–360 px x1.3'te zilli satırda uzun takım adı gizli modda bir harf erken kısalıyor (44 px düğme).
+
+**Karar:** OTA için hazır: **evet**. Mod isteğe bağlı ve varsayılan kapalı; NBA artığı sonraki OTA'ya kalabilir.

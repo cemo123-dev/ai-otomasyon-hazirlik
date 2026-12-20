@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
+import { spoilerEnabledNow, spoilerRevealed } from '@/hooks/useSpoiler';
 import { dataSource } from './data';
 import { STORE_MODE } from './storeMode';
 
@@ -18,15 +19,22 @@ export type PushRegistration = { ok: true } | { ok: false; reason: string };
 
 let registered: Promise<PushRegistration> | null = null;
 
-// Uygulama ön plandayken gelen bildirimi de göster
+// Uygulama ön plandayken gelen bildirimi de göster.
+// N5 (Döngü 38): skor gizle açıkken ön planda gelen maç bildirimi (metni skor içerebilir) banner/liste olarak
+// gösterilmez, sessiz geçer — maç bu oturumda "Skoru göster" ile açıldıysa gösterilir. Kilit ekranı / arka plan
+// push metni sunucuda üretilir: kapsam dışı (Ayarlar'da yazar).
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async (n) => {
+      const id = Number(n.request.content.data?.fixture_id);
+      const hide = (await spoilerEnabledNow().catch(() => false)) && !(Number.isFinite(id) && spoilerRevealed(id));
+      return {
+        shouldShowBanner: !hide,
+        shouldShowList: !hide,
+        shouldPlaySound: !hide,
+        shouldSetBadge: false,
+      };
+    },
   });
 }
 

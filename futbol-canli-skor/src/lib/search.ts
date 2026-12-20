@@ -4,11 +4,15 @@
 
 export const SEARCH_MAX_LEN = 40;
 
-const MAP: Record<string, string> = { ı: 'i', İ: 'i', ş: 's', Ş: 's', ğ: 'g', Ğ: 'g', ç: 'c', Ç: 'c', ö: 'o', Ö: 'o', ü: 'u', Ü: 'u' };
+// Döngü 38: ß → ss (test turu 30), æ/ø/œ/đ/ł gibi NFD'de ayrışmayan harfler de
+const MAP: Record<string, string> = {
+  ı: 'i', İ: 'i', ş: 's', Ş: 's', ğ: 'g', Ğ: 'g', ç: 'c', Ç: 'c', ö: 'o', Ö: 'o', ü: 'u', Ü: 'u',
+  ß: 'ss', ẞ: 'ss', æ: 'ae', Æ: 'ae', ø: 'o', Ø: 'o', œ: 'oe', Œ: 'oe', đ: 'd', Đ: 'd', ł: 'l', Ł: 'l',
+};
 
 export function foldSearch(s: string): string {
   return s
-    .replace(/[ıİşŞğĞçÇöÖüÜ]/g, (c) => MAP[c])
+    .replace(/[ıİşŞğĞçÇöÖüÜßẞæÆøØœŒđĐłŁ]/g, (c) => MAP[c])
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()

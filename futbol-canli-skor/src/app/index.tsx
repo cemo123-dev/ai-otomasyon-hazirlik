@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, type TextStyle, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { FreshnessBanner } from '@/components/FreshnessBanner';
+import { LeagueHeader, LeagueMenu, type LeagueMenuTarget } from '@/components/LeagueHeader';
 import { MatchRow } from '@/components/MatchRow';
 import { NightRecapCard } from '@/components/nba/NbaRecapCard';
 import { TeamWeekCard } from '@/components/TeamWeekCard';
@@ -16,11 +17,13 @@ import { useApiPaid, useFixtureDaysAhead } from '@/hooks/useApiPaid';
 import { usePremium } from '@/hooks/usePremium';
 import { useFollows } from '@/hooks/useFollows';
 import { useFreshness } from '@/hooks/useFreshness';
+import { useLeaguePrefs } from '@/hooks/useLeaguePrefs';
 import { useMatches, type MatchFilter } from '@/hooks/useMatches';
 import { useNightRecap } from '@/hooks/useNbaRecaps';
 import { useTeamWeek } from '@/hooks/useTeamWeek';
 import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
 import { DAY_OFFSETS, dayLabel, dayOffsetsFor, type DayOffset } from '@/lib/days';
+import { applyLeaguePrefs, leagueId, type LeagueRef } from '@/lib/leaguePrefs';
 import { cacheLabel } from '@/lib/listCache';
 import { filterSections, SEARCH_MAX_LEN, searchTokens } from '@/lib/search';
 import { shouldShowOnboarding } from '@/lib/onboarding';
@@ -117,7 +120,19 @@ export default function MatchesScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searching = searchOpen && searchTokens(query).length > 0;
-  const shown = useMemo(() => (searchOpen ? filterSections(groups, query) : groups), [groups, query, searchOpen]);
+  // N6 (Döngü 40): lig sabitle / gizle. Sabit / gizli yoksa aynı dizi (varsayılan sıra). Gizli ligde takip edilen maç
+  // yine görünür; arama gizli ligleri de bulur ("gizli lig" etiketi). Kararlar: lib/leaguePrefs.ts
+  const leagues = useLeaguePrefs();
+  const arranged = useMemo(() => {
+    const isFollowed = (m: (typeof groups)[number]['data'][number]) =>
+      followSets.fixtures.has(m.fixture_id) ||
+      (m.home_team_id != null && followSets.teams.has(`${m.sport_type}:${m.home_team_id}`)) ||
+      (m.away_team_id != null && followSets.teams.has(`${m.sport_type}:${m.away_team_id}`));
+    return applyLeaguePrefs(groups, leagues.prefs, sport, isFollowed, searching);
+  }, [groups, leagues.prefs, sport, followSets, searching]);
+  const shown = useMemo(() => (searchOpen ? filterSections(arranged.groups, query) : arranged.groups), [arranged, query, searchOpen]);
+  const [menu, setMenu] = useState<LeagueMenuTarget | null>(null);
+  const [justHidden, setJustHidden] = useState<LeagueRef | null>(null);
   const closeSearch = () => {
     setSearchOpen(false);
     setQuery('');
@@ -154,10 +169,26 @@ export default function MatchesScreen() {
       {/* Tasarım tur 5 T5-2: iki satırlı başlık. 1. satır marka (flex: 1) + çark + Pro hapı; 2. satır tarih + ÖNİZLEME
           (flexWrap: büyük yazıda rozet tarihi kırpmak yerine alta iner). */}
       <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <Text style={styles.brand} numberOfLines={1} {...maxFontScale(1.3)}>
+        <View testID="header-top" style={styles.headerTop}>
+          {/* T17-1 (Döngü 38): 🔍 başlığa gelince 320 px x1.3'te marka "S…" kırpılıyordu → marka yazısı logo gibi sabit (x1) */}
+          <Text testID="brand" style={styles.brand} numberOfLines={1} {...maxFontScale(1)}>
             Skor<Text style={{ color: colors.live }}>+</Text>
           </Text>
+          {/* T17-1 (Döngü 38): 🔍 filtre satırından başlığa taşındı (320/360 px'te filtre satırı tek satır kalsın) */}
+          <Pressable
+            testID="search-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={searchOpen ? 'Aramayı kapat' : 'Maç ara'}
+            accessibilityState={{ expanded: searchOpen }}
+            aria-expanded={searchOpen}
+            onPress={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+            style={[styles.settingsBtn, searchOpen && styles.searchBtnActive]}
+          >
+            {/* T18-2 (Döngü 39): ✕ emoji değil düz glif → renk verilmezse koyu dairede siyah kalıyordu; text rengi */}
+            <Text testID="search-toggle-icon" style={[styles.settingsIcon, searchOpen && styles.searchCloseIcon]} {...maxFontScale(1.3)}>
+              {searchOpen ? '✕' : '🔍'}
+            </Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Bildirim ayarları"
@@ -175,8 +206,8 @@ export default function MatchesScreen() {
             onPress={() => router.push('/paywall')}
             style={[styles.proBtn, isPremium && { backgroundColor: colors.pro }]}
           >
-            {/* x2 yazıda hap büyüyüp markayı ezmesin (T5-2): marka ile aynı 1.3 sınırı */}
-            <Text style={[styles.proText, isPremium && { color: colors.onFill }]} numberOfLines={1} {...maxFontScale(1.3)}>
+            {/* x2 yazıda hap büyüyüp markayı ezmesin (T5-2). T17-1 (Döngü 38): 🔍 eklenince sınır 1.15 (320 px x1.3'te marka sığsın) */}
+            <Text style={[styles.proText, isPremium && { color: colors.onFill }]} numberOfLines={1} {...maxFontScale(1.15)}>
               {proLabel}
             </Text>
           </Pressable>
@@ -194,44 +225,34 @@ export default function MatchesScreen() {
         <SegmentedTabs items={SPORTS} value={sport} onChange={setSport} />
       </View>
 
-      <DayStrip offsets={offsets} day={day} onChange={setDay} />
+      {/* T17-3 (Döngü 38): arama açıkken gün şeridi ve filtre çipleri gizlenir (klavye açıkken sonuç alanı büyür);
+          arama seçili gün + filtre içinde sürer, kutunun altındaki not bunu söyler */}
+      {searchOpen ? null : <DayStrip offsets={offsets} day={day} onChange={setDay} />}
 
-      <View style={styles.filters} accessibilityRole="tablist">
-        {FILTERS.map((f) => {
-          const active = f.key === filter;
-          return (
-            <Pressable
-              key={f.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={f.key === 'live' && liveCount ? `Canlı, ${liveCount} maç` : f.label.replace('★ ', '')}
-              hitSlop={{ top: 2, bottom: 2 }}
-              onPress={() => setFilter(f.key)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              {f.key === 'live' ? <View style={styles.chipDot} /> : null}
-              <Text style={[styles.chipText, active && { color: colors.onFill }]}>
-                {f.label}
-                {f.key === 'live' && liveCount ? ` · ${liveCount}` : ''}
-              </Text>
-            </Pressable>
-          );
-        })}
-        <Pressable
-          testID="search-toggle"
-          accessibilityRole="button"
-          accessibilityLabel={searchOpen ? 'Aramayı kapat' : 'Maç ara'}
-          accessibilityState={{ expanded: searchOpen }}
-          aria-expanded={searchOpen}
-          hitSlop={{ top: 2, bottom: 2 }}
-          onPress={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-          style={[styles.chip, styles.searchChip, searchOpen && styles.chipActive]}
-        >
-          <Text style={[styles.chipText, searchOpen && { color: colors.onFill }]} {...maxFontScale(1.3)}>
-            🔍
-          </Text>
-        </Pressable>
-      </View>
+      {searchOpen ? null : (
+        <View testID="filter-row" style={styles.filters} accessibilityRole="tablist">
+          {FILTERS.map((f) => {
+            const active = f.key === filter;
+            return (
+              <Pressable
+                key={f.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={f.key === 'live' && liveCount ? `Canlı, ${liveCount} maç` : f.label.replace('★ ', '')}
+                hitSlop={{ top: 2, bottom: 2 }}
+                onPress={() => setFilter(f.key)}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                {f.key === 'live' ? <View style={styles.chipDot} /> : null}
+                <Text style={[styles.chipText, active && { color: colors.onFill }]} {...maxFontScale(1.1)}>
+                  {f.label}
+                  {f.key === 'live' && liveCount ? ` · ${liveCount}` : ''}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       {searchOpen ? (
         <View style={styles.searchRow}>
@@ -266,7 +287,13 @@ export default function MatchesScreen() {
         </View>
       ) : null}
 
-      {filter === 'live' ? (
+      {searchOpen ? (
+        <Text testID="search-scope" style={styles.searchScope} {...maxFontScale(1.3)}>
+          {dayLabel(day).title} · {FILTERS.find((f) => f.key === filter)?.label.replace('★ ', '') ?? ''} listesinde aranıyor
+        </Text>
+      ) : null}
+
+      {filter === 'live' && !searchOpen ? (
         // Pazarlama Sürüm 3 §7: futbol metni YALNIZ ücretli plan doğrulanınca F1 aşamasına geçer (dakika rakamı yok);
         // NBA ücretsiz kalır (~30 dk). İki spor tek cümlede birleşmez: not seçili sporu anlatır.
         <Text style={styles.freshNote}>
@@ -347,54 +374,123 @@ export default function MatchesScreen() {
           <Text style={styles.errorHint}>Aşağı çekerek de yenileyebilirsin.</Text>
         </ScrollView>
       ) : (
-        <SectionList
-          sections={shown}
-          keyExtractor={(m) => String(m.fixture_id)}
-          renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} cached={cachedAt !== null} />}
-          renderSectionHeader={({ section }) => (
-            <View style={styles.leagueHeader}>
-              <Text style={styles.leagueName}>{section.league_name}</Text>
-              {section.league_country ? <Text style={styles.leagueCountry}>{section.league_country}</Text> : null}
+        <>
+          {justHidden ? (
+            <View testID="league-hidden-undo" style={styles.undo}>
+              <Text style={styles.undoText} numberOfLines={2} {...maxFontScale(1.3)}>
+                “{justHidden.name}” gizlendi. Takip ettiğin maçlar yine görünür.
+              </Text>
+              <Pressable
+                testID="league-hidden-undo-btn"
+                accessibilityRole="button"
+                accessibilityLabel={`${justHidden.name} gizlemesini geri al`}
+                onPress={() => {
+                  leagues.unhide(justHidden.id);
+                  setJustHidden(null);
+                }}
+                style={({ pressed }) => [styles.undoBtn, pressed && { opacity: 0.7 }]}
+              >
+                <Text style={styles.undoBtnText} {...maxFontScale(1.3)}>
+                  Geri al
+                </Text>
+              </Pressable>
             </View>
-          )}
-          ItemSeparatorComponent={() => <View style={styles.sep} />}
-          // Lig grubu kartı alt köşelerde de yuvarlak kapanır
-          renderSectionFooter={() => <View style={styles.leagueFooter} />}
-          stickySectionHeadersEnabled={false}
-          ListHeaderComponent={nightHeader}
-          contentContainerStyle={styles.list}
-          ListEmptyComponent={
-            searching ? (
-              <StateMessage
-                title={`“${query.trim()}” için maç bulunamadı`}
-                body={`Takım ya da lig adını kontrol et. Arama yalnız ${dayLabel(day).title.toLocaleLowerCase('tr')} listesinde ve seçili filtrede yapılır.`}
-                action="Aramayı temizle"
-                primary={false}
-                onAction={() => setQuery('')}
+          ) : null}
+          {menu ? (
+            <LeagueMenu
+              target={menu}
+              onClose={() => setMenu(null)}
+              onPin={() => {
+                leagues.togglePin(menu);
+                setMenu(null);
+              }}
+              onHide={() => {
+                leagues.hide(menu);
+                setJustHidden(menu);
+                setMenu(null);
+              }}
+              onUnhide={() => {
+                leagues.unhide(menu.id);
+                if (justHidden?.id === menu.id) setJustHidden(null);
+                setMenu(null);
+              }}
+            />
+          ) : null}
+          <SectionList
+            sections={shown}
+            keyExtractor={(m) => String(m.fixture_id)}
+            renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} cached={cachedAt !== null} />}
+            renderSectionHeader={({ section }) => (
+              <LeagueHeader
+                name={section.league_name}
+                country={section.league_country}
+                pinned={section.pinned}
+                hiddenLeague={section.hiddenLeague}
+                onMenu={() =>
+                  setMenu({
+                    id: leagueId(sport, section.league_country, section.league_name),
+                    name: section.league_name,
+                    country: section.league_country,
+                    pinned: !!section.pinned,
+                    hidden: !!section.hiddenLeague,
+                  })
+                }
               />
-            ) : filter === 'followed' ? (
-              <StateMessage title="Takip ettiğin maç yok" body="🔔 zil veya ☆ Takip et ile ekleyebilirsin." />
-            ) : filter === 'live' && cachedAt !== null ? (
-              // Döngü 30 (test-raporu Döngü 22 bulgu 4): önbellekte canlı durum bilinmez → "maç yok" denmez
-              <StateMessage title="Güncel durum yükleniyor" body="Canlı maçlar bağlantı kurulunca görünür." />
-            ) : filter === 'live' ? (
-              <StateMessage
-                title={day === 0 ? 'Şu an canlı maç yok' : `${dayLabel(day).title} için canlı maç yok`}
-                action="Tüm maçlar"
-                primary={false}
-                onAction={() => setFilter('all')}
-              />
-            ) : (
-              <StateMessage
-                title={`${dayLabel(day).title} için bu filtrede maç yok.`}
-                action={filter !== 'all' ? 'Tüm maçlar' : undefined}
-                primary={false}
-                onAction={filter !== 'all' ? () => setFilter('all') : undefined}
-              />
-            )
-          }
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.live} />}
-        />
+            )}
+            ItemSeparatorComponent={() => <View style={styles.sep} />}
+            // Lig grubu kartı alt köşelerde de yuvarlak kapanır
+            renderSectionFooter={() => <View style={styles.leagueFooter} />}
+            stickySectionHeadersEnabled={false}
+            ListHeaderComponent={nightHeader}
+            ListFooterComponent={
+              arranged.hiddenCount > 0 ? (
+                <Pressable
+                  testID="hidden-leagues-note"
+                  accessibilityRole="button"
+                  accessibilityHint="Ayarları açar; gizlenen ligleri geri alabilirsin"
+                  onPress={() => router.push('/settings')}
+                  style={({ pressed }) => [styles.hiddenNote, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={styles.hiddenNoteText} {...maxFontScale(1.3)}>
+                    {arranged.hiddenCount} lig gizli · Ayarlar’da geri alabilirsin
+                  </Text>
+                </Pressable>
+              ) : undefined
+            }
+            contentContainerStyle={styles.list}
+            ListEmptyComponent={
+              searching ? (
+                <StateMessage
+                  title={`“${query.trim()}” için maç bulunamadı`}
+                  body={`Takım ya da lig adını kontrol et. Arama yalnız ${dayLabel(day).title.toLocaleLowerCase('tr')} listesinde ve seçili filtrede yapılır.`}
+                  action="Aramayı temizle"
+                  primary={false}
+                  onAction={() => setQuery('')}
+                />
+              ) : filter === 'followed' ? (
+                <StateMessage title="Takip ettiğin maç yok" body="🔔 zil veya ☆ Takip et ile ekleyebilirsin." />
+              ) : filter === 'live' && cachedAt !== null ? (
+                // Döngü 30 (test-raporu Döngü 22 bulgu 4): önbellekte canlı durum bilinmez → "maç yok" denmez
+                <StateMessage title="Güncel durum yükleniyor" body="Canlı maçlar bağlantı kurulunca görünür." />
+              ) : filter === 'live' ? (
+                <StateMessage
+                  title={day === 0 ? 'Şu an canlı maç yok' : `${dayLabel(day).title} için canlı maç yok`}
+                  action="Tüm maçlar"
+                  primary={false}
+                  onAction={() => setFilter('all')}
+                />
+              ) : (
+                <StateMessage
+                  title={`${dayLabel(day).title} için bu filtrede maç yok.`}
+                  action={filter !== 'all' ? 'Tüm maçlar' : undefined}
+                  primary={false}
+                  onAction={filter !== 'all' ? () => setFilter('all') : undefined}
+                />
+              )
+            }
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.live} />}
+          />
+        </>
       )}
     </SafeAreaView>
   );
@@ -510,7 +606,7 @@ function PreviewBanner() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(3) },
-  headerTop: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
+  headerTop: { flexDirection: 'row', alignItems: 'center', gap: space(1) },
   brand: { flex: 1, color: colors.text, fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
   dateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space(2), rowGap: space(1), marginTop: space(1) },
   date: { flexShrink: 0, color: colors.textMuted, fontSize: 13 },
@@ -550,18 +646,28 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   freshNote: { color: colors.textMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: space(4), paddingBottom: space(3) },
-  // Büyük sistem yazı tipinde dar ekranda taşmasın
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), paddingHorizontal: space(4), paddingBottom: space(3) },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: space(3.5), paddingVertical: space(2), borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong },
+  // Büyük sistem yazı tipinde dar ekranda taşmasın. T17-1 (Döngü 38): 320 px x1.3'te dört çip tek satır — iç boşluk 8,
+  // aralık 6, çip yazısı en çok x1.1 (wrap yalnız aşırı büyük yazı / iki basamaklı canlı sayısı için yedek)
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space(1.5), paddingHorizontal: space(4), paddingBottom: space(3) },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong },
   chipActive: { backgroundColor: colors.text, borderColor: colors.text },
   chipDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live },
   chipText: { color: colors.text, fontWeight: '700', fontSize: 13 },
-  searchChip: { minWidth: hit, justifyContent: 'center', paddingHorizontal: space(3) },
+  searchCloseIcon: { color: colors.text, fontWeight: '800' },
+  searchBtnActive: { backgroundColor: colors.surfaceAlt, borderRadius: radius.pill },
+  searchScope: { color: colors.textMuted, fontSize: 12, marginHorizontal: space(4), marginTop: -space(2), marginBottom: space(2) },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginHorizontal: space(4), marginBottom: space(3), paddingLeft: space(3), minHeight: hit, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
-  searchInput: { flex: 1, minHeight: hit, color: colors.text, fontSize: 15 },
+  // T17-2: web'de tarayıcı odak çerçevesi kutunun kendi kenarıyla çift görünüyordu (RN tipinde 'none' yok)
+  searchInput: { flex: 1, minHeight: hit, color: colors.text, fontSize: 15, outlineStyle: 'none' } as unknown as TextStyle,
   searchClear: { width: hit, height: hit, alignItems: 'center', justifyContent: 'center' },
   searchClearText: { color: colors.textMuted, fontSize: 16, fontWeight: '700' },
   list: { paddingHorizontal: space(4), paddingBottom: space(10) },
+  hiddenNote: { minHeight: hit, justifyContent: 'center', alignItems: 'center', marginTop: space(2) },
+  hiddenNoteText: { color: colors.textMuted, fontSize: 13, textDecorationLine: 'underline' },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginHorizontal: space(4), marginBottom: space(2), paddingLeft: space(3), borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
+  undoText: { flex: 1, color: colors.text, fontSize: 13, paddingVertical: space(2) },
+  undoBtn: { minHeight: hit, minWidth: hit, justifyContent: 'center', paddingHorizontal: space(3) },
+  undoBtnText: { color: colors.accent, fontSize: 14, fontWeight: '800' },
   leagueHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',

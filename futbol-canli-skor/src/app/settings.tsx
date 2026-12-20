@@ -13,6 +13,8 @@ import { useApiPaid, usePaidFeature } from '@/hooks/useApiPaid';
 import { useFollows } from '@/hooks/useFollows';
 import { resetInviteCache } from '@/hooks/useInvite';
 import { usePremium } from '@/hooks/usePremium';
+import { useLeaguePrefs } from '@/hooks/useLeaguePrefs';
+import { setSpoilerEnabled, useSpoiler } from '@/hooks/useSpoiler';
 import { resetWaitlistCache } from '@/hooks/useWaitlist';
 import { dataSource } from '@/lib/data';
 import { friendlyError } from '@/lib/errors';
@@ -150,6 +152,10 @@ export default function SettingsScreen() {
         </Card>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {/* N5 (Döngü 38): cihazda; sunucu ayarlarından bağımsız → ayarlar yüklenemese de görünür */}
+      <SpoilerCard />
+      {/* N6 (Döngü 40): cihazda; gizlenen ligler ve geri alma */}
+      <HiddenLeaguesCard />
       <FollowedTeams />
       {/* F3: davet kartı ayrı veri kullanır; ayarlar yüklenemese de görünür (tasarım tur 2 §D-2) */}
       <InviteCard />
@@ -159,6 +165,75 @@ export default function SettingsScreen() {
       <WaitlistSettingsCard />
       <AccountCard />
     </ScrollView>
+  );
+}
+
+/** N6 "Lig sabitle / gizle" (Döngü 40): gizlenen ligler listesi; her biri "Geri al" ile listeye döner */
+function HiddenLeaguesCard() {
+  const { prefs, unhide } = useLeaguePrefs();
+  return (
+    <Card>
+      <View testID="hidden-leagues" style={{ gap: space(2) }}>
+        <Text style={styles.title}>🙈 Gizlenen ligler</Text>
+        {prefs.hidden.length ? (
+          <Text style={styles.desc}>Bu liglerde yalnız takip ettiğin maçlar listede görünür. Arama hepsini bulur.</Text>
+        ) : (
+          <Text testID="hidden-leagues-empty" style={styles.desc}>
+            Gizlenen lig yok. Maç listesinde lig başlığındaki ⋯ ile ligi üste sabitleyebilir ya da gizleyebilirsin.
+          </Text>
+        )}
+        {prefs.hidden.map((l) => (
+          <View key={l.id} testID={`hidden-league-${l.name}`} style={[styles.hiddenRow, styles.divider]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.hiddenName}>{l.name}</Text>
+              {l.country ? <Text style={styles.desc}>{l.country}</Text> : null}
+            </View>
+            <Pressable
+              testID={`unhide-${l.name}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${l.name} gizlemesini geri al`}
+              onPress={() => unhide(l.id)}
+              style={({ pressed }) => [styles.unhideBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={styles.unhideText}>Geri al</Text>
+            </Pressable>
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+/**
+ * N5 "Skor gizle" (Döngü 38): yalnız bu cihazda (AsyncStorage). Kilit ekranı push metni sunucuda üretilir —
+ * bu ayar onu DEĞİŞTİRMEZ; kullanıcıya açıkça yazılır (yanlış güven vermesin).
+ */
+function SpoilerCard() {
+  const spoiler = useSpoiler();
+  return (
+    <Card>
+      <View testID="spoiler-settings" style={styles.row}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.title}>🙈 Skoru gizle</Text>
+          {/* T18-7 (Döngü 39): kısa metin — 360 px x1.3'te açıklama + not toplam ≤ 7 satır */}
+          <Text style={styles.desc}>Bu cihazda uygulama içi skorlar gizlenir; maçta “Skoru göster”e dokun.</Text>
+          <Text testID="spoiler-push-note" style={[styles.desc, styles.quietSummary]}>
+            Kilit ekranı bildirimleri skor içerebilir; bu ayar onları gizlemez.
+          </Text>
+        </View>
+        <Switch
+          testID="spoiler-switch"
+          accessibilityLabel="Skoru gizle"
+          disabled={!spoiler.loaded}
+          value={spoiler.enabled}
+          onValueChange={(v) => void setSpoilerEnabled(v)}
+          trackColor={{ true: colors.live, false: colors.trackOff }}
+          thumbColor={colors.text}
+          ios_backgroundColor={colors.trackOff}
+          {...(Platform.OS === 'web' ? ({ activeThumbColor: colors.text } as object) : null)}
+        />
+      </View>
+    </Card>
   );
 }
 
@@ -393,6 +468,10 @@ const styles = StyleSheet.create({
   titleSoon: { color: colors.textMuted },
   soon: { color: colors.warning, fontSize: 12, lineHeight: 17, fontWeight: '700' },
   error: { color: colors.danger, fontSize: 12, textAlign: 'center' },
+  hiddenRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingTop: space(2) },
+  hiddenName: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  unhideBtn: { minHeight: hit, minWidth: hit, justifyContent: 'center', paddingHorizontal: space(3), borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong },
+  unhideText: { color: colors.text, fontSize: 14, fontWeight: '700' },
   quietSummary: { color: colors.text, marginTop: space(1) },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   stepLabel: { color: colors.textMuted, fontSize: 13, fontWeight: '700', flex: 1 },

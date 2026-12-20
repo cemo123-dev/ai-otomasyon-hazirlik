@@ -1,4 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useSpoiler } from '@/hooks/useSpoiler';
+import { spoilerLiveLabel } from '@/lib/spoiler';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -112,6 +114,11 @@ export default function MatchDetailScreen() {
   const preview = usePreview(match, tab === 'ai' && previewMode);
   const halftime = useHalftime(match, tab === 'ai' && halftimeMode);
   const alerts = useAlerts(fixtureId);
+  // N5 (Döngü 38): skor gizleme — başlıkta skor yerine düğme, sekmeler tek perde arkasında, paylaşım yok
+  const spoiler = useSpoiler();
+  // Döngü 39: 'pending' (ayar okunmadı) → skor, sekmeler ve perde çizilmez (titreme yok); 'hidden' → perde
+  const spoilerSt = match ? spoiler.state(match) : 'show';
+  const spoilerHidden = spoilerSt !== 'show';
 
   // P3 değerlendirme sinyalleri (reviewPolicy.ts): anlamlı içerik görüldü (ücretsiz kullanıcı da: istatistik / kadro /
   // kutu skoru sekmesi ya da tamamlanmış AI raporu); canlı maç ekranı açık
@@ -161,7 +168,8 @@ export default function MatchDetailScreen() {
           ),
           ...backOptions(),
           // F3: görünürlük ShareButton içinde (canlı / ertelenen / iptal / indirme adresi yok → çizilmez)
-          headerRight: () => <ShareButton match={match} />,
+          // N5 (Döngü 38): skor gizliyken paylaşım metni (skorlu) sunulmaz
+          headerRight: () => (spoilerHidden ? null : <ShareButton match={match} />),
         }}
       />
       {/* Klavye asistan girişini örtmesin: iOS'ta ScrollView iç boşluğu, Android'de (edge-to-edge) KeyboardAvoidingView */}
@@ -174,73 +182,96 @@ export default function MatchDetailScreen() {
         automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.live} />}
       >
-        <ScoreHeader m={match} />
+        <ScoreHeader m={match} hidden={spoilerHidden} />
         <FollowErrorNotice />
         {!nba && !isFinished(match.status_short) && !off ? <FollowBar fixtureId={match.fixture_id} /> : null}
         {/* F8 (Döngü 32): yalnız saati belli, başlamamış gelecek maçta (görünürlük CalendarButton içinde) */}
         <CalendarButton match={match} />
-        <SegmentedTabs items={nba ? NBA_TABS : FOOTBALL_TABS} value={tab} onChange={setTab} />
-
-        {tab === 'summary' ? <AlertsFeed match={match} alerts={alerts} /> : null}
-        {tab === 'lineup' && !nba ? <LineupTab match={match} /> : null}
-        {tab === 'box' && nba ? <BoxScoreTab match={match} /> : null}
-        {tab === 'summary' ? nba ? <NbaSummary match={match} /> : <Timeline match={match} /> : null}
-        {/* F10 Puan durumu (yalnız futbol): Özet'in altında; 5. sekme 360 pt'de etiketleri kırpardı */}
-        {tab === 'summary' && !nba ? <StandingsSection match={match} /> : null}
-        {tab === 'stats' ? nba ? <NbaStatsBars match={match} /> : <StatsBars match={match} /> : null}
-        {tab === 'ai' && off ? (
+        {spoilerSt === 'hidden' ? (
+          // N5: olaylar, istatistik, kadro puanları, box score ve AI raporları skoru ele verir → tek perde
           <Card>
-            <Text style={styles.cardTitle}>Maç: {offLabel(match.status_short)}</Text>
-            <Text style={styles.muted}>Bu maç sahada tamamlanmadığı için AI taktik analizi üretilmez.</Text>
-          </Card>
-        ) : tab === 'ai' && halftimeMode ? (
-          <HalftimeSection state={halftime.state} retry={halftime.retry} match={match} />
-        ) : tab === 'ai' && previewMode ? (
-          <PreviewSection state={preview.state} retry={preview.retry} match={match} />
-        ) : tab === 'ai' ? (
-          state.kind === 'idle' || state.kind === 'loading' ? (
-            <ActivityIndicator color={colors.pro} style={{ marginTop: space(8) }} />
-          ) : state.kind === 'not_finished' ? (
-            <Card>
-              <Text style={styles.cardTitle}>Analiz maç bitince hazırlanır</Text>
+            <View testID="spoiler-gate" style={{ gap: space(2) }}>
+              <Text style={styles.cardTitle}>🙈 Skor gizli</Text>
               <Text style={styles.muted}>
-                AI taktik raporu, maç bittikten sonra maçın tüm verisiyle bir kez üretilir ve tüm Pro üyelerle paylaşılır.
+                Skor gizleme modu açık. Olaylar, istatistikler, kadro puanları ve AI raporları skoru ele verebileceği için bu maçta gizlendi.
               </Text>
-            </Card>
-          ) : state.kind === 'not_ready' ? (
-            <Card>
-              <Text style={styles.cardTitle}>Maç verisi bekleniyor</Text>
-              <Text style={styles.muted}>
-                Analiz, maçın istatistikleri gelince hazırlanır (genelde maç bittikten sonraki senkronda). Deneme hakkından düşülmedi.
-              </Text>
-              <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-                <Text style={styles.retryText}>Tekrar kontrol et</Text>
+              <Pressable
+                testID="spoiler-reveal-gate"
+                accessibilityRole="button"
+                accessibilityLabel={`${match.home_team} - ${match.away_team} skorunu ve ayrıntıları göster`}
+                onPress={() => spoiler.reveal(match.fixture_id)}
+                style={({ pressed }) => [styles.revealBtn, pressed && { opacity: 0.7 }]}
+              >
+                <Text style={styles.revealBtnText}>Skoru göster</Text>
               </Pressable>
-            </Card>
-          ) : state.kind === 'paywall' ? (
-            <PaywallGate match={match} />
-          ) : state.kind === 'generating' ? (
-            <GeneratingLoader steps={match.sport_type === 'nba' ? NBA_STEPS : undefined} />
-          ) : state.kind === 'completed' ? (
-            <View style={{ gap: space(3) }}>
-              {showcaseOpen ? <ShowcaseLabelBox /> : null}
-              {isNbaPayload(state.payload) ? (
-                <NbaAnalysisReport p={state.payload} match={match} />
-              ) : (
-                <AnalysisReport p={state.payload} match={match} />
-              )}
-              {/* Taktik asistan Pro'ya özel kalır: vitrinde yerine Pro CTA kartı */}
-              {showcaseOpen ? <ShowcaseCtaCard match={match} /> : <AssistantChat match={match} />}
             </View>
-          ) : (
-            <Card>
-              <Text style={styles.cardTitle}>{state.message}</Text>
-              <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-                <Text style={styles.retryText}>Tekrar dene</Text>
-              </Pressable>
-            </Card>
-          )
+          </Card>
         ) : null}
+        {spoilerHidden ? null : (
+          <>
+            <SegmentedTabs items={nba ? NBA_TABS : FOOTBALL_TABS} value={tab} onChange={setTab} />
+            {tab === 'summary' ? <AlertsFeed match={match} alerts={alerts} /> : null}
+            {tab === 'lineup' && !nba ? <LineupTab match={match} /> : null}
+            {tab === 'box' && nba ? <BoxScoreTab match={match} /> : null}
+            {tab === 'summary' ? nba ? <NbaSummary match={match} /> : <Timeline match={match} /> : null}
+            {/* F10 Puan durumu (yalnız futbol): Özet'in altında; 5. sekme 360 pt'de etiketleri kırpardı */}
+            {tab === 'summary' && !nba ? <StandingsSection match={match} /> : null}
+            {tab === 'stats' ? nba ? <NbaStatsBars match={match} /> : <StatsBars match={match} /> : null}
+            {tab === 'ai' && off ? (
+              <Card>
+                <Text style={styles.cardTitle}>Maç: {offLabel(match.status_short)}</Text>
+                <Text style={styles.muted}>Bu maç sahada tamamlanmadığı için AI taktik analizi üretilmez.</Text>
+              </Card>
+            ) : tab === 'ai' && halftimeMode ? (
+              <HalftimeSection state={halftime.state} retry={halftime.retry} match={match} />
+            ) : tab === 'ai' && previewMode ? (
+              <PreviewSection state={preview.state} retry={preview.retry} match={match} />
+            ) : tab === 'ai' ? (
+              state.kind === 'idle' || state.kind === 'loading' ? (
+                <ActivityIndicator color={colors.pro} style={{ marginTop: space(8) }} />
+              ) : state.kind === 'not_finished' ? (
+                <Card>
+                  <Text style={styles.cardTitle}>Analiz maç bitince hazırlanır</Text>
+                  <Text style={styles.muted}>
+                    AI taktik raporu, maç bittikten sonra maçın tüm verisiyle bir kez üretilir ve tüm Pro üyelerle paylaşılır.
+                  </Text>
+                </Card>
+              ) : state.kind === 'not_ready' ? (
+                <Card>
+                  <Text style={styles.cardTitle}>Maç verisi bekleniyor</Text>
+                  <Text style={styles.muted}>
+                    Analiz, maçın istatistikleri gelince hazırlanır (genelde maç bittikten sonraki senkronda). Deneme hakkından düşülmedi.
+                  </Text>
+                  <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
+                    <Text style={styles.retryText}>Tekrar kontrol et</Text>
+                  </Pressable>
+                </Card>
+              ) : state.kind === 'paywall' ? (
+                <PaywallGate match={match} />
+              ) : state.kind === 'generating' ? (
+                <GeneratingLoader steps={match.sport_type === 'nba' ? NBA_STEPS : undefined} />
+              ) : state.kind === 'completed' ? (
+                <View style={{ gap: space(3) }}>
+                  {showcaseOpen ? <ShowcaseLabelBox /> : null}
+                  {isNbaPayload(state.payload) ? (
+                    <NbaAnalysisReport p={state.payload} match={match} />
+                  ) : (
+                    <AnalysisReport p={state.payload} match={match} />
+                  )}
+                  {/* Taktik asistan Pro'ya özel kalır: vitrinde yerine Pro CTA kartı */}
+                  {showcaseOpen ? <ShowcaseCtaCard match={match} /> : <AssistantChat match={match} />}
+                </View>
+              ) : (
+                <Card>
+                  <Text style={styles.cardTitle}>{state.message}</Text>
+                  <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
+                    <Text style={styles.retryText}>Tekrar dene</Text>
+                  </Pressable>
+                </Card>
+              )
+            ) : null}
+          </>
+        )}
       </ScrollView>
       </KeyboardAvoidingView>
     </>
@@ -363,7 +394,7 @@ function FollowBar({ fixtureId }: { fixtureId: number }) {
   );
 }
 
-function ScoreHeader({ m }: { m: Match }) {
+function ScoreHeader({ m, hidden = false }: { m: Match; hidden?: boolean }) {
   const live = isLive(m.status_short);
   const done = isFinished(m.status_short);
   const off = offLabel(m.status_short);
@@ -381,11 +412,29 @@ function ScoreHeader({ m }: { m: Match }) {
       <View style={styles.scoreRow}>
         <TeamSide m={m} side="home" nameSize={nameSize} />
         <View style={styles.scoreMid}>
-          <Text style={[styles.score, big && styles.scoreBig, live && { color: colors.live }]} maxFontSizeMultiplier={1.3}>
-            {m.home_score ?? '–'} <Text style={styles.dash}>:</Text> {m.away_score ?? '–'}
-          </Text>
+          {hidden ? (
+            // T18-5 (Döngü 39): başlıkta düğme yok (açma yalnız perdedeki "Skoru göster"); nötr yer tutucu
+            <Text testID="spoiler-header-mask" style={[styles.score, styles.scoreMasked]} accessibilityLabel="Skor gizli" maxFontSizeMultiplier={1.3}>
+              • <Text style={styles.dash}>:</Text> •
+            </Text>
+          ) : (
+            <Text style={[styles.score, big && styles.scoreBig, live && { color: colors.live }]} maxFontSizeMultiplier={1.3}>
+              {m.home_score ?? '–'} <Text style={styles.dash}>:</Text> {m.away_score ?? '–'}
+            </Text>
+          )}
           {live ? (
-            <LiveMinute minute={m.elapsed_minute} status={m.status_short} label={m.sport_type === 'nba' ? m.status_detail : undefined} />
+            <LiveMinute
+              minute={m.elapsed_minute}
+              status={m.status_short}
+              // Döngü 39/40 (test turu 31–32 P2): gizliyken dakika / çeyrek / uzatma yerine "Canlı"
+              label={
+                hidden
+                  ? spoilerLiveLabel(m.status_short, m.sport_type === 'nba' ? 'nba' : 'football', m.status_detail)
+                  : m.sport_type === 'nba'
+                    ? m.status_detail
+                    : undefined
+              }
+            />
           ) : (
             <Text style={[styles.muted, !done && !off && m.status_short !== 'TBD' && styles.kickoff, off ? styles.offText : null]}>
               {done
@@ -536,6 +585,7 @@ const styles = StyleSheet.create({
   scoreMid: { alignItems: 'center', alignSelf: 'center', flexShrink: 0, gap: space(1), maxWidth: '40%' },
   score: { color: colors.text, fontSize: 34, lineHeight: 40, fontWeight: '900', fontVariant: ['tabular-nums'] },
   scoreBig: { fontSize: 30, lineHeight: 36 },
+  scoreMasked: { color: colors.textMuted },
   kickoff: { color: colors.text, fontSize: 17, lineHeight: 22, fontWeight: '800' },
   dash: { color: colors.textDim },
   // caption ölçüsü; sabit lineHeight yok: büyük yazıda tek satır alt kenardan kırpılmasın
@@ -550,6 +600,8 @@ const styles = StyleSheet.create({
   freshStale: { color: colors.warning },
   muted: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
   cardTitle: { color: colors.text, fontWeight: '800', fontSize: 16 },
+  revealBtn: { minHeight: hit, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(3), borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surfaceAlt },
+  revealBtnText: { color: colors.text, fontWeight: '800', fontSize: 14 },
   retry: {
     alignSelf: 'flex-start',
     minHeight: hit,

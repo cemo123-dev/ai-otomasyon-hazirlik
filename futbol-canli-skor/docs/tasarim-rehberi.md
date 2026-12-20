@@ -1575,3 +1575,41 @@ Yapan: tasarımcı ajanı · Zaman: 2026-12-13 04:55. Konu: F15 `TeamWeekCard` v
 | Takvim: ertelendi/TBD/iptal notu | **ONAY** | "Maç ertelendi. Takvimdeki kaydı sil." ortalı 13 pt, eylem kısmı `text` renginde (T15-2 uygulandı), 360 px x1.3'te tek satır, kırpılma yok. Skor kartında turuncu "Ertelendi" durumu ile not çelişmiyor, düğme yok. Not yalnız kayıt varsa çıkıyor (doğru). |
 
 Özet: P2 T16-3 (kart yığılması, canlı maçları aşağı itiyor). P3: T16-1 gol sırası ifadesi, T16-2 bayat kartta kicker kırılması.
+
+
+## Tasarım incelemesi (tur 17)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-15 17:40. Konu: N4 liste araması ve daraltılmış `TeamWeekCard`. Piksel doğrulaması: Playwright, 360 px (filtre satırı ayrıca 320 px), x2, x1 ve `scaleFonts(1.3)`; klavye benzetimi 360x400 görünüm. Görüntüler repo dışında `scratchpad/shots17/` (filtre-*, arama-bos/sonuc/klavye, hafta-kapali/pen/eksik ve -acik). Önizleme sunucusu kapalıydı; `EXPO_PUBLIC_PREVIEW_MODE=1 npx expo start --web --port 8084` ile yeniden açıldı (kod değişmedi). Kod değiştirilmedi.
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| 🔍 filtre satırına sığması | **DÜZELT (P2)** | **T17-1:** 360 px x1'de bile "Tümü, Canlı·4, Biten, ★ Takip" satırı 334 px'e kadar dolduğundan 🔍 (44 px) sığmıyor ve **kendi başına ikinci satıra** düşüyor (x1, 320 px x1 ve x1.3'te de). Tek düğme için 48 px'lik boş satır; ilk maç satırını aşağı iter ve düğmeyi keşfedilemez/tuhaf yapar. 360 px x1.3'te Takip ile aynı satıra geçiyor (tesadüf). Öneri: 🔍'ı satıra zorla sığdır (Tümü/Canlı/Biten/Takip'i `flexShrink`/kısa etiket) ya da arama düğmesini başlıktaki ⚙️ yanına koy / gün şeridinin sağına al. Boyut: 44 genişlik, 40 yükseklik + dikey `hitSlop` 2+2 = 44 (diğer çiplerle aynı kural, kabul). |
+| Arama kutusu + ✕ | **ONAY (P3 not)** | Kutu 262x44, ✕ 44x44 (≥44), x1.3'te yerleşim aynı, sayfa 360 px. Yer tutucu "Takım ya da lig ara" textDim. **T17-2 (P3):** web'de odak anında iç `input` kendi beyaz çerçevesini çiziyor ve kapsayıcı kenarla iç içe çift çerçeve görünüyor (native'de olmaz); web için `outlineStyle: 'none'` ve odakta kapsayıcıya `accent` kenar önerilir. Girdi metni 13-14 pt görünüyor; x1.3'te `scaleFonts` girdiyi büyütmedi (inputs: false), gerçek cihazda `maxFontScale(1.3)` var, ayrıca doğrulanmalı. |
+| Boş durum | **ONAY** | "“zzzz” için maç bulunamadı" (Türkçe tırnak), açıklama textMuted, "Aramayı temizle" 44+ px ikincil düğme. Ton sakin ve eylem net. |
+| Klavye açıkken | **ONAY (P3 not)** | 360x400'de kutu ve ✕ görünür kalıyor, filtre satırı üstte kaldığından sonuçlar kaydırılarak görülür. **T17-3 (P3):** klavye açıkken filtre + tarih şeridi + kutu ~250 px yer kaplıyor; sonuç listesine ~150 px kalıyor. Aramada tarih şeridinin gizlenmesi (ya da kutunun sticky olması) düşünülebilir. |
+| a11y etiketleri | **ONAY** | Düğme "Maç ara" / "Aramayı kapat" + `aria-expanded`; kutu "Takım ya da lig ara"; ✕ "Aramayı temizle"; boş durumdaki düğmeyle aynı ad iki yerde (kutu ✕ ve boş durum) ekran okuyucuda yinelenir, kabul. |
+| Daraltılmış hafta kartı | **ONAY** | Tek satır 44 px (x1 ve x1.3), "Olympique Riviera 1G 1B 1M ▾", taşma yok, sayfa 360 px; dokunma alanı tüm satır. T16-3 çözüldü: ilk maç satırı ekran içinde kalıyor. |
+| Açık hâl | **ONAY** | "Son 7 gün · Attı 4 · Yedi 5" (T16-1 düzeldi: açık ifade), satırlar ve "Sıradaki" 44 px, kart 267 px. |
+| "B (pen.)" rozeti | **ONAY (P3 not)** | Harf + parantez, nötr renk, x1.3'te okunur, kırpılma yok. **T17-4 (P3):** rozet 26 px yerine ~58 px genişlediğinden rakip adı sütunu 142 → 206 px'e kayıyor; diğer satırlarla hizasız. Rozet genişliğini sabitle ya da "(pen.)"i rakip adının sonuna taşı. |
+| "Liste eksik olabilir" | **ONAY** | Başlığın altında textMuted 12/16, tek satır, 360 px x1.3'te kırpılmıyor; kart 287 px. Neden ("çok sayıda takım takip ediyorsun") dürüst. |
+
+Özet: P2 T17-1 (🔍 ayrı satıra düşüyor). P3: T17-2 web çift çerçeve, T17-3 klavye yer, T17-4 pen. rozet hizası.
+
+
+## Tasarım incelemesi (tur 18)
+
+Yapan: tasarımcı ajanı · Zaman: 2026-12-15 18:10. Konu: başlıkta 🔍 + arama açıkken şerit/filtre gizleme; N5 "Skor gizle". Piksel doğrulaması: Playwright, 360 px (başlık ayrıca 320 px), x2, x1 ve `scaleFonts(1.3)`; görüntüler repo dışında `scratchpad/shots18/` (baslik-*, arama-acik, liste-gizli, mac-perde, hafta-gizli, gece-gizli, ayar). Kod değiştirilmedi.
+
+| Madde | Sonuç | Not |
+|---|---|---|
+| Başlıkta 🔍 (⚙️ solunda) | **ONAY (P3 not)** | T17-1 çözüldü: 🔍 44x44, ⚙️ 44x44, Pro hapı 36 + hitSlop 4. 360 px x1'de marka sağ kenarı 151, 🔍 sol kenarı 155 (4 px pay), 320 px x1.3'te marka 101 / 🔍 105; sayfa taşmıyor, Pro hapı görünür. **T18-1 (P3):** pay çok dar; marka büyüyen yazıyla çarpışmasın diye (maxFontScale 1.3 var) 320 px'te bir sonraki sürümde gerekirse hap "Pro" kısaltılabilir. |
+| Arama açık hâli | **DÜZELT (P2)** | **T18-2:** açıkken 🔍 koyu daire içinde siyah ✕ oluyor (koyu zemin üstünde siyah çizgi, kontrast yok; üstelik 44 px dairenin kenarı düğmenin dışına taşıyor). Açık durumda ✕ `text` rengi olsun ya da dolgu `text` (açık) + ✕ koyu olsun; boyutu 44 kare tut. Not "Bugün · Tümü listesinde aranıyor" 12 pt textDim, kutunun altında, sakin ve işe yarar; gün şeridi ve filtreler gizlenmiş, liste hemen başlıyor (iyi). |
+| Perdenin tonu | **ONAY** | Liste satırı, maç kartı, hafta ve gece kartında ceza/uyarı tonu yok: 🙈 + "Skor gizli", gövde textMuted, kırmızı/turuncu yok, ikincil düğme "Skoru göster". "Skor gizleme modu açık … skoru ele verebileceği için bu maçta gizlendi" nedeni açıklıyor; sakin. |
+| MatchRow "Skoru göster" | **DÜZELT (P2)** | **T18-3:** x1.3'te düğme (≈50x44, iki satır "Skoru / göster") takım adlarına yer bırakmıyor: "Anadolu …", "Karadeniz …" üç noktayla kesiliyor (360 px). Çözüm: düğmeyi tek satır ve kısa ("Göster" / 👁) yap, ya da adların `flex` ağırlığını koru ve düğmeyi gizli skor yerine 36 px simgeye çevir. Dokunma yüksekliği 44 (ONAY). |
+| Satır hizası ve ritim | **DÜZELT (P3)** | **T18-4:** canlı satırda düğme zil sütununun solunda (x≈230-280), biten satırda en sağda (x≈278-328): düğmeler farklı x'te, liste ritmi bozuk. Düğmeyi zil sütunundan bağımsız, hep aynı sağ kenara sabitle (canlı satırda zil düğmenin altına/yanına). "Son güncelleme 17:47" x1.3'te iki satıra kırılıyor, kabul. |
+| Maç ekranı perdesi | **ONAY (P3 not)** | Kart başlık + 4 satır açıklama + 44 px tam genişlik "Skoru göster"; olay/istatistik/AI sekmeleri çizilmiyor. **T18-5 (P3):** başlıktaki skor sütununda da küçük "Skoru göster" düğmesi var (114x52, x1.3'te iki satır, "Maç Sonu"yu itiyor); perdedeki büyük düğmeyle yinelenir. Başlıkta "– : –" göster, düğmeyi yalnız perdede tut. |
+| TeamWeekCard "Sonuçlar gizli" | **ONAY (P3 not)** | Başlıkta "Sonuçlar gizli", özette "Son 7 gün · sonuçlar gizli", satırda "?" rozeti (nötr), "Sıradaki" görünür: tutarlı. **T18-6 (P3):** x1.3'te takım adı "Olympique Ri…" kesiliyor (özet etiketi onun yanında); satır başına üç mavi "Skoru göster" tekrarı gürültülü: tek "Tümünü göster" daha sakin. |
+| Gece özeti "• – •" | **ONAY** | Takım kısaltmaları (COM / VIP) ve "• – •" orta hizada, "Skoru göster" 44 px mavi bağlantı, özet metni gizli; x1.3'te taşma yok. |
+| Ayarlar "🙈 Skoru gizle" | **ONAY (P3 not)** | Başlık + açıklama + kilit ekranı notu ayrı paragraf, `text` renginde (önemli sınır vurgulu): "Kilit ekranına gelen bildirim metinleri skor içerebilir: onları bu ayar gizlemez." Dürüst. **T18-7 (P3):** x1.3'te toplam 13 satır; ilk paragraf sadeleştirilebilir ("Skorları listede, maçta, hafta ve gece özetinde gizler. Açtığın maçlar uygulama kapanınca yine gizlenir."). Anahtar üstte, metin sütunuyla hizalı. |
+
+Özet: P2 T18-2 (arama açıkken ✕ kontrastı), T18-3 (x1.3 satırda takım adı kesilmesi). P3: T18-1, T18-4..T18-7.

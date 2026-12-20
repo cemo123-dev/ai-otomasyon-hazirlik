@@ -1,5 +1,5 @@
 // Döngü 37: kart varsayılan TEK SATIR (T16-3) → dokununca açılır, durum oturum içinde; "Attı · Yedi" (T16-1); bayat
-// kartta başlık takım adı (T16-2); PEN → "B (pen.)"; ?teamweekfull=1 → "eksik olabilir"; 360 x1.3'te ilk maç görünür.
+// kartta başlık takım adı (T16-2); PEN → rozet "B" + ayrı küçük "pen." (Döngü 38 T17-4: rozet sabit genişlik); ?teamweekfull=1 → "eksik olabilir"; 360 x1.3'te ilk maç görünür.
 // F15 "Takımının haftası" kartı (Döngü 36; push yok). ?teamweek=1 → Olympique Riviera takipte, son 7 günde 3 biten maç
 // (1-3 M, 0-0 B, 2-1 G) + sıradaki 9007 (Stade Armorique, iç saha). ?teamweek=stale → 3 gün önce NS kalmış maç → nötr
 // not, yarım özet yok. Takım takibi yok → kart yok. Satır maç ekranını açar. NBA'ye geçince futbol kartı kalkar.
@@ -134,13 +134,20 @@ const card = (p) => p.getByTestId('team-week-card');
   await r.close();
 }
 
-{ // 5) PEN → "B (pen.)"; satır sınırına ulaşınca "eksik olabilir"
+{ // 5) PEN → rozet "B", ayrı "pen." etiketi (T17-4); satır sınırına ulaşınca "eksik olabilir"
   const p = await page('/?teamweek=pen');
   await card(p).waitFor({ timeout: 20000 });
   if ((await p.getByTestId('team-week-toggle').getAttribute('aria-expanded')) !== 'true') await p.getByTestId('team-week-toggle').click();
   await p.getByTestId('team-week-row-9602').waitFor({ timeout: 5000 }).catch(() => {});
   const r = (await p.getByTestId('team-week-row-9602').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  check(`PEN satırı "${r}"`, r === 'B (pen.) @ Massif Central FC 1-1');
+  check(`PEN satırı "${r}"`, r === 'B @ Massif Central FC pen. 1-1');
+  check('T17-4: "pen." ayrı etiket', ((await p.getByTestId('team-week-pen-9602').textContent().catch(() => '')) ?? '') === 'pen.');
+  const geo = await p.evaluate(() => [9601, 9602, 9603].map((id) => {
+    const row = document.querySelector(`[data-testid="team-week-row-${id}"]`);
+    const [badge, opp] = row.children;
+    return { bw: Math.round(badge.getBoundingClientRect().width), ox: Math.round(opp.getBoundingClientRect().left) };
+  }));
+  check(`T17-4: rozetler aynı genişlikte, rakip sütunu hizalı (${JSON.stringify(geo)})`, geo.every((g) => g.bw === geo[0].bw && g.ox === geo[0].ox));
   check('PEN a11y: kazanan bilinmiyor', ((await p.getByTestId('team-week-row-9602').getAttribute('aria-label')) ?? '').startsWith('penaltılarla bitti, kazanan bilgisi yok:'));
   check('PEN yokken "eksik olabilir" yok', (await p.getByTestId('team-week-partial').count()) === 0);
   await p.close();
