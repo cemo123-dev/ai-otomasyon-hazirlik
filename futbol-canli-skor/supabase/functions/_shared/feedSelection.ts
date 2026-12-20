@@ -4,7 +4,7 @@ export const trDay = (ms: number) =>
   new Date(ms + 10800000).toISOString().slice(0, 10);
 const team = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
-export function selectFeeds(rows: FeedMatch[], now: number) {
+export function selectFeeds(rows: FeedMatch[], now: number, archiveLiga = false) {
   const groups = new Map<string, Map<string, FeedMatch[]>>();
   for (const m of rows) {
     const at = Date.parse(m.kickoff);
@@ -22,7 +22,8 @@ export function selectFeeds(rows: FeedMatch[], now: number) {
           m.awayScore !== null)
     ) continue;
     const day = trDay(at);
-    if (day < trDay(now - 86400000) || day > trDay(now + 86400000)) continue;
+    const days = archiveLiga && m.source === "openliga" && m.status === "FT" ? 14 : 1;
+    if (day < trDay(now - days * 86400000) || day > trDay(now + 86400000)) continue;
     const key = m.league + ":" + day;
     const group = groups.get(key) ?? new Map<string, FeedMatch[]>();
     group.set(m.source, [...(group.get(m.source) ?? []), m]);

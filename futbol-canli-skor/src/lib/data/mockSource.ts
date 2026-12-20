@@ -446,7 +446,7 @@ export function createMockSource(): DataSource {
       if (staleMode() === 'empty') return Date.now() - 17 * 86_400_000;
       return Date.now() - 5 * 60_000;
     },
-    async listArchive(sport, offset, limit) {
+    async listArchive(sport, offset, limit, aiReady = false) {
       const rows = [...matches.values()];
       if (/[?&]mockArchive=1(?:&|$)/.test(globalThis.location?.search ?? '')) {
         const nba = sport === 'nba';
@@ -460,6 +460,7 @@ export function createMockSource(): DataSource {
         });
       }
       return rows
+        .filter(m => !aiReady || (!m.backup_source && m.analysis_status === 'completed'))
         .filter(m => m.sport_type === sport && isFinished(m.status_short) && m.home_score != null && m.away_score != null)
         .sort((a, b) => Date.parse(b.kickoff_at) - Date.parse(a.kickoff_at) || b.fixture_id - a.fixture_id)
         .slice(offset, offset + limit);

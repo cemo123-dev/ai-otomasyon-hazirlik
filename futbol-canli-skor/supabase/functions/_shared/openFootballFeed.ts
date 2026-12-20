@@ -1,4 +1,5 @@
 import type { FeedMatch } from "./feedTypes.ts";
+import { turkeyResults } from "./turkeyText.ts";
 
 const leagues = [
   ["tr", 203, "Europe/Istanbul"],
@@ -35,12 +36,24 @@ async function read(
   timeZone: string,
   season: number,
 ) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  let response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  const useText = league === 203 && response.status === 404;
+  if (useText) {
+    await response.body?.cancel();
+    const folder = season + "-" + String((season + 1) % 100).padStart(2, "0");
+    response = await fetch(
+      "https://raw.githubusercontent.com/openfootball/europe/master/turkey/" +
+        folder + "_tr1.txt",
+      { signal: AbortSignal.timeout(5000) },
+    );
+  }
   if (!response.ok) {
     await response.body?.cancel();
     return [];
   }
-  const { matches } = await response.json();
+  const matches = useText
+    ? turkeyResults(await response.text(), season)
+    : (await response.json()).matches;
   if (!Array.isArray(matches)) return [];
   const zone = new Intl.DateTimeFormat("sv-SE", {
     timeZone,

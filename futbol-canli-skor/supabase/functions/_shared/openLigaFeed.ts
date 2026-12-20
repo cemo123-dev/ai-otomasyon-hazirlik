@@ -6,27 +6,44 @@ function score(value: unknown): value is number {
 }
 
 const initialDelay = 30_000;
-let delay = initialDelay;
-let retryAt = 0;
+const competitions = { bl1: 78, pl: 39, ERE: 88, ucl: 2 } as const;
+export type LigaCode = keyof typeof competitions;
+export function enabledLigaCodes(value = ""): LigaCode[] {
+  const wanted = new Set(
+    value.split(",").map((code) => code.trim().toLowerCase()),
+  );
+  return (Object.keys(competitions) as LigaCode[]).filter((code) =>
+    code === "bl1" || wanted.has(code.toLowerCase())
+  );
+}
+const backoff = new Map<LigaCode, { delay: number; retryAt: number }>();
 
-export async function openLigaFeed(): Promise<FeedMatch[]> {
+export async function openLigaFeed(
+  code: LigaCode = "bl1",
+): Promise<FeedMatch[]> {
+  const { delay, retryAt } = backoff.get(code) ??
+    { delay: initialDelay, retryAt: 0 };
   if (Date.now() < retryAt) return [];
   try {
-    const response = await fetch("https://api.openligadb.de/getmatchdata/bl1", {
-      headers: {
-        "User-Agent":
-          "futbol-canli-skor/1.0 (+https://github.com/cemo123-dev/ai-otomasyon-hazirlik/issues)",
+    const response = await fetch(
+      "https://api.openligadb.de/getmatchdata/" + code,
+      {
+        headers: {
+          "User-Agent":
+            "futbol-canli-skor/1.0 (+https://github.com/cemo123-dev/ai-otomasyon-hazirlik/issues)",
+        },
+        signal: AbortSignal.timeout(5000),
       },
-      signal: AbortSignal.timeout(5000),
-    });
+    );
     if (!response.ok) {
-      retryAt = Date.now() + delay;
-      delay = Math.min(delay * 2, 300_000);
+      backoff.set(code, {
+        retryAt: Date.now() + delay,
+        delay: Math.min(delay * 2, 300_000),
+      });
       await response.body?.cancel();
       return [];
     }
-    retryAt = 0;
-    delay = initialDelay;
+    backoff.delete(code);
     const rows: unknown = await response.json();
     if (!Array.isArray(rows)) return [];
 
@@ -34,7 +51,10 @@ export async function openLigaFeed(): Promise<FeedMatch[]> {
     const now = Date.now();
     for (const row of rows) {
       if (!Number.isSafeInteger(row?.matchID) || row.matchID <= 0) continue;
-      if (row.leagueShortcut !== undefined && row.leagueShortcut !== "bl1") {
+      if (
+        (code !== "bl1" || row.leagueShortcut !== undefined) &&
+        String(row.leagueShortcut).toLowerCase() !== code.toLowerCase()
+      ) {
         continue;
       }
       const home = row.team1?.teamName;
@@ -54,7 +74,7 @@ export async function openLigaFeed(): Promise<FeedMatch[]> {
       const base = {
         source: "openliga" as const,
         id: String(row.matchID),
-        league: 78,
+        league: competitions[code],
         home: home.trim(),
         away: away.trim(),
         kickoff,
@@ -63,6 +83,12 @@ export async function openLigaFeed(): Promise<FeedMatch[]> {
         row.matchIsFinished === true && time <= now &&
         Array.isArray(row.matchResults)
       ) {
+        if (
+          code === "ucl" &&
+          row.matchResults.some((r: { resultTypeKind?: string } | null) =>
+            /extra|penalt/i.test(r?.resultTypeKind ?? "")
+          )
+        ) continue;
         const finals = row.matchResults.filter((
           r: { resultTypeID?: number } | null,
         ) => r?.resultTypeID === 2);

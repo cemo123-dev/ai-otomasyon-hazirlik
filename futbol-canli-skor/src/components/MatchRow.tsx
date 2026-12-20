@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { memo } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFollows } from '@/hooks/useFollows';
 import { useSpoiler } from '@/hooks/useSpoiler';
 import { clockTime } from '@/lib/days';
@@ -142,7 +142,23 @@ function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: 
               {m.away_team}
             </Text>
           </View>
-          {backup ? <Text style={styles.statusText}>Gecikmeli · {backup} ⓘ</Text> : null}
+          {backup && (
+            <View style={styles.backup}>
+              <Text style={styles.credit}>Gecikmeli ⓘ</Text>
+              {m.backup_source === 'openliga' && (
+                <Text
+                  accessibilityRole="link"
+                  accessibilityLabel="OpenLigaDB ODbL 1.0 lisansı"
+                  style={[styles.credit, styles.license]}
+                  onPress={event => {
+                    event.stopPropagation();
+                    void Linking.openURL('https://opendatacommons.org/licenses/odbl/1-0/').catch(() => onBackup?.(m.fixture_id));
+                  }}
+                >OpenLigaDB · ODbL</Text>
+              )}
+              {m.backup_source === 'football-data' && <Text style={styles.credit}>{backup}</Text>}
+            </View>
+          )}
           {nba && (live || done) && !hidden ? <QuarterTable match={m} compact /> : null}
           {/* Veri tazeliği: ücretsiz planda canlı skor ~30 dk'da bir güncellenir; gecikme gizlenmez */}
           {live && m.updated_at ? <Text style={styles.fresh}>Son güncelleme {clockTime(m.updated_at)}</Text> : null}
@@ -224,6 +240,9 @@ const styles = StyleSheet.create({
   status: { width: 48, alignItems: 'flex-start' },
   statusNba: { width: 76 },
   statusText: { color: colors.textMuted, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  backup: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6 },
+  credit: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
+  license: { textDecorationLine: 'underline' },
   statusKickoff: { color: colors.text },
   statusTbd: { color: colors.textMuted, fontSize: 12, fontWeight: '500' },
   statusOff: { color: colors.warning, fontSize: 12, fontWeight: '700' },

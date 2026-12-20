@@ -2397,6 +2397,18 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - 516 sunucu testi geçti. Son zamanlama değişikliği sonrası 6 OpenLiga testi tekrar geçti.
        Döngü 49 istemci değişiklikleri henüz Android'e gönderilmedi.
 
+3.79 Ek ligler ve asistan erişimi (Döngü 50)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 20.05–20.13. Codex kaynak entegrasyonu, sunucu, dağıtım
+       ve testler. Lorentz kaynak etiketi, Sagan asistan incelemesi ve sohbet yoklaması, Ohm arşiv
+       filtresi, Herschel ücretsiz kaynak araştırması.
+     - Onaylanan futbol senkronu üretimde. OpenLigaDB arşivinde 18 Şampiyonlar Ligi, 1 Premier League,
+       1 Eredivisie ve 6 Bundesliga skoru var. Tüm futbol arşivi 101 maç. Kapsam kısmi ve gecikmeli.
+       İkinci sayfa, üç lig ve AI hazır filtresi gerçek PC ekranında test edildi.
+     - AI hazır filtresi sayfalamadan önce uygulandı. Yedek maçtan filtreye geçiş ve küçük kaynak
+       etiketi eklendi. Sohbet yenileme ve koşullu kayıt düzeltildi. Canlı Gemini çağrısı yapılmadı.
+       522 Deno testi, TypeScript ve ESLint geçti. Süper Lig metin okuyucusu 36 eski sonuç okudu.
+       Bu okuyucu, asistan işlevi ve Android arayüzü henüz üretime gönderilmedi.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

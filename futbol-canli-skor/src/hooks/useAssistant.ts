@@ -51,6 +51,11 @@ export function useAssistant(fixtureId: number) {
   const [messages, setMessages] = useState<Seen[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [queued, setQueued] = useState<{
+    fixtureId: number;
+    question: string;
+    known: Set<ChatMessage['id']>;
+  } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const upsert = useCallback((m: ChatMessage) => {
@@ -80,6 +85,38 @@ export function useAssistant(fixtureId: number) {
       unsub();
     };
   }, [fixtureId, upsert]);
+
+  // Realtime bildirimi kaçarsa yalnızca sohbeti oku, soruyu tekrar gönderme.
+  const matchesQueued = useCallback(
+    (m: ChatMessage) => !!queued && !queued.known.has(m.id) && m.question.trim() === queued.question,
+    [queued],
+  );
+  const received = messages.some(matchesQueued);
+  if (queued && (queued.fixtureId !== fixtureId || received)) setQueued(null);
+  useEffect(() => {
+    if (!queued || queued.fixtureId !== fixtureId || received) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const delays = [1000, 2000, 4000];
+    const check = async (attempt: number) => {
+      const list = await dataSource.listChat(fixtureId).catch(() => null);
+      if (!active) return;
+      if (list?.some(matchesQueued)) {
+        setMessages((prev) => stamp(prev, list));
+        setQueued(null);
+      } else if (attempt < delays.length) {
+        timer = setTimeout(() => void check(attempt + 1), delays[attempt]);
+      } else {
+        setQueued(null);
+        setError('Soru gönderildi ancak sohbet güncellenemedi. Maçı yeniden aç.');
+      }
+    };
+    void check(0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [fixtureId, matchesQueued, queued, received]);
 
   // Takılı kalan soru sonsuza dek "bakılıyor" göstermesin, girişi kilitlemesin
   const shown = useMemo(
@@ -112,7 +149,7 @@ export function useAssistant(fixtureId: number) {
         const res = await dataSource.askAssistant(fixtureId, question);
         setNow(Date.now());
         if (res === 'queued') {
-          await reload();
+          setQueued({ fixtureId, question: question.trim(), known: new Set(messages.map((m) => m.id)) });
           return true;
         }
         setError(RESULT_MSG[res] ?? 'Soru gönderilemedi.');
@@ -124,9 +161,9 @@ export function useAssistant(fixtureId: number) {
         setSending(false);
       }
     },
-    [fixtureId, reload],
+    [fixtureId, messages],
   );
 
   const used = shown.filter((m) => m.status !== 'failed').length;
-  return { messages: shown, ask, sending, pending, error, remaining: Math.max(0, ASSISTANT_QUESTION_LIMIT - used) };
+  return { messages: shown, ask, sending: sending || !!queued, pending, error, remaining: Math.max(0, ASSISTANT_QUESTION_LIMIT - used) };
 }

@@ -11,6 +11,7 @@ import {
   sanitizeAnswer,
 } from '../_shared/dossier.ts';
 import { generateJson } from '../_shared/gemini.ts';
+import { saveChatReply } from '../_shared/chatWrite.ts';
 import { isNbaBoxPending } from '../_shared/nbaBox.ts';
 import { admin, authorized, json } from '../_shared/supabaseAdmin.ts';
 
@@ -26,16 +27,24 @@ Deno.serve(async (req) => {
   const { message_id } = await req.json().catch(() => ({}));
   if (!Number.isInteger(message_id)) return json({ error: 'message_id' }, 400);
 
-  const { data: msg } = await admin.from('match_chat').select('id, fixture_id, question, status').eq('id', message_id).maybeSingle();
+  const { data: msg, error: readError } = await admin.from('match_chat').select('id, fixture_id, question, status').eq('id', message_id).maybeSingle();
+  if (readError) return json({ ok: false, reason: 'chat_read_failed' }, 503);
   if (!msg || msg.status !== 'pending') return json({ ok: false, reason: 'yok veya yanıtlanmış' }, 200);
 
-  const finish = (patch: Record<string, unknown>) => admin.from('match_chat').update(patch).eq('id', message_id);
+  const finish = (patch: Record<string, unknown>) => saveChatReply(() =>
+    admin.from('match_chat').update(patch).eq('id', message_id).eq('status', 'pending').select('id').maybeSingle()
+  );
+  const fail = async () => {
+    const result = await finish({ status: 'failed', answer: REFUND_MSG });
+    return result === 'unavailable'
+      ? json({ ok: false, reason: 'chat_write_failed' }, 503)
+      : json({ ok: false, result });
+  };
 
   try {
     const dossier = await getDossier(msg.fixture_id);
     if (!dossier) {
-      await finish({ status: 'failed', answer: REFUND_MSG });
-      return json({ ok: false, reason: 'dosya yok' });
+      return await fail();
     }
     const input = buildAssistantInput(dossier, msg.question);
     const { data, usage } = await generateJson<{ a: string }>({
@@ -49,20 +58,21 @@ Deno.serve(async (req) => {
     const raw = data.a?.trim() ?? '';
     const answer = raw ? sanitizeAnswer(raw, dossier, msg.question) : null;
     const ok = !!answer;
-    if (answer !== raw) console.warn(`[ask-assistant] ${message_id} doğrulanamayan kısım atıldı:`, raw);
-    await finish({
+    if (answer !== raw) console.warn(`[ask-assistant] ${message_id} doğrulanamayan kısım atıldı`);
+    const result = await finish({
       status: ok ? 'answered' : 'failed',
       answer: ok ? answer : REFUND_MSG,
       model: MODEL,
       input_tokens: usage.input,
       output_tokens: usage.output + usage.thought,
     });
+    if (result === 'unavailable') return await fail();
+    if (result === 'closed') return json({ ok: false, result });
     console.log(`[ask-assistant] ${message_id} ${ok ? 'ok' : 'iade'} · in=${usage.input} out=${usage.output}`);
     return json({ ok });
   } catch (e) {
     console.error(`[ask-assistant] ${message_id}:`, e instanceof Error ? e.message : e);
-    await finish({ status: 'failed', answer: REFUND_MSG });
-    return json({ ok: false });
+    return await fail();
   }
 });
 

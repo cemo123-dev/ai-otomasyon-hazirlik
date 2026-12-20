@@ -1,4 +1,8 @@
-import { openLigaFeed } from "./openLigaFeed.ts";
+import {
+  enabledLigaCodes,
+  type LigaCode,
+  openLigaFeed,
+} from "./openLigaFeed.ts";
 import { nextLigaCheck } from "./openLigaSchedule.ts";
 import { admin } from "./supabaseAdmin.ts";
 import { LEAGUES } from "./apiFootball.ts";
@@ -7,8 +11,13 @@ import { openFootballFeed } from "./openFootballFeed.ts";
 import { delayedFeed } from "./delayedFeed.ts";
 import type { FeedMatch } from "./feedTypes.ts";
 
+// Do not widen the paid API's polling scope.
+const leagueInfo = (league: number) =>
+  league === 88
+    ? { priority: 17, country: "Hollanda", name: "Eredivisie" }
+    : LEAGUES[league];
 async function project(m: FeedMatch) {
-  const info = LEAGUES[m.league];
+  const info = leagueInfo(m.league);
   const bytes = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(
@@ -48,13 +57,21 @@ async function project(m: FeedMatch) {
 }
 
 // claim_football_backup serializes calls across Edge isolates.
-async function scheduledLiga(now: number): Promise<FeedMatch[]> {
-  const key = "openliga_bl1_schedule";
-  const { data, error } = await admin.from("app_config").select("value").eq("key", key).maybeSingle();
+async function scheduledLiga(
+  now: number,
+  code: LigaCode,
+): Promise<FeedMatch[]> {
+  const key = "openliga_" + code + "_schedule";
+  const { data, error } = await admin.from("app_config").select("value").eq(
+    "key",
+    key,
+  ).maybeSingle();
   if (error || data?.value?.due > now) return [];
-  const games = await openLigaFeed();
+  const games = await openLigaFeed(code);
   const value = nextLigaCheck(now, data?.value?.pending, games);
-  const saved = await admin.from("app_config").upsert({ key, value }, { onConflict: "key" });
+  const saved = await admin.from("app_config").upsert({ key, value }, {
+    onConflict: "key",
+  });
   if (saved.error) console.warn("[openliga] schedule", saved.error.code);
   return games;
 }
@@ -71,7 +88,11 @@ export async function footballBackup() {
   const results = await Promise.allSettled([
     openFootballFeed(from, to),
     ...(key ? [delayedFeed(from, to, key)] : []),
-    ...(Deno.env.get("OPENLIGA_ENABLED") === "1" ? [scheduledLiga(now)] : []),
+    ...(Deno.env.get("OPENLIGA_ENABLED") === "1"
+      ? enabledLigaCodes(Deno.env.get("OPENLIGA_EXTRA")).map((code) =>
+        scheduledLiga(now, code)
+      )
+      : []),
   ]);
   console.log(
     "[backup] feed counts",
@@ -79,13 +100,14 @@ export async function footballBackup() {
   );
   const batches = selectFeeds(
     results.flatMap((r) => r.status === "fulfilled" ? r.value : []).filter(
-      (m) => LEAGUES[m.league],
+      (m) => leagueInfo(m.league),
     ),
     now,
+    true,
   );
   if (!batches.length) return;
   const { data: old, error: readError } = await admin.from("football_backup")
-    .select("*").gte("match_day", trDay(now - 86400000));
+    .select("*").gte("match_day", trDay(now - 14 * 86400000));
   if (readError) throw readError;
   const snapshots = [];
   for (const list of batches) {

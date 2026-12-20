@@ -24,9 +24,12 @@ try {
   await first.waitFor({timeout:12000});
   const body = await page.locator('body').innerText();
   console.log(body.slice(-550));
-  assert.match(body, /Leverkusen[\s\S]*Frankfurt\s+Gecikmeli · OpenLigaDB[^\n]*\s+4\s+1/);
+  assert.match(body, /Leverkusen[\s\S]*Frankfurt\s+Gecikmeli ⓘ\s+OpenLigaDB · ODbL\s+4\s+1/);
+  await page.getByRole('link', { name: 'OpenLigaDB ODbL 1.0 lisansı' }).first().waitFor({timeout:3000});
   await first.click();
   await page.getByText('Yedek maç bilgisi').waitFor();
+  await page.getByText('Kaynak: OpenLigaDB · ODbL 1.0').waitFor({timeout:3000});
+  await page.getByText(/AI analizi için yeterli.*AI hazır.*Pro asistanı/).waitFor({timeout:3000});
   await page.getByText('Kapat',{exact:true}).last().click();
   if (today === '2026-12-20') await page.getByTestId('archive-open').click();
   await page.getByTestId('archive-screen').getByText(/Leverkusen/).first().waitFor();

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Match } from '@/lib/types';
 import { colors } from '@/theme';
@@ -32,7 +33,7 @@ function SourceLink({ label, url }: { label: string; url: string }) {
   );
 }
 
-export function BackupInfo({ match, onClose }: { match: Match; onClose: () => void }) {
+export function BackupInfo({ match, onClose, onReady }: { match: Match; onClose: () => void; onReady?: () => void }) {
   return (
     <Modal transparent onRequestClose={onClose}>
       <View style={styles.overlay} accessibilityViewIsModal onAccessibilityEscape={onClose}>
@@ -50,7 +51,15 @@ export function BackupInfo({ match, onClose }: { match: Match; onClose: () => vo
             )}
             <Text style={styles.body}>Verinin alınma zamanı: {fetchTime(match.updated_at)}{'\n'}Bu saat skorun değiştiği zamanı göstermez.</Text>
             <Text style={styles.body}>Bu maç için bildirimler, takip ve yapay zekâ analizi kullanılamaz.</Text>
+            <Text style={styles.body}>Yedek veriler AI analizi için yeterli maç ayrıntısı içermiyor. Arşivde “AI hazır” filtresiyle Pro asistanı kullanabileceğin maçları bulabilirsin.</Text>
           </ScrollView>
+          <Pressable accessibilityRole="button" style={styles.button} onPress={() => {
+            onClose();
+            if (onReady) onReady();
+            else router.push({ pathname: '/archive', params: { sport: match.sport_type, ai: '1' } });
+          }}>
+            <Text style={styles.close}>AI analizi hazır maçları aç</Text>
+          </Pressable>
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.button}>
             <Text style={styles.close}>Kapat</Text>
           </Pressable>

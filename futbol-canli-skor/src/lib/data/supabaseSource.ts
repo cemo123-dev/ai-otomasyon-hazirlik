@@ -111,17 +111,19 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
       return Number.isNaN(t) ? null : t;
     },
 
-    async listArchive(sport, offset, limit) {
-      const combined = await sb.from('archive_results').select('result')
+    async listArchive(sport, offset, limit, aiReady = false) {
+      const combined = aiReady ? null : await sb.from('archive_results').select('result')
         .eq('sport_type', sport)
         .order('kickoff_at', { ascending: false }).order('fixture_id', { ascending: false })
         .range(offset, offset + limit - 1);
-      if (!combined.error) {
+      if (combined && !combined.error) {
         return combined.data.map(({ result }) => localizeTeams({ ...result, events: null, stats: null } as Match));
       }
       // 0033 henüz kurulmamışsa eski arşivi kullan.
-      if (!isMissingRpc(combined.error) && combined.error.code !== '42P01') throw combined.error;
-      const { data, error } = await sb.from('matches').select(LIST_COLUMNS)
+      if (combined && !isMissingRpc(combined.error) && combined.error.code !== '42P01') throw combined.error;
+      const source = sb.from('matches').select(LIST_COLUMNS);
+      if (aiReady) source.eq('analysis_status', 'completed');
+      const { data, error } = await source
         .eq('sport_type', sport).in('status_short', [...FINISHED_STATUSES])
         .not('home_score', 'is', null).not('away_score', 'is', null)
         .order('kickoff_at', { ascending: false }).order('fixture_id', { ascending: false })
