@@ -8,11 +8,13 @@ import { freshnessBody, type Freshness } from '@/lib/freshness';
  * "anlık/garanti" iddiası yok. Kapatılabilir (useFreshness: lastSyncMs ilerlemedikçe gizli). Ekran okuyucu: uyarı.
  */
 export function FreshnessBanner({
+  backup = false,
   freshness,
   nowMs,
   onClose,
   style,
 }: {
+  backup?: boolean;
   freshness: Freshness;
   nowMs: number;
   onClose: () => void;
@@ -22,7 +24,7 @@ export function FreshnessBanner({
     <View style={style}>
       <InfoStrip
         title="Skorlar gecikmiş olabilir"
-        body={freshnessBody(freshness, nowMs)}
+        body={backup ? 'Ana kaynak gecikiyor. Yedek kaynaktan gelen maçlar ayrıca etiketlendi.' : freshnessBody(freshness, nowMs)}
         onClose={onClose}
         tone="info"
         testID="freshness-banner"

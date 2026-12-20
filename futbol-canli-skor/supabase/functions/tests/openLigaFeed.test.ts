@@ -24,7 +24,8 @@ Deno.test("current Bundesliga matchday includes only final scores and future fix
     globalThis.fetch = (url, init) => {
       if (
         url !== "https://api.openligadb.de/getmatchdata/bl1" || !init?.signal ||
-        init.headers
+        !new Headers(init.headers).has("User-Agent") ||
+        new Headers(init.headers).has("Authorization")
       ) throw Error("request");
       return Promise.resolve(Response.json([
         null,
@@ -77,6 +78,9 @@ Deno.test("current Bundesliga matchday includes only final scores and future fix
 
 Deno.test("HTTP, payload and timeout failures return empty results", async () => {
   const original = fetch;
+  const originalNow = Date.now;
+  let now = originalNow() - 3600000;
+  Date.now = () => now;
   try {
     for (
       const response of [
@@ -86,6 +90,7 @@ Deno.test("HTTP, payload and timeout failures return empty results", async () =>
         null,
       ]
     ) {
+      now += 301000;
       globalThis.fetch = () =>
         response
           ? Promise.resolve(response)
@@ -93,6 +98,7 @@ Deno.test("HTTP, payload and timeout failures return empty results", async () =>
       if ((await openLigaFeed()).length) throw Error("unexpected matches");
     }
   } finally {
+    Date.now = originalNow;
     globalThis.fetch = original;
   }
 });

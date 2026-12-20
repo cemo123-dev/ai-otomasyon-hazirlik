@@ -1,4 +1,5 @@
 import { openLigaFeed } from "./openLigaFeed.ts";
+import { nextLigaCheck } from "./openLigaSchedule.ts";
 import { admin } from "./supabaseAdmin.ts";
 import { LEAGUES } from "./apiFootball.ts";
 import { preservesResults, selectFeeds, trDay } from "./feedSelection.ts";
@@ -46,6 +47,18 @@ async function project(m: FeedMatch) {
   };
 }
 
+// claim_football_backup serializes calls across Edge isolates.
+async function scheduledLiga(now: number): Promise<FeedMatch[]> {
+  const key = "openliga_bl1_schedule";
+  const { data, error } = await admin.from("app_config").select("value").eq("key", key).maybeSingle();
+  if (error || data?.value?.due > now) return [];
+  const games = await openLigaFeed();
+  const value = nextLigaCheck(now, data?.value?.pending, games);
+  const saved = await admin.from("app_config").upsert({ key, value }, { onConflict: "key" });
+  if (saved.error) console.warn("[openliga] schedule", saved.error.code);
+  return games;
+}
+
 export async function footballBackup() {
   const { data, error } = await admin.rpc("claim_football_backup");
   if (error || !data) {
@@ -58,7 +71,7 @@ export async function footballBackup() {
   const results = await Promise.allSettled([
     openFootballFeed(from, to),
     ...(key ? [delayedFeed(from, to, key)] : []),
-    ...(Deno.env.get("OPENLIGA_ENABLED") === "1" ? [openLigaFeed()] : []),
+    ...(Deno.env.get("OPENLIGA_ENABLED") === "1" ? [scheduledLiga(now)] : []),
   ]);
   console.log(
     "[backup] feed counts",

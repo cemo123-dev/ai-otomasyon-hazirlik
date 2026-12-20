@@ -5,12 +5,28 @@ function score(value: unknown): value is number {
     value >= 0 && value <= 99;
 }
 
+const initialDelay = 30_000;
+let delay = initialDelay;
+let retryAt = 0;
+
 export async function openLigaFeed(): Promise<FeedMatch[]> {
+  if (Date.now() < retryAt) return [];
   try {
     const response = await fetch("https://api.openligadb.de/getmatchdata/bl1", {
+      headers: {
+        "User-Agent":
+          "futbol-canli-skor/1.0 (+https://github.com/cemo123-dev/ai-otomasyon-hazirlik/issues)",
+      },
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) return [];
+    if (!response.ok) {
+      retryAt = Date.now() + delay;
+      delay = Math.min(delay * 2, 300_000);
+      await response.body?.cancel();
+      return [];
+    }
+    retryAt = 0;
+    delay = initialDelay;
     const rows: unknown = await response.json();
     if (!Array.isArray(rows)) return [];
 

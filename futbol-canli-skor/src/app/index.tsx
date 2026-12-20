@@ -358,7 +358,8 @@ export default function MatchesScreen() {
       ) : fresh.visible && fresh.freshness && !loading && cachedAt === null ? (
         // N3: önbellekten gösterilirken şerit yok (etiket "eski veri" der; ağ yanıtından sonra N1 yeniden değerlendirilir)
         // N1 (Döngü 27): kaynak gecikince dürüst durum; yenileme hatası varken görünmez (tek şerit kuralı)
-        <FreshnessBanner style={styles.refreshNotice} freshness={fresh.freshness} nowMs={fresh.nowMs} onClose={fresh.dismiss} />
+        <FreshnessBanner backup={shown.some(group => group.data.some(m => !!m.backup_source))}
+          style={styles.refreshNotice} freshness={fresh.freshness} nowMs={fresh.nowMs} onClose={fresh.dismiss} />
       ) : null}
 
       {cachedAt !== null && !loading ? (

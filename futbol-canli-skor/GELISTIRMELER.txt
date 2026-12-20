@@ -2386,6 +2386,17 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - TypeScript, ana ekran lint ve arşiv testi geçti. Gerçek PC testinde NBA / Canlı / Dün
        ekranından 24 Kasım skorları, 75 maçlık arşiv ve geri dönüş doğrulandı.
 
+3.78 Bundesliga sonuç yedeğinin açılması (Döngü 49)
+     - Yapan / zaman (TSİ) 20 Aralık 2026. Codex 16.21 Döngü 48 yayınına başladı. 19.58–20.02
+       kaynak ve üretim kontrolleri. Noether ve Turing lisans bağlantıları, Socrates NBA erişim planı,
+       Zeno OpenLigaDB istemcisi. Codex zamanlama, aktivasyon ve gerçek veri testi.
+     - OPENLIGA_ENABLED=1 açıldı. 19 Aralık için 5 final, 20 Aralık için bir fikstür geldi.
+       Futbol arşivi 80 maç. PC ekranında Leverkusen 4–1 Frankfurt ve arşive geçiş doğrulandı.
+       sync-matches v32 aktif. Maç dışında altı saatlik aralık, bilinen fikstürlerde maç sonu kontrolleri.
+       Maç içi canlı skor yok. Ana kaynakta kesinti sürüyor. NBA için docs/d49-nba.md.
+     - 516 sunucu testi geçti. Son zamanlama değişikliği sonrası 6 OpenLiga testi tekrar geçti.
+       Döngü 49 istemci değişiklikleri henüz Android'e gönderilmedi.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu
