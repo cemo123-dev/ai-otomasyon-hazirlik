@@ -418,7 +418,21 @@ export function createMockSource(): DataSource {
         while (!(globalThis as { __skorMockOk?: boolean }).__skorMockOk) await new Promise((r) => setTimeout(r, 100));
       }
       if (staleMode() === 'empty') return [];
-      return [...matches.values()].filter((m) => m.sport_type === sport).map(staleRow);
+      const rows = [...matches.values()].filter((m) => m.sport_type === sport).map(staleRow);
+      if (sport === 'football' && /[?&]mockBackup=1(?:&|$)/.test(globalThis.location?.search ?? '')) {
+        // Listeye özel: takım kimliği, takip ve maç detayı oluşturma.
+        rows.push({
+          fixture_id: -9044, sport_type: 'football', backup_source: 'openfootball',
+          updated_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+          league_name: 'Yedek Lig', league_country: 'Türkiye', league_priority: 1,
+          kickoff_at: clampToToday(new Date(Date.now() - 3 * 60 * 60_000).toISOString()),
+          home_team: 'Yedek Spor', away_team: 'Kıyı FK', home_score: 4, away_score: 2,
+          status_short: 'FT', elapsed_minute: null, period_scores: null, status_detail: null,
+          analysis_status: 'none', preview_status: 'none', halftime_status: 'none',
+          summary_teaser: null, halftime_teaser: null, events: null, stats: null,
+        });
+      }
+      return rows;
     },
     async getMatch(id) {
       const m = matches.get(id) ?? weekExtras.get(id);

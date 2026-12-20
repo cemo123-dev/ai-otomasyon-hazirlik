@@ -20,6 +20,7 @@ export const OVERDUE_NS_MS_FREE = 45 * 60_000;
 
 /** Değerlendirmede kullanılan alanlar (Match'in alt kümesi; boş liste yedeği de bu kadarını okur) */
 export type FreshnessRow = {
+  backup_source?: string;
   status_short: string;
   kickoff_at: string;
   updated_at?: string | null;
@@ -54,6 +55,8 @@ export function assessFreshness(rows: Iterable<FreshnessRow>, nowMs: number, pai
   let lastSyncMs: number | null = null;
   let staleCount = 0;
   for (const m of rows) {
+    // A backup download does not confirm a successful primary source check.
+    if (m.backup_source) continue;
     const upd = parse(m.updated_at);
     if (upd !== null && (lastSyncMs === null || upd > lastSyncMs)) lastSyncMs = upd;
     if (isMatchStale(m, nowMs, paid)) staleCount++;

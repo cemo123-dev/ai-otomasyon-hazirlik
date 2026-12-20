@@ -38,7 +38,7 @@ const dismissedAt = new Map<Sport, number | null>();
  */
 export function useFreshness(all: Map<number, Match> | null, sport: Sport, paid: boolean | null) {
   const nowMs = useNow();
-  const empty = all !== null && all.size === 0;
+  const empty = all !== null && (all.size === 0 || (sport === 'football' && [...all.values()].every(m => !!m.backup_source)));
   const [fallback, setFallback] = useState<{ sport: Sport; rows: FreshnessRow[]; heartbeat: number | null } | null>(null);
   useEffect(() => {
     if (!empty) return;
@@ -57,9 +57,9 @@ export function useFreshness(all: Map<number, Match> | null, sport: Sport, paid:
 
   const freshness: Freshness | null = useMemo(() => {
     if (!all) return null;
-    if (all.size) return assessFreshness(all.values(), nowMs, paid);
+    if (!empty) return assessFreshness(all.values(), nowMs, paid);
     return fallback?.sport === sport ? assessFallback(fallback.rows, nowMs, paid, fallback.heartbeat) : null;
-  }, [all, fallback, sport, nowMs, paid]);
+  }, [all, empty, fallback, sport, nowMs, paid]);
 
   const [, setDismissTick] = useState(0);
   const dismiss = useCallback(() => {

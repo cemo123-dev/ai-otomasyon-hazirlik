@@ -2341,6 +2341,14 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - 503 Deno testi, TypeScript, ESLint, Playwright web önizlemesinde teams_ui, onboarding_ui ve
        follow_return_ui geçti. Gerçek cihazda ve ilk 10 kullanıcıyla saha testi bekliyor.
 
+3.73 Yedek maçlarda kaynak ve veri zamanı (Döngü 44)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 14.13–14.16. Codex entegrasyon, veri güncelliği ve test.
+       Hubble bilgi penceresi, Bohr önizleme ve tarayıcı testi, Banach mağaza ve destek metni (docs/d44-guven.md).
+     - Yedek satıra dokununca kaynak ve verinin alındığı saat (TSİ) gösterilir. Pencerede skor yoktur.
+       Yedek indirme zamanı ana kaynağın kontrol saatini etkilemez. Yalnız yedek maç varsa sunucu nabzı kontrol edilir.
+     - TypeScript, ESLint, 505 Deno testi ve web önizlemesinde backup_info_ui, stale_banner_ui, spoiler_ui geçti.
+       Açılış sırasında Escape ile hemen kapatabilmek için bilgi penceresinin geçiş animasyonu kaldırıldı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

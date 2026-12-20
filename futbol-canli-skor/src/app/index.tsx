@@ -7,6 +7,7 @@ import { FollowErrorNotice } from '@/components/FollowErrorNotice';
 import { FreshnessBanner } from '@/components/FreshnessBanner';
 import { LeagueHeader, LeagueMenu, type LeagueMenuTarget } from '@/components/LeagueHeader';
 import { MatchRow } from '@/components/MatchRow';
+import { BackupInfo } from '@/components/BackupInfo';
 import { NightRecapCard } from '@/components/nba/NbaRecapCard';
 import { TeamWeekCard } from '@/components/TeamWeekCard';
 import { ReferrerBanner } from '@/components/ReferrerBanner';
@@ -147,6 +148,8 @@ export default function MatchesScreen() {
     });
   }, [searching, shown.length, all, query, today, day, offsets, filter]);
   const [menu, setMenu] = useState<LeagueMenuTarget | null>(null);
+  const [backupId, setBackupId] = useState<number | null>(null);
+  const backupMatch = backupId == null ? null : all?.get(backupId);
   const [justHidden, setJustHidden] = useState<LeagueRef | null>(null);
   const closeSearch = () => {
     setSearchOpen(false);
@@ -435,7 +438,7 @@ export default function MatchesScreen() {
             keyboardShouldPersistTaps="handled"
             sections={shown}
             keyExtractor={(m) => String(m.fixture_id)}
-            renderItem={({ item }) => <MatchRow match={item} showcase={showcase.ids.has(item.fixture_id)} cached={cachedAt !== null} />}
+            renderItem={({ item }) => <MatchRow match={item} onBackup={setBackupId} showcase={showcase.ids.has(item.fixture_id)} cached={cachedAt !== null} />}
             renderSectionHeader={({ section }) => (
               <LeagueHeader
                 name={section.league_name}
@@ -537,6 +540,7 @@ export default function MatchesScreen() {
           />
         </>
       )}
+      {backupMatch?.backup_source ? <BackupInfo match={backupMatch} onClose={() => setBackupId(null)} /> : null}
     </SafeAreaView>
   );
 }

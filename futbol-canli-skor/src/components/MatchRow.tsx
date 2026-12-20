@@ -52,7 +52,9 @@ function rowLabel(m: Match, live: boolean, done: boolean, cachedLive = false, hi
  * cached: liste önbellekten (N3); Döngü 29 (test-raporu Döngü 21 bulgu 4): önbellekteki CANLI satır canlı rozeti/rengi
  * göstermez, durum sütununda "önbellek" yazar (ağ yanıtına kadar; skor son kayıttaki gibi, nötr renkte).
  */
-function MatchRowBase({ match: m, showcase = false, cached = false }: { match: Match; showcase?: boolean; cached?: boolean }) {
+function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: {
+  match: Match; showcase?: boolean; cached?: boolean; onBackup: (id: number) => void;
+}) {
   const cachedLive = cached && isLive(m.status_short);
   const live = isLive(m.status_short) && !cached;
   const done = isFinished(m.status_short);
@@ -85,10 +87,10 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
   return (
     <Pressable
       // Web'de rol verilmez: içteki zil butonu iç içe <button> olurdu (geçersiz HTML)
-      accessibilityRole={backup ? 'text' : Platform.OS === 'web' ? undefined : 'button'}
+      accessibilityRole={Platform.OS === 'web' && (!backup || hidden) ? undefined : 'button'}
       // Takip durumu satır etiketinde de söylenir (Döngü 5, bulgu 7)
       accessibilityLabel={`${backup ? backup + ', gecikmeli, ' : ''}${rowLabel(m, live, done, cachedLive, hidden)}${bell && on ? ', takip ediliyor' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
-      accessibilityHint={backup ? undefined : 'Maç ayrıntılarını açar'}
+      accessibilityHint={backup ? 'Yedek veri kaynağını ve alınma saatini gösterir' : 'Maç ayrıntılarını açar'}
       accessibilityActions={bell ? [{ name: 'toggleFollow', label: on ? 'Takibi bırak' : 'Takip et' }] : undefined}
       onAccessibilityAction={
         bell
@@ -97,7 +99,7 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
             }
           : undefined
       }
-      onPress={backup ? undefined : () => router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id) } })}
+      onPress={() => backup ? onBackup(m.fixture_id) : router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id) } })}
       style={({ pressed }) => [styles.row, live && styles.rowLive, pressed && { backgroundColor: colors.surfaceAlt }]}
     >
         <View style={[styles.status, nba && styles.statusNba]}>
@@ -139,7 +141,7 @@ function MatchRowBase({ match: m, showcase = false, cached = false }: { match: M
               {m.away_team}
             </Text>
           </View>
-          {backup ? <Text style={styles.statusText}>Gecikmeli · {backup}</Text> : null}
+          {backup ? <Text style={styles.statusText}>Gecikmeli · {backup} ⓘ</Text> : null}
           {nba && (live || done) && !hidden ? <QuarterTable match={m} compact /> : null}
           {/* Veri tazeliği: ücretsiz planda canlı skor ~30 dk'da bir güncellenir; gecikme gizlenmez */}
           {live && m.updated_at ? <Text style={styles.fresh}>Son güncelleme {clockTime(m.updated_at)}</Text> : null}
