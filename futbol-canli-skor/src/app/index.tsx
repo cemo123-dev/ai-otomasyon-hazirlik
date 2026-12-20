@@ -22,7 +22,8 @@ import { useMatches, type MatchFilter } from '@/hooks/useMatches';
 import { useNightRecap } from '@/hooks/useNbaRecaps';
 import { useTeamWeek } from '@/hooks/useTeamWeek';
 import { refreshShowcase, useShowcase } from '@/hooks/useShowcase';
-import { DAY_OFFSETS, dayKeyFromToday, dayLabel, dayOffsetsFor, istanbulDayKey, type DayOffset } from '@/lib/days';
+import { clockTime, DAY_OFFSETS, dayKeyFromToday, dayLabel, dayOffsetsFor, istanbulDayKey, type DayOffset } from '@/lib/days';
+import { followsMatch, nearestFollow } from '@/lib/followSchedule';
 import { applyLeaguePrefs, leagueId, type LeagueRef } from '@/lib/leaguePrefs';
 import { cacheLabel } from '@/lib/listCache';
 import { filterSections, SEARCH_MAX_LEN, searchCounts, searchTokens } from '@/lib/search';
@@ -124,13 +125,15 @@ export default function MatchesScreen() {
   // yine görünür; arama gizli ligleri de bulur ("gizli lig" etiketi). Kararlar: lib/leaguePrefs.ts
   const leagues = useLeaguePrefs();
   const arranged = useMemo(() => {
-    const isFollowed = (m: (typeof groups)[number]['data'][number]) =>
-      followSets.fixtures.has(m.fixture_id) ||
-      (m.home_team_id != null && followSets.teams.has(`${m.sport_type}:${m.home_team_id}`)) ||
-      (m.away_team_id != null && followSets.teams.has(`${m.sport_type}:${m.away_team_id}`));
-    return applyLeaguePrefs(groups, leagues.prefs, sport, isFollowed, searching);
+    return applyLeaguePrefs(groups, leagues.prefs, sport, (m: (typeof groups)[number]['data'][number]) => followsMatch(m, followSets), searching);
   }, [groups, leagues.prefs, sport, followSets, searching]);
   const shown = useMemo(() => (searchOpen ? filterSections(arranged.groups, query) : arranged.groups), [arranged, query, searchOpen]);
+  const nextFollow = useMemo(() => {
+    if (filter !== 'followed' || searching || shown.length || !all) return null;
+    const days = new Map(offsets.map(d => [dayKeyFromToday(d, fresh.nowMs), d]));
+    return nearestFollow(all.values(), followSets, days, istanbulDayKey, fresh.nowMs);
+  }, [filter, searching, shown.length, all, offsets, followSets, fresh.nowMs]);
+  const hasTeam = [...teams.values()].some(t => t.sport_type === sport);
   const alternatives = useMemo(() => {
     if (!searching || shown.length || !all) return [];
     const counts = searchCounts(all.values(), query, today, istanbulDayKey, isLive);
@@ -496,7 +499,21 @@ export default function MatchesScreen() {
                   onAction={() => setQuery('')}
                 />
               ) : filter === 'followed' ? (
-                <StateMessage title="Takip ettiğin maç yok" body="🔔 zil veya ☆ Takip et ile ekleyebilirsin." />
+                nextFollow ? (
+                  <StateMessage
+                    title="Sıradaki takip ettiğin maç"
+                    body={`${nextFollow.match.home_team} – ${nextFollow.match.away_team}\n${dayLabel(nextFollow.day, fresh.nowMs).sub} · ${clockTime(nextFollow.match.kickoff_at)}${cachedAt ? ' · önbellekten' : ''}`}
+                    action="Maç gününe git"
+                    onAction={() => setDay(nextFollow.day)}
+                  />
+                ) : (
+                  <StateMessage
+                    title={hasTeam ? 'Bu gün için listede maç görünmüyor' : 'Takip ettiğin maç yok'}
+                    body={hasTeam ? 'Takımların takipte. Diğer günlere de bakabilirsin.' : 'Takımını seçerek maçlarını burada görebilirsin.'}
+                    action={hasTeam ? 'Başka takım seç' : 'Takım seç'}
+                    onAction={() => router.push({ pathname: '/welcome', params: { sport, entry: 'follow' } })}
+                  />
+                )
               ) : filter === 'live' && cachedAt !== null ? (
                 // Döngü 30 (test-raporu Döngü 22 bulgu 4): önbellekte canlı durum bilinmez → "maç yok" denmez
                 <StateMessage title="Güncel durum yükleniyor" body="Canlı maçlar bağlantı kurulunca görünür." />

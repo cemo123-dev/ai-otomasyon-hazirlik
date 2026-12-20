@@ -2331,6 +2331,16 @@ google-services.json           Firebase (Android FCM) yapılandırması
      - TypeScript, ESLint, 501 Deno testi ve Playwright web önizlemesinde search_ui, help_ui, stale_banner_ui geçti.
        Gerçek cihaz ve kullanıcı edinimi ölçümü yapılmadı.
 
+3.72 Takip ekranından takım ekleme ve sıradaki maça geçiş (Döngü 43)
+     - Yapan / zaman (TSİ) 20 Aralık 2026, 10.09–10.12 ve 14.08–14.10. Codex entegrasyon ve test,
+       Kepler takım seçimi, Avicenna tarayıcı testi, Parfit kapalı test planı (docs/d43-test-plani.md).
+     - Boş Takip filtresinden takım seçimine dönülebilir. Seçili spor korunur. Liste boşsa yeniden denenebilir.
+       İlk açılış tercihi değişmez. Web'de seçili spor sekmesi artık aria-selected ile bildiriliyor.
+     - Görüntülenebilir günlerdeki en yakın gelecek maç için gün kısayolu. Yedek, ertelenen, başlamış ve
+       tarihi geçersiz kayıtlar önerilmez. Maç listesi kullanılır, ek spor sağlayıcısı isteği yok.
+     - 503 Deno testi, TypeScript, ESLint, Playwright web önizlemesinde teams_ui, onboarding_ui ve
+       follow_return_ui geçti. Gerçek cihazda ve ilk 10 kullanıcıyla saha testi bekliyor.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

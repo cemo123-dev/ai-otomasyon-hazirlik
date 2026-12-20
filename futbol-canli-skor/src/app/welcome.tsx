@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -53,7 +53,10 @@ const norm = (s: string) => s.toLocaleLowerCase('tr').trim();
 
 export default function WelcomeScreen() {
   const { teams, toggleTeam } = useFollows();
-  const [sport, setSport] = useState<Sport>('football');
+  const params = useLocalSearchParams<{ sport?: string; entry?: string }>();
+  const manual = params.entry === 'follow';
+  const exitLabel = manual ? 'Kapat' : 'Atla';
+  const [sport, setSport] = useState<Sport>(params.sport === 'nba' ? 'nba' : 'football');
   const [lists, setLists] = useState<Partial<Record<Sport, TeamOption[]>>>({});
   // Spor başına yükleme hatası; "Tekrar dene" hatayı siler, etki listeyi yeniden ister
   const [errors, setErrors] = useState<Partial<Record<Sport, string>>>({});
@@ -65,8 +68,8 @@ export default function WelcomeScreen() {
 
   // Ekran bir kez gösterilir: açıldığı an işaretlenir (geri tuşu / uygulamayı kapatmak da "Atla" sayılır)
   useEffect(() => {
-    void markOnboardingSeen();
-  }, []);
+    if (!manual) void markOnboardingSeen();
+  }, [manual]);
 
   useEffect(() => {
     if (lists[sport] || errors[sport] || inFlight.current.has(sport)) return;
@@ -79,6 +82,11 @@ export default function WelcomeScreen() {
       .finally(() => inFlight.current.delete(s));
   }, [sport, lists, errors]);
   const loadError = errors[sport] ?? null;
+
+  const retry = () => {
+    setErrors((prev) => ({ ...prev, [sport]: undefined }));
+    setLists((prev) => ({ ...prev, [sport]: undefined }));
+  };
 
   const all = lists[sport];
   const shown = useMemo(() => {
@@ -119,14 +127,16 @@ export default function WelcomeScreen() {
     }
   };
 
+  const actionLabel = picked.size ? `Takip et (${picked.size}/${MAX_TEAMS})` : 'Devam için takım seç';
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Text style={styles.title} accessibilityRole="header">
-          Takımlarını seç
+          {manual ? 'Takım ekle' : 'Takımlarını seç'}
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Atla" onPress={close} hitSlop={6} style={styles.skip}>
-          <Text style={styles.skipText}>Atla</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={exitLabel} disabled={busy} onPress={close} hitSlop={6} style={styles.skip}>
+          <Text style={styles.skipText}>{exitLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.lead}>
@@ -146,10 +156,10 @@ export default function WelcomeScreen() {
         style={styles.search}
       />
 
-      {loadError ? (
+      {loadError || all?.length === 0 ? (
         <View style={styles.center}>
-          <Text style={styles.muted}>{loadError}</Text>
-          <Pressable accessibilityRole="button" onPress={() => setErrors((prev) => ({ ...prev, [sport]: undefined }))} style={styles.secondary}>
+          <Text style={styles.muted} accessibilityLiveRegion="polite">{loadError ?? 'Şu an listede maç yok. Daha sonra tekrar deneyebilirsin.'}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Tekrar dene" onPress={retry} style={styles.secondary}>
             <Text style={styles.secondaryText}>Tekrar dene</Text>
           </Pressable>
         </View>
@@ -166,15 +176,13 @@ export default function WelcomeScreen() {
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text style={styles.muted}>
-              {query.trim()
-                ? `"${query.trim()}" bulunamadı. Liste dün, bugün ve yarının maçlarından oluşur; takımını sonra maç ekranındaki ☆ Takip et ile ekleyebilirsin.`
-                : 'Şu an listede maç yok. Takımlarını sonra maç ekranındaki ☆ Takip et ile ekleyebilirsin.'}
+              {`"${query.trim()}" bulunamadı. Liste dün, bugün ve yarının maçlarından oluşur; takımını sonra maç ekranındaki ☆ Takip et ile ekleyebilirsin.`}
             </Text>
           }
           renderItem={({ item: t }) => {
-            const on = picked.has(t.key);
+            const on = teams.has(t.key) || picked.has(t.key);
             const already = teams.has(t.key);
-            const disabled = !on && full;
+            const disabled = already || busy || (!on && full);
             return (
               <Pressable
                 accessibilityRole="checkbox"
@@ -206,6 +214,7 @@ export default function WelcomeScreen() {
         {saveError ? <Text style={styles.error}>{saveError}</Text> : null}
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={busy ? 'Takımlar kaydediliyor' : actionLabel}
           accessibilityState={{ disabled: !picked.size || busy, busy }}
           disabled={!picked.size || busy}
           onPress={finish}
@@ -215,7 +224,7 @@ export default function WelcomeScreen() {
             <ActivityIndicator color={colors.onFill} />
           ) : (
             <Text style={[styles.primaryText, !picked.size && styles.primaryTextOff]}>
-              {picked.size ? `Takip et (${picked.size}/${MAX_TEAMS})` : 'Devam için takım seç'}
+              {actionLabel}
             </Text>
           )}
         </Pressable>

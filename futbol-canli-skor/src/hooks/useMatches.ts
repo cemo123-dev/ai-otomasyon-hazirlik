@@ -7,6 +7,7 @@ import { friendlyError } from '@/lib/errors';
 import { decodeListCache, encodeListCache, listCacheKey } from '@/lib/listCache';
 import { isFinished, isLive, type Match, type Sport } from '@/lib/types';
 import { visibleMatches } from '@/lib/backupMatches';
+import { followsMatch } from '@/lib/followSchedule';
 import { mergeMatch } from './useMatch';
 
 export type MatchFilter = 'all' | 'live' | 'finished' | 'followed';
@@ -163,15 +164,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
       if (istanbulDayKey(m.kickoff_at) !== dayKey && !(day === 0 && isLive(m.status_short))) continue;
       if (filter === 'live' && (!isLive(m.status_short) || fromCache)) continue;
       if (filter === 'finished' && !isFinished(m.status_short)) continue;
-      if (
-        filter === 'followed' &&
-        !(
-          follows?.fixtures.has(m.fixture_id) ||
-          (m.home_team_id != null && follows?.teams.has(`${m.sport_type}:${m.home_team_id}`)) ||
-          (m.away_team_id != null && follows?.teams.has(`${m.sport_type}:${m.away_team_id}`))
-        )
-      )
-        continue;
+      if (filter === 'followed' && !followsMatch(m, follows)) continue;
       const key = `${m.league_country ?? ''}|${m.league_name}`;
       let g = byLeague.get(key);
       if (!g) {

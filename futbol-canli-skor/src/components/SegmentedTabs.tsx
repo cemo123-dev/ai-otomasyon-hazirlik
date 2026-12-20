@@ -24,6 +24,7 @@ export function SegmentedTabs<K extends string>({
             // "✦" ekran okuyucuda anlamsız: Pro bilgisi etikete yazılır (Döngü 5, bulgu 3)
             accessibilityLabel={it.pro ? `${it.label}, Pro` : it.label}
             accessibilityState={{ selected: active }}
+            aria-selected={active}
             onPress={() => onChange(it.key)}
             // 40 pt sekme + dikey hitSlop = 44 pt dokunma alanı (Döngü 4, bulgu 10)
             hitSlop={TAB_SLOP}
