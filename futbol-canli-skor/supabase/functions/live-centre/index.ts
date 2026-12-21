@@ -1,4 +1,5 @@
 import { admin } from "../_shared/supabaseAdmin.ts";
+import { PitchLimit, pitchRows } from "../_shared/pitch.ts";
 import {
   combine,
   discover,
@@ -74,7 +75,9 @@ async function openLiga(id: number) {
     "slug",
     slug,
   ).maybeSingle();
-  if (data && Date.parse(data.valid_until) > Date.now()) return data.page?.rows ?? [];
+  if (data && Date.parse(data.valid_until) > Date.now()) {
+    return data.page?.rows ?? [];
+  }
   let rows: unknown[] = [], delay = interval, failures = 0;
   try {
     const response = await fetch(
@@ -138,6 +141,29 @@ async function fallback(id: number) {
     fromStore(rows, id, Date.now()),
   );
 }
+async function turkishBackup(key: string) {
+  const slug = "_pitch_pause";
+  const { data, error } = await admin.from(table).select("valid_until").eq(
+    "slug",
+    slug,
+  ).maybeSingle();
+  if (error || Date.parse(data?.valid_until) > Date.now()) return [];
+  const pause = async (until: number) => {
+    const saved = await admin.from(table).upsert({
+      slug,
+      valid_until: new Date(until).toISOString(),
+    });
+    if (saved.error) console.error("pitch pause", saved.error.code);
+  };
+  try {
+    return await pitchRows(key, Date.now(), pause);
+  } catch (e) {
+    if (e instanceof PitchLimit) await pause(e.until);
+    console.warn("PitchAPI unavailable");
+    return [];
+  }
+}
+
 async function update(
   slug: string,
   previous: { schedule?: unknown; schedule_until?: string } | null,
@@ -166,14 +192,26 @@ async function update(
   } catch {
     data.partial = true;
   }
-  const backup = data.partial || !data.rows.length;
+  let backup = data.partial || !data.rows.length;
   const id = leagueIds.get(slug)!;
+  const key = id === 203 ? Deno.env.get("PITCHAPI_KEY")?.trim() : undefined;
+  if (key && (backup || !data.rows.some((m) => m.status === "live"))) {
+    const secondary = await turkishBackup(key);
+    const selected = combine(data.rows, secondary);
+    if (secondary.some((m) => selected.includes(m))) {
+      data.rows = selected;
+      backup = true;
+    }
+  }
   if (backup) {
     data.rows = combine(data.rows, await fallback(id));
   }
   const page = {
     ...data,
-    at: Date.now(),
+    at: Math.min(
+      Date.now(),
+      ...data.rows.map((m) => Number(m.observedAt ?? Date.now())),
+    ),
     backup,
     rows: data.rows.map(({ home, away, time, status, score }) => ({
       home,
@@ -200,6 +238,18 @@ Deno.serve(async (req) => {
   ).eq("slug", slug).maybeSingle();
   if (error) return reply({}, 503);
   if (data?.page && Date.parse(data.valid_until) > Date.now()) {
+    if (
+      Date.now() - data.page.at >= interval &&
+      data.page.rows.some((m: { status: string }) => m.status === "live")
+    ) {
+      return reply({
+        ...data.page,
+        partial: true,
+        rows: data.page.rows.filter((m: { status: string }) =>
+          m.status !== "live"
+        ),
+      });
+    }
     return reply(data.page);
   }
   if (

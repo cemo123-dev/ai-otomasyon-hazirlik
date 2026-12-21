@@ -2446,6 +2446,36 @@ Yapan / zaman — Codex ve Volta, 21 Aralık 2026 01.37–01.42 TSİ.
   - 0034 ve live-centre ortak 24 saatlik sayaç, lig bazlı kilit ve sayfa önbelleği sağlar.
   - İlk üretim kontrolünde sağlayıcı beklemeye geçti, Süper Lig yedek sonuçları tarayıcıda doğrulandı.
 
+3.84 Döngü 54 · Süper Lig için PitchAPI bağlantısı (yerel)
+Yapan / zaman — Codex, Noether, James, Ptolemy ve Plato, 21 Aralık 2026 01.36–01.45 TSİ.
+  - Noether, Türkiye Süper Lig kapsamı ve ücretsiz ticari kullanım koşullarını buldu.
+    https://pitchapi.dev/leagues/super-lig-turkiye ve https://pitchapi.dev/terms
+  - Ana akış eksikse veya canlı maç döndürmezse lig fikstürü ve başlamış maçlar için canlı skor sorgulanır.
+    75 saniyeden eski veya eksik skor gösterilmez. En fazla 11 sorgu/yenileme, 75 saniyede bir
+    kesintisiz soğuk başlatmada 12.672 istek/gün. Ücretsiz limit 15.000. SSE kullanılmıyor.
+  - Deno denetimi ve taklit yanıt testi geçti. PITCHAPI_KEY yalnız Supabase Secrets'a eklenmeli.
+    Bu sürüm henüz dağıtılmadı. Canlı sağlayıcı yanıtı doğrulanmadı.
+
+3.85 Döngü 54 · PitchAPI bekleme ve skor tazeliği (yerel)
+Yapan / zaman — Codex, 21 Aralık 2026 02.25–02.26 TSİ.
+  - Kota uyarısındaki Retry-After süresi 0034 önbelleğinde sağlayıcıya özel tutulur.
+    Lig ve maç çağrıları aynı beklemeye uyar. Diğer kaynaklar çalışmaya devam eder.
+  - Canlı maçlarda kaynağın kayıt zamanı ve bildirdiği yaş birlikte değerlendirilir.
+    Önbelleğin yeniden yazılması canlı skoru olduğundan yeni göstermez.
+  - Deno denetimi ve 524 test geçti. Üretimde Döngü 53 beş yedek sonuç döndürdü.
+    PitchAPI anahtarı bulunmadığından gerçek PitchAPI yanıtı henüz sınanmadı.
+
+3.86 Döngü 54 · Gerçek PitchAPI doğrulaması
+Yapan / zaman — Codex, 21 Aralık 2026 03.07–03.10 TSİ.
+  - Supabase Secrets kaydı doğrulandı. Gerçek katalogda Türkiye kodu TUR geldiği için TR ve TUR kabul edildi.
+  - Yerel bağlantı gerçek veride 5 bitmiş maç ve 1 fikstür döndürdü. İki PitchAPI testi ve Deno kontrolü geçti.
+  - Maç içi skorlar henüz gerçek bir canlı maçta sınanmadı. Döngü 54 işlevi henüz dağıtılmadı.
+
+3.87 Döngü 54 üretim yayını
+Yapan / zaman — Codex, 21 Aralık 2026 03.38 TSİ.
+  - 524 test geçti. live-centre Supabase'e dağıtıldı. Yayındaki web ekranında beş Süper Lig sonucu
+    ve Trabzonspor – Kocaelispor fikstürü görüldü. O anda devam eden maç yoktu.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu
