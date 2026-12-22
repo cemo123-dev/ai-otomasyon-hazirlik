@@ -1,10 +1,11 @@
 import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FollowsProvider } from '@/hooks/useFollows';
 import { PremiumProvider } from '@/hooks/usePremium';
+import { CONFIG_ERROR } from '@/lib/supabase';
 import { dataSource } from '@/lib/data';
 import { useNotificationOpen } from '@/lib/notifications';
 import { startActivityTracking } from '@/lib/growth';
@@ -24,6 +25,19 @@ function NotificationOpener() {
 }
 
 export default function RootLayout() {
+  if (!CONFIG_ERROR) return <ConfiguredApp />;
+  return (
+    <View accessibilityRole="alert" style={{ flex: 1, justifyContent: 'center', padding: 32, backgroundColor: colors.bg }}>
+      <StatusBar style="light" />
+      <Text style={{ color: colors.text, fontSize: 22, fontWeight: '700' }}>Maç verileri yüklenemiyor</Text>
+      <Text style={{ color: colors.text, marginTop: 12, fontSize: 16 }}>
+        Bu sürümün sunucu ayarları eksik veya geçersiz. Uygulamayı güncelleyin ya da destek ekibiyle iletişime geçin.
+      </Text>
+    </View>
+  );
+}
+
+function ConfiguredApp() {
   // OTA: kullanıcı ana ekrandan ayrıldıysa güncelleme anında değil sonraki açılışta uygulanır
   const pathname = usePathname();
   useEffect(() => {

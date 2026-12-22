@@ -1,16 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { PREVIEW_MODE, CONFIG_ERROR } from '@/lib/supabase';
 import { dataSource } from '@/lib/data';
 import { dayKeyFromToday, istanbulDayKey, istanbulDayStartMs, type DayOffset } from '@/lib/days';
 import { friendlyError } from '@/lib/errors';
 import { decodeListCache, encodeListCache, listCacheKey } from '@/lib/listCache';
 import { isFinished, isLive, type Match, type Sport } from '@/lib/types';
 import { visibleMatches } from '@/lib/backupMatches';
+import { mergeCentre } from '@/lib/centreFeed';
+import { useCentreFeed } from './useCentreFeed';
 import { followsMatch } from '@/lib/followSchedule';
 import { singleFlight } from './matchRequests';
 import { mergeMatch } from './useMatch';
 
+const cacheMode = PREVIEW_MODE ? 'preview' : 'live';
 const requestMatches = singleFlight<Match[]>();
 
 export type MatchFilter = 'all' | 'live' | 'finished' | 'followed';
@@ -28,14 +32,16 @@ export type LeagueGroup = {
 
 /** N3 (Döngü 28): önbellek okuma/yazma hatası listeyi bozmaz */
 async function readListCache(sport: Sport) {
+  if (CONFIG_ERROR) return null;
   try {
-    return decodeListCache<Match>(await AsyncStorage.getItem(listCacheKey(sport)), sport, Date.now());
+    return decodeListCache<Match>(await AsyncStorage.getItem(listCacheKey(sport, cacheMode)), sport, Date.now());
   } catch {
     return null;
   }
 }
 function writeListCache(sport: Sport, rows: Match[]) {
-  AsyncStorage.setItem(listCacheKey(sport), encodeListCache(sport, rows, Date.now())).catch(() => {});
+  if (CONFIG_ERROR) return;
+  AsyncStorage.setItem(listCacheKey(sport, cacheMode), encodeListCache(sport, rows, Date.now())).catch(() => {});
 }
 
 const stateRank = (m: Match) => (isLive(m.status_short) ? 0 : isFinished(m.status_short) ? 1 : 2);
@@ -166,7 +172,8 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     const refresh = setInterval(load, (sport === 'nba' ? 5 : 15) * 60000);
     return () => { clearInterval(timer); clearInterval(refresh); };
   }, [hasBackup, load, sport]);
-  const matches = useMemo(() => {
+  const centre = useCentreFeed(sport === 'football');
+  const baseMatches = useMemo(() => {
     if (data?.sport !== sport) return new Map<number, Match>();
     const anchor = Date.parse(`${today}T12:00:00+03:00`);
     const from = istanbulDayStartMs(-1, anchor);
@@ -177,14 +184,15 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     }));
     return visibleMatches(rows, clock);
   }, [data, sport, clock, today, daysAhead]);
-  const hasData = data?.sport === sport && (data.cachedAt == null || matches.size > 0);
+  const matches = useMemo(() => mergeCentre(baseMatches, centre, Date.now()), [baseMatches, centre]);
+  const hasData = (data?.sport === sport && (data.cachedAt == null || matches.size > 0)) || centre.length > 0;
   const failed = failure?.sport === sport ? failure.message : null;
   // Elde liste varken yenileme hatası tam ekran hata değil, liste üstünde kısa uyarı olur
   const error = hasData ? null : failed;
   const refreshError = hasData ? failed : null;
   const loading = !hasData && !failed;
   // N3 / Döngü 29 bulgu 4: önbellekten gösterilirken canlı sayı ve Canlı filtresi önbellekteki satırları saymaz
-  const fromCache = hasData && data?.cachedAt != null;
+  const fromCache = hasData && data?.sport === sport && data.cachedAt != null;
 
   // Seçili günün anahtarı "bugün" durumundan türetilir (gün dönünce yukarıdaki kontrol günceller)
   const dayKey = dayKeyFromToday(day, Date.parse(`${today}T12:00:00+03:00`));
@@ -225,6 +233,6 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
 
   // all: seçili sporun yüklü maçları (F1 kartı NBA'dayken ayrı sorgu atmadan kullanır; Döngü 16 bulgu 3)
   const all = hasData ? matches : null;
-  const cachedAt = hasData ? (data?.cachedAt ?? null) : null;
+  const cachedAt = fromCache ? data.cachedAt! : null;
   return { groups, liveCount, loading, error, refreshError, reload: load, all, cachedAt, today };
 }

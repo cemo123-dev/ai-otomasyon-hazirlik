@@ -4,6 +4,11 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "device": {
+      "extends": "preview",
+      "environment": "production",
+      "env": { "EXPO_PUBLIC_PREVIEW_MODE": "0" }
+    },
     "development": {
       "developmentClient": true,
       "distribution": "internal",

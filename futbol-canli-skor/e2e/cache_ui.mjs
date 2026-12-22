@@ -21,7 +21,7 @@ await p.goto(`${BASE}/`, { timeout: 180000 });
 await p.getByText('İskoçya').first().waitFor({ timeout: 150000 });
 await p.waitForTimeout(1000);
 check('ağdan yükleme: etiket yok', (await p.getByTestId('cache-label').count()) === 0);
-check('önbellek yazıldı', await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('skor:listCache:v1:football'))));
+check('önbellek yazıldı', await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('skor:listCache:v2:preview:football'))));
 
 // 2) Yavaş ağ: önbellekten liste + etiket, iskelet yok, N1 şeridi yok
 await p.goto(`${BASE}/?mockSlow=list&mockStale=1`, { timeout: 180000 });

@@ -4,6 +4,7 @@ import type { Match } from '@/lib/types';
 import { colors } from '@/theme';
 
 const credits = {
+  centre: 'Skor+ Maç Merkezi · PitchAPI, SportScore, OpenLigaDB ve doğrulanmış sonuçlar',
   verified: 'Birden fazla kaynaktan doğrulanmış maç sonucu',
   balldontlie: 'BALLDONTLIE',
   'football-data': 'Football data provided by the Football-Data.org API',
@@ -43,7 +44,7 @@ export function BackupInfo({ match, onClose, onReady }: { match: Match; onClose:
             <Text accessibilityRole="header" style={styles.title}>Yedek maç bilgisi</Text>
             <Text style={styles.teams}>{match.home_team} – {match.away_team}</Text>
             <Text style={styles.body}>Kaynak: {match.backup_source ? credits[match.backup_source] : 'Bilinmiyor'}</Text>
-            {match.backup_source === 'openliga' && (
+            {(match.backup_source === 'openliga' || match.backup_source === 'centre') && (
               <View>
                 <Text style={styles.body}>OpenLigaDB bu maçın verilerini ODbL 1.0 lisansı kapsamında sunar.</Text>
                 <SourceLink label="OpenLigaDB web sitesi" url="https://www.openligadb.de/" />

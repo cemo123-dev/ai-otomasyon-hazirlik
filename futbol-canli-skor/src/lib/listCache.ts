@@ -10,7 +10,7 @@
  */
 import { freshnessLabel } from './freshness.ts';
 
-export const LIST_CACHE_VERSION = 1;
+export const LIST_CACHE_VERSION = 2;
 export const LIST_CACHE_MAX_AGE_MS = 48 * 3600_000;
 /** Dün–+7 gün futbol listesi ~100–300 satır; üst sınır AsyncStorage'ı (Android ~6 MB) korur */
 export const LIST_CACHE_MAX_ROWS = 400;
@@ -18,7 +18,9 @@ export const LIST_CACHE_MAX_ROWS = 400;
 export type CacheableRow = { fixture_id: number; kickoff_at: string; status_short: string };
 export type ListCache<T extends CacheableRow> = { v: number; sport: string; savedAt: number; rows: T[] };
 
-export const listCacheKey = (sport: string) => `skor:listCache:v${LIST_CACHE_VERSION}:${sport}`;
+// Eski ortak anahtarda örnek veri olabilir. İki mod da yeni, ayrı anahtar kullanır.
+export const listCacheKey = (sport: string, mode: 'live' | 'preview' = 'live') =>
+  `skor:listCache:v${LIST_CACHE_VERSION}:${mode}:${sport}`;
 
 export function encodeListCache<T extends CacheableRow>(sport: string, rows: T[], nowMs: number): string {
   const cache: ListCache<T> = { v: LIST_CACHE_VERSION, sport, savedAt: nowMs, rows: rows.slice(0, LIST_CACHE_MAX_ROWS) };

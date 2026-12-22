@@ -31,6 +31,7 @@ import { applyLeaguePrefs, leagueId, type LeagueRef } from '@/lib/leaguePrefs';
 import { cacheLabel } from '@/lib/listCache';
 import { filterSections, SEARCH_MAX_LEN, searchCounts, searchTokens } from '@/lib/search';
 import { shouldShowOnboarding } from '@/lib/onboarding';
+import { mergeCentre } from '@/lib/centreFeed';
 import { bannerBody, dismissKey, pickBannerShowcase } from '@/lib/showcase';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { STORE_MODE } from '@/lib/storeMode';
@@ -110,7 +111,10 @@ export default function MatchesScreen() {
   const banner = pickBannerShowcase(showcase.items, { sport, day, filter, dismissed: dismissed.set, nowMs: showcase.nowMs });
 
   // F5: ilk açılışta takım seçimi bir kez (yerel bayrak; önizlemede yalnız ?onboarding=1)
+  const canPickTeams = PREVIEW_MODE || (sport === 'football' && !!all &&
+    [...all.values()].some(m => m.home_team_id != null || m.away_team_id != null));
   useEffect(() => {
+    if (!canPickTeams) return;
     let alive = true;
     shouldShowOnboarding().then((show) => {
       if (alive && show) router.push('/welcome');
@@ -118,7 +122,7 @@ export default function MatchesScreen() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [canPickTeams]);
 
   // P3 uygulama içi değerlendirme: ana ekran odaklanınca kural (reviewPolicy.ts) değerlendirilir; Android dışı / önizleme no-op
   // F1 "Gece ne oldu?" (Döngü 16 bulgu 3): NBA seçiliyken ekranın yüklü verisi (ek sorgu yok); yenileme ve odak
@@ -532,7 +536,7 @@ export default function MatchesScreen() {
                 />
               ) : !searchOpen && !groups.length && !loading && !error && cachedAt === null && filter !== 'followed' &&
                   (day === -1 || (day === 0 && fresh.freshness?.stale)) ? (
-                <LatestResults key={sport} sport={sport} day={day} now={fresh.nowMs}
+                <LatestResults key={sport} sport={sport} day={day} now={fresh.nowMs} matches={all}
                   onAll={filter === 'all' ? undefined : () => setFilter('all')} />
               ) : filter === 'followed' ? (
                 nextFollow ? (
@@ -685,10 +689,11 @@ function PreviewBanner() {
   );
 }
 
-function LatestResults({ sport, day, now, onAll }: {
+function LatestResults({ sport, day, now, onAll, matches }: {
+  matches: Map<number, Match> | null;
   sport: Sport; day: DayOffset; now: number; onAll?: () => void;
 }) {
-  const [rows, setRows] = useState<Match[] | null>(null);
+  const [archive, setRows] = useState<Match[] | null>(null);
   const [source, setSource] = useState<Match | null>(null);
   const selected = dayKeyFromToday(day, now);
   useEffect(() => {
@@ -698,7 +703,10 @@ function LatestResults({ sport, day, now, onAll }: {
     }).catch(() => { if (active) setRows([]); });
     return () => { active = false; };
   }, [sport, selected]);
-  if (!rows) return <ActivityIndicator color={colors.live} />;
+  const centre = [...(matches?.values() ?? [])].filter(m=>m.backup_source==='centre' && m.status_short==='FT');
+  if (!archive && !centre.length) return <ActivityIndicator color={colors.live} />;
+  const rows = [...mergeCentre(new Map((archive ?? []).map(m=>[m.fixture_id,m])),centre,now).values()]
+    .sort((a,b)=>Date.parse(b.kickoff_at)-Date.parse(a.kickoff_at)).slice(0,6);
   if (!rows.length) return <StateMessage title="Sonuçlar şu anda gösterilemiyor."
     action={onAll ? 'Tüm maçlar' : undefined} onAction={onAll} />;
   const sameDay = rows.filter(m => istanbulDayKey(m.kickoff_at) === selected);

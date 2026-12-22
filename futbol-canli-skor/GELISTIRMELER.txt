@@ -2496,6 +2496,22 @@ Yapan / zaman — Codex, Linnaeus (geliştirme), Lagrange (test), Noether (veri 
   - node scripts/live-goal-watch.mjs turkish-super-league 120 komutu yayındaki ekranı izler. İsteğe bağlı
     üçüncü argüman doğrulanmış gol saatlerini içeren JSON dosyasıdır. Referans yoksa gecikme null kalır.
 
+3.90 Döngü 56 yayını ve Döngü 57 mobil gerçek veri düzeltmesi
+Yapan / zaman — Codex, Linnaeus (geliştirme), Lagrange (test), Noether (fikstür), 22 Aralık 2026 14.43–14.51 TSİ
+  - D56 live-centre ve Expo Hosting üretime dağıtıldı. 6dbda20 main'e gönderildi.
+  - D57 mobilde örnek veri devre dışı. Önizleme yalnız açıkça seçilmiş geliştirme web sunucusunda.
+    Ayarlar eksikse hata ekranı açılır. Eski ortak liste önbelleği okunmaz. Yeni anahtarlar ortama göre ayrı.
+  - Mobil ana liste altı lig için maç merkezini okur. Süresi dolan canlı sonuçlar gizlenir.
+    Takip edilebilecek takım yoksa ilk açılışta boş takım seçimi ekranı atlanır.
+  - 390x844 gerçek bağlantı kontrolünde Chelsea, Trabzonspor ve Athletic Club maçları göründü.
+    Yerel Android üretim paketinde örnek takım adları bulunmadı. Fiziksel Android testi henüz yapılmadı.
+    TypeScript, ESLint, 529 Deno, 4 mobil akış birim testi ve önbellek tarayıcı testi geçti.
+  - Android 1.1.1 test APK'sı, device profili ve üretim ortamı, sürüm kodu 4. EAS derleme kimliği
+    d238f88e-0354-4a38-aba7-8c0d75d18599. 26 Aralık 15.25 TSİ gol gecikmesi gözlemi planlandı.
+
+  - Codex, 22 Aralık 2026 20.43 TSİ. EAS derlemesi tamamlandı. İndirilen 91,2 MiB APK içinde gerçek
+    Supabase proje kimliği ve live-centre bağlantısı doğrulandı. Kontrol edilen dört örnek takım adı bulunmadı.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

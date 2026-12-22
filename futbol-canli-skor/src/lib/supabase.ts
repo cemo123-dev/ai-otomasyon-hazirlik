@@ -3,18 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
-/**
- * Önizleme modu: Supabase bilgileri yoksa ya da EXPO_PUBLIC_PREVIEW_MODE=1 ise
- * uygulama mock veri kaynağıyla çalışır (bkz. src/lib/data/mock.ts).
- */
-export const PREVIEW_MODE = process.env.EXPO_PUBLIC_PREVIEW_MODE === '1' || !url || !anonKey;
+export const PREVIEW_MODE =
+  __DEV__ && Platform.OS === 'web' && process.env.EXPO_PUBLIC_PREVIEW_MODE === '1';
 
-export const supabase: SupabaseClient | null = PREVIEW_MODE
-  ? null
-  : createClient(url!, anonKey!, {
+function initClient(): SupabaseClient | null {
+  if (PREVIEW_MODE || !url || !anonKey) return null;
+  try {
+    return createClient(url, anonKey, {
       auth: {
         // Web'de SSR sırasında window yok; AsyncStorage yalnızca native'de gerekli
         storage: Platform.OS === 'web' ? undefined : AsyncStorage,
@@ -24,6 +22,13 @@ export const supabase: SupabaseClient | null = PREVIEW_MODE
       },
       realtime: { params: { eventsPerSecond: 10 } },
     });
+  } catch {
+    return null;
+  }
+}
+
+export const supabase = initClient();
+export const CONFIG_ERROR = !PREVIEW_MODE && !supabase;
 
 // Uygulama ön plandayken token'ı otomatik yenile (Supabase RN önerisi)
 if (supabase && Platform.OS !== 'web') {

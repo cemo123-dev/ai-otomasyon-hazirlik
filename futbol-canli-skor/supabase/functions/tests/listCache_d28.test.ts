@@ -6,6 +6,7 @@ import {
   encodeListCache,
   LIST_CACHE_MAX_AGE_MS,
   LIST_CACHE_MAX_ROWS,
+  LIST_CACHE_VERSION,
   listCacheKey,
 } from '../../../src/lib/listCache.ts';
 
@@ -32,7 +33,9 @@ Deno.test('d28 listCache: eski (48 sa+), ileri tarihli, bozuk, başka sürüm, b
   assertEquals(decodeListCache(JSON.stringify({ v: 0, sport: 'nba', savedAt: NOW, rows: [r(1)] }), 'nba', NOW), null);
   assertEquals(decodeListCache(encodeListCache('nba', [], NOW), 'nba', NOW), null);
   // geçersiz satırlar elenir
-  const mixed = JSON.stringify({ v: 1, sport: 'nba', savedAt: NOW, rows: [r(1), { fixture_id: '2' }, null] });
+  assert(listCacheKey('football','live') !== listCacheKey('football','preview'));
+  assertEquals(decodeListCache(JSON.stringify({ v: 1, sport: 'nba', savedAt: NOW, rows: [r(1)] }), 'nba', NOW), null);
+  const mixed = JSON.stringify({ v: LIST_CACHE_VERSION, sport: 'nba', savedAt: NOW, rows: [r(1), { fixture_id: '2' }, null] });
   assertEquals(decodeListCache(mixed, 'nba', NOW)?.rows.length, 1);
 });
 
