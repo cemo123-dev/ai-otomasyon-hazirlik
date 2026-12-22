@@ -286,3 +286,30 @@ Deno.test("idle league polls 96 times per day, wakes on kickoff, retries unresol
     globalThis.fetch = original;
   }
 });
+Deno.test("idle expires when tomorrow's fixture enters the window", async () => {
+  const original = globalThis.fetch, start = Date.now();
+  const state: PitchState = { id: "l_203", expires: start + 86400000 };
+  globalThis.fetch = () =>
+    Promise.resolve(Response.json({
+      data: {
+        league: { id: "l_203" },
+        matches: [{
+          id: "m_1",
+          time_utc: new Date(start + 36 * 3600000 + 120000).toISOString(),
+          status: "not_started",
+          home_team: { name: "A" },
+          away_team: { name: "B" },
+        }],
+      },
+    }));
+  try {
+    assertEquals(await pitchRows("test", start, undefined, 203, state), []);
+    assertEquals(state.idle?.until, start + 120000);
+    assertEquals(
+      (await pitchRows("test", start + 120000, undefined, 203, state)).length,
+      1,
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});

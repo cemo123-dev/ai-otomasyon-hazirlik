@@ -2484,6 +2484,18 @@ Yapan / zaman — Codex, Raman, Herschel 21 Aralık 2026 03.39–03.43 TSİ ve C
   - Üretim arşivine 8 doğrulanmış sonuç eklendi. Ölçümler ve sınırlamalar docs/d55-olcum.md dosyasında.
   - Deno 528, Node 8 test geçti. TypeScript, ESLint, tarayıcıda maç merkezi, NBA gece özeti ve arşiv kontrolleri geçti.
 
+3.89 Döngü 55 yayını ve Döngü 56 yerel geliştirmesi
+Yapan / zaman — Codex, Linnaeus (geliştirme), Lagrange (test), Noether (veri kontrolü), 22 Aralık 2026 14.34–14.39 TSİ
+  - 5413bb4 main'e gönderildi. live-centre, Expo Hosting ve Android production 1.1.1 güncellemesi yayınlandı.
+  - 14.38 TSİ üretim kontrolünde altı ligde son 36 saatin üç sonucu da bulundu. Trabzonspor 0–1 Kocaelispor,
+    Athletic Club 2–1 Real Betis, Chelsea 0–2 Aston Villa. Altı yanıt da kısmi ve yedek işaretli. Canlı maç yok.
+  - D56 yerel. Maç bazında eşleme, paralel yedek sorguları, biten maçları kesintide koruma, kaynak zamanına göre
+    75 saniyelik geçerlilik ve maçın 36 saatlik pencereye girişinde PitchAPI önbelleğini yenileme.
+  - 529 Deno ve 13 Node testi geçti. Chromium'da 70 saniyelik önbellek, ilk saniyede gol ve bir hazırlık yanıtı
+    simülasyonunda ekrana geliş 76 sn → 5,25 sn. Gerçek gol gecikmesi ölçülmedi.
+  - node scripts/live-goal-watch.mjs turkish-super-league 120 komutu yayındaki ekranı izler. İsteğe bağlı
+    üçüncü argüman doğrulanmış gol saatlerini içeren JSON dosyasıdır. Referans yoksa gecikme null kalır.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

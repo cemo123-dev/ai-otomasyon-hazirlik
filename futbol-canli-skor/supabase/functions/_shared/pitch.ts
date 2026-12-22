@@ -210,11 +210,13 @@ export async function pitchRows(
     rows.length === eligible.length && rows.every((r) => r.status !== "live") &&
     data.matches.every((m) => m && Number.isFinite(Date.parse(m.time_utc)))
   ) {
-    const until = rows.reduce(
-      (end, r) =>
-        r.status === "upcoming" ? Math.min(end, Date.parse(r.time)) : end,
-      now + 900000,
-    );
+    // Also wake when a fixture first enters the 36-hour display window.
+    const until = data.matches.reduce((end, m) => {
+      const kickoff = Date.parse(m.time_utc);
+      const enters = kickoff - 36 * 3600000;
+      if (enters > now) return Math.min(end, enters);
+      return kickoff > now ? Math.min(end, kickoff) : end;
+    }, now + 900000);
     state.idle = { league, until, rows };
   }
   return rows;

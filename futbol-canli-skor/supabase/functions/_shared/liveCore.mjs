@@ -100,7 +100,12 @@ export async function refresh(slug, base, get, once) {
         const detail = await once(
           "score:" + idOf(m),
           interval,
-          async () => (await get("match", { id: idOf(m) })).match,
+          async () => {
+            const { match } = await get("match", { id: idOf(m) });
+            return match?.status === "live"
+              ? { ...match, observedAt: Date.now() }
+              : match;
+          },
         );
         if (
           detail?.id !== idOf(m) || detail.home_slug !== m.home_slug ||
@@ -129,10 +134,10 @@ export async function refresh(slug, base, get, once) {
     at: Date.now(),
   };
 }
-const recent = (n, now) => n >= 0 && n <= now && now - n <= 180000;
+const recent = (n, now) => n >= 0 && n <= now && now - n < interval;
 const score = (n) => Number.isInteger(n) && n >= 0 && n <= 99;
 
-function row(home, away, time, status, a, b, now) {
+function row(home, away, time, status, a, b, now, observedAt = now) {
   const age = now - Date.parse(time);
   if (
     ![home, away].every((n) =>
@@ -146,7 +151,8 @@ function row(home, away, time, status, a, b, now) {
   if (
     age < 0 || !score(a) || !score(b) || (status === "live" && age > windowMs)
   ) return;
-  return { home, away, time, status, score: a + " – " + b };
+  const result = { home, away, time, status, score: a + " – " + b };
+  return status === "live" ? { ...result, observedAt } : result;
 }
 
 export function fromLiga(matches, code, now) {
@@ -202,28 +208,63 @@ export function fromStore(matches, league, now) {
           m.home_score,
           m.away_score,
           now,
+          Date.parse(m.updated_at),
         ),
       ]
       : [];
   }).filter(Boolean);
 }
 
-// Keep one provider per local competition day. Never duplicate games by transliterated names.
+// Each call covers one competition. Keep distinguishing words like City,
+// United and Borussia; a shared town or kickoff alone is not an identity.
+const aliases = new Map([
+  ["bayernmunchen", "bayernmunich"], ["bayernmuenchen", "bayernmunich"],
+  ["1koln", "cologne"], ["koln", "cologne"], ["koeln", "cologne"],
+  ["internazionale", "inter"], ["intermilan", "inter"],
+  ["internazionalemilano", "inter"], ["acmilan", "milan"],
+  ["psg", "parissaintgermain"], ["parissg", "parissaintgermain"],
+  ["manutd", "manchesterunited"], ["manunited", "manchesterunited"],
+  ["manchesterutd", "manchesterunited"], ["mancity", "manchestercity"],
+  ["spurs", "tottenhamhotspur"], ["tottenham", "tottenhamhotspur"],
+  ["atleticodemadrid", "atleticomadrid"], ["atlmadrid", "atleticomadrid"],
+  ["athleticclub", "athleticbilbao"], ["athleticclubbilbao", "athleticbilbao"],
+  ["istanbulbasaksehir", "basaksehir"], ["besiktasjk", "besiktas"],
+  ["borussiamonchengladbach", "borussiamgladbach"],
+]);
+function teamKey(name) {
+  const words = name.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+    .replaceAll("\u0131", "i").replaceAll("\u00df", "ss").replaceAll(".", "")
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+  const key = words.filter(w => !["fc", "cf", "sk", "afc", "as"].includes(w))
+    .join("") || words.join("") || name;
+  return aliases.get(key) ?? key;
+}
+
 const day = (m) =>
   new Date(Date.parse(m.time) + 10800000).toISOString().slice(0, 10);
+const rank = { upcoming: 0, live: 1, finished: 2 };
 export function combine(...lists) {
-  const days = new Map();
+  const fixtures = [];
   for (const list of lists) {
-    for (const key of new Set(list.map(day))) {
-      const next = list.filter((m) => day(m) === key);
-      const prev = days.get(key);
-      const rank = (rows) =>
-        rows.filter((m) => m.status === "live").length * 1000 +
-        rows.filter((m) => m.status === "finished").length * 30 + rows.length;
-      if (!prev || rank(next) > rank(prev)) days.set(key, next);
+    for (const m of list) {
+      const home = teamKey(m.home), away = teamKey(m.away);
+      const slot = fixtures.find(f =>
+        f.home === home && f.away === away &&
+        (day(f.row) === day(m) ||
+          Math.abs(Date.parse(f.row.time) - Date.parse(m.time)) <= 4 * hour)
+      );
+      if (!slot) {
+        fixtures.push({ home, away, row: m });
+      } else if (
+        rank[m.status] > rank[slot.row.status] ||
+        (m.status === "live" && slot.row.status === "live" &&
+          (m.observedAt ?? 0) > (slot.row.observedAt ?? 0))
+      ) {
+        slot.row = m;
+      }
     }
   }
-  return [...days.values()].flat().sort((a, b) =>
+  return fixtures.map(f => f.row).sort((a, b) =>
     Number(b.status === "live") - Number(a.status === "live") ||
     Date.parse(b.time) - Date.parse(a.time)
   );

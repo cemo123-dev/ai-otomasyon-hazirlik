@@ -118,7 +118,13 @@ async function refresh() {
     } else {
       if (!response.ok) throw Error();
       const data = await response.json();
-      if (request === current && !document.hidden) { render(data); pending = 0; }
+      if (request === current && !document.hidden) {
+        render(data);
+        pending = 0;
+        // A warm response may be near expiry. Don't wait another full cache period.
+        const left = Number.isFinite(data.refreshMs) ? data.refreshMs : data.at + period - Date.now();
+        delay = Math.max(1000, Math.min(period, left));
+      }
     }
   } catch {
     if (request === current) message.textContent = 'Skorlar alınamadı. Otomatik olarak tekrar denenecek.';

@@ -135,8 +135,10 @@ async function fallback(id: number) {
       "kickoff_at",
       iso(-36 * 3600000),
     ).lte("kickoff_at", iso(36 * 3600000));
+  // A schedule may have been collected days before kickoff.
   const backups = admin.from("football_backup").select("fixtures,fetched_at")
-    .eq("league_id", id).gte("fetched_at", iso(-36 * 3600000));
+    .eq("league_id", id).gte("match_day", iso(-48 * 3600000).slice(0, 10))
+    .lte("match_day", iso(48 * 3600000).slice(0, 10));
   const [m, b, open] = await Promise.all([main, backups, openLiga(id)]);
   const rows = (b.data ?? []).flatMap((s) =>
     s.fixtures.map((x: object) => ({ ...x, updated_at: s.fetched_at }))
@@ -148,7 +150,7 @@ async function fallback(id: number) {
   );
 }
 // Called only while holding claim_live_centre's exclusive lease for this league.
-async function pitchBackup(key: string, league: number) {
+async function pitchBackup(key: string, league: number, started: number) {
   const slug = "_pitch_pause";
   const bucket = "_pitch_" + league;
   const { data, error } = await admin.from(table).select(
@@ -165,7 +167,7 @@ async function pitchBackup(key: string, league: number) {
   const reservation = await admin.from(table).upsert({
     slug: bucket,
     page: state,
-    valid_until: iso(interval),
+    valid_until: new Date(started + interval).toISOString(),
   });
   if (reservation.error) return [];
   const pause = async (until: number) => {
@@ -193,9 +195,22 @@ async function pitchBackup(key: string, league: number) {
 
 async function update(
   slug: string,
-  previous: { schedule?: unknown; schedule_until?: string } | null,
+  previous: {
+    schedule?: unknown;
+    schedule_until?: string;
+    page?: { rows?: Record<string, unknown>[] };
+  } | null,
 ) {
   const get = reader();
+  const started = Date.now();
+  const id = leagueIds.get(slug)!;
+  const key = Deno.env.get("PITCHAPI_KEY")?.trim();
+  // A live game in the primary feed doesn't prove that the other games exist.
+  // Start independent lookups together under the same per-league lease.
+  const pitch = key
+    ? pitchBackup(key, id, started).catch(() => [])
+    : Promise.resolve([]);
+  const stored = fallback(id).catch(() => null);
   let list = previous?.schedule, until = previous?.schedule_until;
   let data = {
     rows: [] as Record<string, unknown>[],
@@ -220,19 +235,21 @@ async function update(
     data.partial = true;
   }
   let backup = data.partial || !data.rows.length;
-  const id = leagueIds.get(slug)!;
-  const key = Deno.env.get("PITCHAPI_KEY")?.trim();
-  if (key && (backup || !data.rows.some((m) => m.status === "live"))) {
-    const secondary = await pitchBackup(key, id);
-    const selected = combine(data.rows, secondary);
-    if (secondary.some((m) => selected.includes(m))) {
-      data.rows = selected;
-      backup = true;
-    }
-  }
-  if (backup) {
-    data.rows = combine(data.rows, await fallback(id));
-  }
+  // Successful primary responses can still omit a match. Keep verified finals
+  // over short provider outages without ever extending live or upcoming data.
+  const prior = (previous?.page?.rows ?? []).filter((m) =>
+    m.status === "finished" &&
+    Date.parse(String(m.time)) >= Date.now() - 36 * 3600000
+  );
+  const [secondary, extra] = await Promise.all([pitch, stored]);
+  if (!extra) data.partial = true;
+  const merged = combine(data.rows, secondary, extra ?? [], prior);
+  if (
+    merged.some((row: unknown) =>
+      !data.rows.includes(row as Record<string, unknown>)
+    )
+  ) backup = true;
+  data.rows = merged;
   const page = {
     ...data,
     at: Date.now(),
@@ -250,7 +267,9 @@ async function update(
     page,
     schedule: list,
     schedule_until: until,
-    valid_until: iso(interval),
+    // Provider latency is part of the polling period, not added to it.
+    valid_until: new Date(Math.max(started + interval, Date.now() + 1000))
+      .toISOString(),
     leased_until: null,
   }).eq("slug", slug);
   if (saved.error) console.error("live cache", saved.error.code);
@@ -264,13 +283,20 @@ Deno.serve(async (req) => {
   if (error) return reply({}, 503);
   if (data?.page && Date.parse(data.valid_until) > Date.now()) {
     const rows = data.page.rows.filter((
-      m: { status: string; observedAt?: number },
+      m: { status: string; observedAt?: number; time: string },
     ) =>
-      m.status !== "live" ||
-      Date.now() - (m.observedAt ?? data.page.at) < interval
+      m.status === "live"
+        ? Date.now() - (m.observedAt ?? data.page.at) < interval
+        : m.status === "upcoming"
+        ? Date.parse(m.time) > Date.now()
+        : Date.now() - Date.parse(m.time) <= 36 * 3600000
     );
     return reply({
       ...data.page,
+      refreshMs: Math.max(
+        1000,
+        Date.parse(data.valid_until) - Date.now() + 250,
+      ),
       rows,
       partial: data.page.partial || rows.length < data.page.rows.length,
     });
@@ -279,7 +305,7 @@ Deno.serve(async (req) => {
     !(Date.parse(data?.leased_until) > Date.now()) &&
     await claim("claim_live_centre", { p_slug: slug })
   ) {
-    const task = admin.from(table).select("schedule,schedule_until").eq(
+    const task = admin.from(table).select("schedule,schedule_until,page").eq(
       "slug",
       slug,
     ).single().then((r) => update(slug, r.data));
