@@ -52,8 +52,8 @@ function rowLabel(m: Match, live: boolean, done: boolean, cachedLive = false, hi
  * cached: liste önbellekten (N3); Döngü 29 (test-raporu Döngü 21 bulgu 4): önbellekteki CANLI satır canlı rozeti/rengi
  * göstermez, durum sütununda "önbellek" yazar (ağ yanıtına kadar; skor son kayıttaki gibi, nötr renkte).
  */
-function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: {
-  match: Match; showcase?: boolean; cached?: boolean; onBackup?: (id: number) => void;
+function MatchRowBase({ match: m, showcase = false, cached = false, openAi = false, onBackup }: {
+  match: Match; showcase?: boolean; cached?: boolean; openAi?: boolean; onBackup?: (id: number) => void;
 }) {
   const cachedLive = cached && isLive(m.status_short);
   const live = isLive(m.status_short) && !cached;
@@ -73,6 +73,7 @@ function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: 
     : m.backup_source === 'football-data' ? 'Football data provided by the Football-Data.org API'
     : m.backup_source === 'openliga' ? 'OpenLigaDB · ODbL 1.0' : m.backup_source ? 'OpenFootball' : null;
   const bell = !backup && !nba && !done && !off;
+  const directAi = openAi && !backup && done && !hidden && m.analysis_status === 'completed';
   const aiOpen = showcase && done;
   const teams = `${m.home_team} - ${m.away_team}`;
   // iOS VoiceOver satırı tek öğe yapar; içteki zile odaklanılamaz. Takip, satırın erişilebilirlik
@@ -102,7 +103,7 @@ function MatchRowBase({ match: m, showcase = false, cached = false, onBackup }: 
             }
           : undefined
       }
-      onPress={() => backup ? onBackup?.(m.fixture_id) : router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id) } })}
+      onPress={() => backup ? onBackup?.(m.fixture_id) : router.push({ pathname: '/match/[id]', params: { id: String(m.fixture_id), ...(directAi ? { tab: 'ai' } : {}) } })}
       style={({ pressed }) => [styles.row, live && styles.rowLive, pressed && { backgroundColor: colors.surfaceAlt }]}
     >
         <View style={[styles.status, nba && styles.statusNba]}>

@@ -57,6 +57,7 @@ const isMissingRpc = (e: { code?: string } | null) => e?.code === 'PGRST202' || 
 let channelSeq = 0;
 
 export function createSupabaseSource(sb: SupabaseClient): DataSource {
+  const primaryArchive = new Set<string>();
   const listen = (filter: string | undefined, onChange: (m: Match) => void) => {
     const channel = sb
       .channel(`matches:${filter ?? 'all'}:${++channelSeq}`)
@@ -120,15 +121,20 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
     },
 
     async listArchive(sport, offset, limit, aiReady = false) {
-      const combined = aiReady ? null : await sb.from('archive_results').select('result')
+      const combined = aiReady || (offset > 0 && primaryArchive.has(sport)) ? null : await sb.from('archive_results').select('result')
         .eq('sport_type', sport)
         .order('kickoff_at', { ascending: false }).order('fixture_id', { ascending: false })
         .range(offset, offset + limit - 1);
       if (combined && !combined.error) {
+        if (!offset) primaryArchive.delete(sport);
         return combined.data.map(({ result }) => localizeTeams({ ...result, events: null, stats: null } as Match));
       }
       // 0033 henüz kurulmamışsa eski arşivi kullan.
-      if (combined && !isMissingRpc(combined.error) && combined.error.code !== '42P01') throw combined.error;
+      // İlk sayfada geçici ağ/sunucu hatasında ana maçları göster. İlerleyen
+      // sayfalarda farklı sıralamaları karıştırıp sonuç atlamayalım.
+      if (combined && !isMissingRpc(combined.error) && combined.error.code !== '42P01' &&
+        (offset !== 0 || (combined.status !== 0 && combined.status < 500))) throw combined.error;
+      if (!aiReady && !offset) primaryArchive.add(sport);
       const source = sb.from('matches').select(LIST_COLUMNS);
       if (aiReady) source.eq('analysis_status', 'completed');
       const { data, error } = await source

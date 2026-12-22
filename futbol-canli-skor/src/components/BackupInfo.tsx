@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Match } from '@/lib/types';
 import { colors } from '@/theme';
+import { useSpoiler } from '@/hooks/useSpoiler';
+import { ResultReview } from './analysis/ResultReview';
 
 const credits = {
   centre: 'Skor+ Maç Merkezi · PitchAPI, SportScore, OpenLigaDB ve doğrulanmış sonuçlar',
@@ -36,6 +38,9 @@ function SourceLink({ label, url }: { label: string; url: string }) {
 }
 
 export function BackupInfo({ match, onClose, onReady }: { match: Match; onClose: () => void; onReady?: () => void }) {
+  const spoiler = useSpoiler();
+  const result = match.sport_type === 'football' && match.status_short === 'FT' &&
+    spoiler.state(match) === 'show' && ['openliga','verified','centre'].includes(match.backup_source ?? '');
   return (
     <Modal transparent onRequestClose={onClose}>
       <View style={styles.overlay} accessibilityViewIsModal onAccessibilityEscape={onClose}>
@@ -43,6 +48,7 @@ export function BackupInfo({ match, onClose, onReady }: { match: Match; onClose:
           <ScrollView contentContainerStyle={styles.content}>
             <Text accessibilityRole="header" style={styles.title}>Yedek maç bilgisi</Text>
             <Text style={styles.teams}>{match.home_team} – {match.away_team}</Text>
+            {result && <ResultReview key={[match.fixture_id,match.home_score,match.away_score].join(':')} match={match} />}
             <Text style={styles.body}>Kaynak: {match.backup_source ? credits[match.backup_source] : 'Bilinmiyor'}</Text>
             {(match.backup_source === 'openliga' || match.backup_source === 'centre') && (
               <View>
@@ -52,8 +58,7 @@ export function BackupInfo({ match, onClose, onReady }: { match: Match; onClose:
               </View>
             )}
             <Text style={styles.body}>Verinin alınma zamanı: {fetchTime(match.updated_at)}{'\n'}Bu saat skorun değiştiği zamanı göstermez.</Text>
-            <Text style={styles.body}>Bu maç için bildirimler, takip ve yapay zekâ analizi kullanılamaz.</Text>
-            <Text style={styles.body}>Yedek veriler AI analizi için yeterli maç ayrıntısı içermiyor. Arşivde “AI hazır” filtresiyle Pro asistanı kullanabileceğin maçları bulabilirsin.</Text>
+            <Text style={styles.body}>Bu maçta takip ve bildirimler kapalı. Ayrıntılı raporu ve Pro asistanı bulunan maçlar arşivde “AI hazır” filtresinde.</Text>
           </ScrollView>
           <Pressable accessibilityRole="button" style={styles.button} onPress={() => {
             onClose();

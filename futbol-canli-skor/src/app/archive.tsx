@@ -97,7 +97,7 @@ function Results({ sport, initialAI }: { sport: Sport; initialAI: boolean }) {
       )}
       <SectionList sections={sections} keyExtractor={m => String(m.fixture_id)} keyboardShouldPersistTaps="handled"
         renderSectionHeader={({ section }) => <Text style={styles.day}>{dateLabel(section.key)}</Text>}
-        renderItem={({ item }) => <View><Text style={styles.league}>{item.league_name}</Text><MatchRow match={item} onBackup={setBackupId} /></View>}
+        renderItem={({ item }) => <View><Text style={styles.league}>{item.league_name}</Text><MatchRow match={item} openAi={aiReady} onBackup={setBackupId} /></View>}
         ListEmptyComponent={state === 'loading' || state === 'error' ? undefined : (
           <StateMessage title={rows.length ? 'Yüklenen maçlarda eşleşme yok' : 'Henüz kayıtlı sonuç yok'}
             action={rows.length ? 'Filtreleri temizle' : undefined} onAction={resetFilters} />

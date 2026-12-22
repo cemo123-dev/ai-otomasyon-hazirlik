@@ -2512,6 +2512,28 @@ Yapan / zaman — Codex, Linnaeus (geliştirme), Lagrange (test), Noether (fikst
   - Codex, 22 Aralık 2026 20.43 TSİ. EAS derlemesi tamamlandı. İndirilen 91,2 MiB APK içinde gerçek
     Supabase proje kimliği ve live-centre bağlantısı doğrulandı. Kontrol edilen dört örnek takım adı bulunmadı.
 
+3.91 Döngü 57 yayını ve Döngü 58 maç sonu AI (yerel)
+Yapan / zaman — Codex, Lagrange, Noether, Volta ve Zeno, 22 Aralık 2026 20.57–21.03 TSİ
+  - 74b0730 main'e gönderildi. Android 1.1.1 preview ve production güncellemeleri yayınlandı.
+  - Üretimde son 30 günün 38 doğrulanmış ve 45 OpenLigaDB arşiv sonucu ayrıntılı istatistik içermiyor.
+    Yedek maç satırı ana raporu hiç istemiyordu. Mevcut ana akışta 4 futbol, 7 NBA raporu hazır.
+  - D58 yerel. AI hazır filtresi rapor sekmesini açar. Gizli skor korunur. Ağ hatası ve uzun üretim beklemesi
+    kullanıcıya bildirilir. Geçici arşiv hatasında ana maç listesi denenir.
+  - 0035_result_review.sql ve generate-analysis ek yolu yalnız arşivde doğrulanan FT futbol skorlarını kabul eder.
+    Pro kullanıcı isterse sonuca göre bir sonraki maç için öneri alır. Tam maç raporu ve sohbetten ayrıdır.
+    Salt maç merkezi kayıtlarına yapay olay eklenmez. Yayın sırası generate-analysis, 0035, Android güncellemesi.
+  - TypeScript, ESLint, Deno check, 529 Deno testi ve 0035 PGlite testi geçti. Futbol, NBA, gizli skor ve
+    yedek bilgi ekranı tarayıcıda kontrol edildi. Yeni yorumun Pro ve ücretsiz akışı taklit RPC ile denendi.
+    Yeni SQL üretime uygulanmadı. Yeni Gemini çağrısı üretimde test edilmedi.
+
+3.92 Döngü 58 üretim doğrulaması
+Yapan / zaman — Codex, 22 Aralık 2026 21.10–21.14 TSİ
+  - generate-analysis dağıtıldı, 0035 üretimde uygulandı. Anon RPC erişimi kapalı.
+  - Trabzonspor – Kocaelispor 0–1 arşiv sonucuyla sunucu üzerinden gerçek Gemini denendi.
+    İlk yanıtta geçmiş oyun hakkında varsayım görüldü. Yeni yönerge ve içerik kontrolünden sonra
+    gelecek maç için koşullu öneri kaydedildi. Aynı iş tekrar gönderildiğinde ignored=true döndü.
+    Etkin bir Pro test hesabı olmadığından üretim denemesi mobil oturum akışını kapsamıyor.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

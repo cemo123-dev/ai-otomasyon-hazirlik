@@ -25,6 +25,7 @@ type Stale = { status: string | undefined };
 
 /** Realtime olayı kaçarsa diye üretim sırasında yedek kontrol aralığı */
 const SAFETY_POLL_MS = 10_000;
+const GENERATION_TIMEOUT_MS = 120_000;
 
 /**
  * "AI Taktik Analizi" sekmesi aktifken çalışır.
@@ -59,7 +60,7 @@ export function useAnalysis(match: Match | null, active: boolean, showcase = fal
       if (my !== reqId.current) return;
       switch (res) {
         case 'completed':
-          return loadPayload(fixtureId, my);
+          return await loadPayload(fixtureId, my);
         case 'generating':
           return setState({ kind: 'generating', stale: latest.current.status === 'generating' ? undefined : { ...latest.current } });
         case 'paywall_blocked': {
@@ -83,12 +84,22 @@ export function useAnalysis(match: Match | null, active: boolean, showcase = fal
     }
   }, [fixtureId, loadPayload, showcase]);
 
+  const invalidate = useCallback(() => { reqId.current += 1; }, []);
   // Sekme açıldığında, maç bittiğinde veya abonelik değiştiğinde yeniden iste
   useEffect(() => {
     if (!active || fixtureId == null || !finished) return;
     // request durum güncellemelerini zaten asenkron yapar; effect gövdesinde senkron setState olmasın
-    Promise.resolve().then(request);
-  }, [active, finished, isPremium, fixtureId, request]);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setState({ kind: 'loading' });
+      return request();
+    });
+    return () => {
+      cancelled = true;
+      invalidate();
+    };
+  }, [active, finished, isPremium, fixtureId, request, invalidate]);
 
   // İstek sonrası henüz değişmemiş (eski) durum "üretim sürüyor" sayılır
   const stale = state.kind === 'generating' ? state.stale : undefined;
@@ -97,28 +108,42 @@ export function useAnalysis(match: Match | null, active: boolean, showcase = fal
   if (stale && stale.status !== status) setState({ kind: 'generating' });
   const effStatus = stale && stale.status === status ? 'generating' : status;
 
+  const waiting = active && finished && state.kind === 'generating' && effStatus !== 'failed' && effStatus !== 'none';
+
   // Realtime: analysis_status 'completed' / 'failed' olduğunda
   useEffect(() => {
-    if (state.kind !== 'generating' || fixtureId == null) return;
+    if (!waiting || fixtureId == null) return;
     if (effStatus === 'completed') loadPayload(fixtureId, reqId.current).catch(() => {}); // yoklama yeniden dener
-  }, [effStatus, state.kind, fixtureId, loadPayload]);
+  }, [effStatus, waiting, fixtureId, loadPayload]);
 
   // Güvenlik ağı: Realtime bağlantısı koparsa durumu periyodik kontrol et
   useEffect(() => {
-    if (state.kind !== 'generating' || fixtureId == null) return;
+    if (!waiting || fixtureId == null) return;
+    const my = reqId.current;
+    let cancelled = false;
+    const deadline = setTimeout(() => {
+      if (my !== reqId.current) return;
+      ++reqId.current;
+      setState({ kind: 'error', message: 'Analiz zaman aşımına uğradı. Tekrar dene.' });
+    }, GENERATION_TIMEOUT_MS);
     const t = setInterval(async () => {
       // Çevrimdışıyken getMatch reddi yakalanır (işlenmemiş promise reddi olmasın); sonraki turda tekrar denenir
       try {
         const m = await dataSource.getMatch(fixtureId);
-        if (m?.analysis_status === 'completed') await loadPayload(fixtureId, reqId.current);
+        if (cancelled || my !== reqId.current) return;
+        if (m?.analysis_status === 'completed') await loadPayload(fixtureId, my);
         else if (m?.analysis_status === 'failed') setState({ kind: 'error', message: 'Analiz üretilemedi. Tekrar deneyin.' });
         else if (m?.analysis_status === 'none') setState({ kind: 'not_ready' }); // sunucu veriyi hazır bulmadı, denemeyi iade etti
       } catch {
         // yoklama sessizce atlanır
       }
     }, SAFETY_POLL_MS);
-    return () => clearInterval(t);
-  }, [state.kind, fixtureId, loadPayload]);
+    return () => {
+      cancelled = true;
+      clearTimeout(deadline);
+      clearInterval(t);
+    };
+  }, [waiting, fixtureId, loadPayload]);
 
   // Türetilmiş durumlar (effect içinde setState yerine): maç bitmedi / Realtime "failed"
   const shown: AnalysisState =

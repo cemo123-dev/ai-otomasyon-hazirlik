@@ -3,6 +3,7 @@
 // sport_type'a göre futbol veya NBA analiz modülü kullanılır.
 import { assemblePayload, buildCompactInput, LLM_SCHEMA, SYSTEM_INSTRUCTION, type LlmOut } from '../_shared/analysis.ts';
 import { generateJson } from '../_shared/gemini.ts';
+import { resultReview } from '../_shared/resultReview.ts';
 import {
   assembleNbaPayload,
   buildNbaCompactInput,
@@ -21,7 +22,8 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   if (!(await authorized(req))) return json({ error: 'unauthorized' }, 401);
 
-  const { fixture_id } = await req.json().catch(() => ({}));
+  const { fixture_id, result_attempt } = await req.json().catch(() => ({}));
+  if (typeof result_attempt === 'string') return resultReview(result_attempt, MODEL);
   if (!Number.isInteger(fixture_id)) return json({ error: 'fixture_id' }, 400);
 
   const fail = async (reason: string) => {
