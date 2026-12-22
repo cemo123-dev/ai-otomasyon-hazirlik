@@ -4,6 +4,7 @@ import { identifyPurchases, PURCHASES_ENABLED } from '@/lib/purchases';
 import type { SubscriptionPlan } from '@/lib/types';
 
 type PremiumCtx = {
+  statusUnknown: boolean;
   isPremium: boolean;
   loading: boolean;
   setPlan: (plan: SubscriptionPlan | null) => Promise<void>;
@@ -27,6 +28,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function PremiumProvider({ children }: { children: ReactNode }) {
   const [isPremium, setIsPremium] = useState(false);
+  const [statusUnknown, setStatusUnknown] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isTestUser, setIsTestUser] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function PremiumProvider({ children }: { children: ReactNode }) {
     dataSource
       .getPremium()
       .then(setIsPremium)
-      .catch(() => setIsPremium(false))
+      .catch(() => setStatusUnknown(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -60,6 +62,7 @@ export function PremiumProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       setIsPremium(await dataSource.simulateSubscription(plan));
+      setStatusUnknown(false);
     } catch (e) {
       setError((e as { message?: string } | null)?.message === 'not_allowed' ? 'Test aboneliği bu hesapta kapalı.' : 'Abonelik güncellenemedi.');
     } finally {
@@ -69,8 +72,9 @@ export function PremiumProvider({ children }: { children: ReactNode }) {
 
   /** Hesap değiştiğinde (ör. silme sonrası yeni anonim hesap) durumu yeniden oku */
   const refresh = useCallback(async () => {
-    const [p, t] = await Promise.all([dataSource.getPremium().catch(() => false), dataSource.isTestUser().catch(() => false)]);
-    setIsPremium(p);
+    const [p, t] = await Promise.all([dataSource.getPremium().catch(() => null), dataSource.isTestUser().catch(() => false)]);
+    setStatusUnknown(p === null);
+    setIsPremium(p === true);
     setIsTestUser(t);
     if (PURCHASES_ENABLED) await identifyPurchases(await dataSource.getAccountId().catch(() => null));
   }, []);
@@ -79,6 +83,7 @@ export function PremiumProvider({ children }: { children: ReactNode }) {
     for (let i = 0; i < SYNC_TRIES; i++) {
       const p = await dataSource.getPremium().catch(() => false);
       if (p) {
+        setStatusUnknown(false);
         setIsPremium(true);
         return true;
       }
@@ -88,8 +93,8 @@ export function PremiumProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ isPremium, loading, setPlan, isTestUser, error, refresh, purchasesEnabled: PURCHASES_ENABLED, syncAfterPurchase }),
-    [isPremium, loading, setPlan, isTestUser, error, refresh, syncAfterPurchase],
+    () => ({ statusUnknown, isPremium, loading, setPlan, isTestUser, error, refresh, purchasesEnabled: PURCHASES_ENABLED, syncAfterPurchase }),
+    [statusUnknown, isPremium, loading, setPlan, isTestUser, error, refresh, syncAfterPurchase],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

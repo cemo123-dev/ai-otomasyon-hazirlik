@@ -2534,6 +2534,15 @@ Yapan / zaman — Codex, 22 Aralık 2026 21.10–21.14 TSİ
     gelecek maç için koşullu öneri kaydedildi. Aynı iş tekrar gönderildiğinde ignored=true döndü.
     Etkin bir Pro test hesabı olmadığından üretim denemesi mobil oturum akışını kapsamıyor.
 
+3.93 Döngü 59 · AI erişimi ve tekrar denemeleri (yerel)
+Yapan / zaman — Codex, Zeno, Lagrange ve Volta, 22 Aralık 2026 21.17–21.22 TSİ
+  - D58 Android 1.1.1 preview ve production yayınları tamamlandı. 83abfc4 main'e gönderildi.
+  - Uygun maçlarda AI önerisi etiketi, Pro seçeneklerine bağlantı ve üyelik doğrulaması için tekrar deneme.
+  - 0036_review_poll.sql ile okuma ve üretim istekleri ayrıldı. Deneme başına zaman damgalı kayıt,
+    bekleme süresi ve deneme hakkı bitti durumları eklendi. D58 eski istemcisi güncellenene kadar eski RPC'yi kullanır.
+  - PGlite 0035–0036, TypeScript, ESLint ve tarayıcıda simüle Pro, ücretsiz ve üyelik kurtarma testleri geçti.
+    D59 üretime uygulanmadı. Önce 0036, ardından istemci yayını gerekir.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

@@ -37,10 +37,18 @@ function SourceLink({ label, url }: { label: string; url: string }) {
   );
 }
 
+export function hasResultSuggestion(m: Match, visible: boolean) {
+  return visible && m.sport_type === 'football' && m.status_short === 'FT' &&
+    m.home_score != null && m.away_score != null &&
+    (m.backup_source === 'verified' || m.backup_source === 'openliga');
+}
+
 export function BackupInfo({ match, onClose, onReady }: { match: Match; onClose: () => void; onReady?: () => void }) {
   const spoiler = useSpoiler();
-  const result = match.sport_type === 'football' && match.status_short === 'FT' &&
-    spoiler.state(match) === 'show' && ['openliga','verified','centre'].includes(match.backup_source ?? '');
+  const visible = spoiler.state(match) === 'show';
+  const suggestion = hasResultSuggestion(match, visible);
+  const result = suggestion || (visible && match.backup_source === 'centre' &&
+    match.sport_type === 'football' && match.status_short === 'FT');
   return (
     <Modal transparent onRequestClose={onClose}>
       <View style={styles.overlay} accessibilityViewIsModal onAccessibilityEscape={onClose}>
@@ -48,7 +56,9 @@ export function BackupInfo({ match, onClose, onReady }: { match: Match; onClose:
           <ScrollView contentContainerStyle={styles.content}>
             <Text accessibilityRole="header" style={styles.title}>Yedek maç bilgisi</Text>
             <Text style={styles.teams}>{match.home_team} – {match.away_team}</Text>
-            {result && <ResultReview key={[match.fixture_id,match.home_score,match.away_score].join(':')} match={match} />}
+            {suggestion && <Text accessibilityRole="header" style={styles.body}>Sonraki maç için AI önerisi · Pro</Text>}
+            {result && <ResultReview key={[match.fixture_id,match.home_score,match.away_score].join(':')} match={match}
+              onPro={() => { onClose(); router.push('/paywall'); }} />}
             <Text style={styles.body}>Kaynak: {match.backup_source ? credits[match.backup_source] : 'Bilinmiyor'}</Text>
             {(match.backup_source === 'openliga' || match.backup_source === 'centre') && (
               <View>

@@ -504,9 +504,10 @@ export function createSupabaseSource(sb: SupabaseClient): DataSource {
 
     async getPremium() {
       const uid = await ensureSession();
-      if (!uid) return false;
-      const { data } = await sb.rpc('is_premium_user');
-      return data === true;
+      if (!uid) throw Error('session');
+      const { data, error } = await sb.rpc('is_premium_user');
+      if (error || typeof data !== 'boolean') throw Error('premium_status');
+      return data;
     },
 
     // ── F3/F4 (0017_growth_invites.sql). Kurulmadıysa: davet kartı gizlenir, aktif gün atlanır.

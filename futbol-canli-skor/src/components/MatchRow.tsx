@@ -1,3 +1,4 @@
+import { hasResultSuggestion } from './BackupInfo';
 import { router } from 'expo-router';
 import { memo } from 'react';
 import { AccessibilityInfo, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -74,7 +75,8 @@ function MatchRowBase({ match: m, showcase = false, cached = false, openAi = fal
     : m.backup_source === 'openliga' ? 'OpenLigaDB · ODbL 1.0' : m.backup_source ? 'OpenFootball' : null;
   const bell = !backup && !nba && !done && !off;
   const directAi = openAi && !backup && done && !hidden && m.analysis_status === 'completed';
-  const aiOpen = showcase && done;
+  const suggestion = hasResultSuggestion(m, !hidden);
+  const aiOpen = !backup && showcase && done;
   const teams = `${m.home_team} - ${m.away_team}`;
   // iOS VoiceOver satırı tek öğe yapar; içteki zile odaklanılamaz. Takip, satırın erişilebilirlik
   // eylemi olarak da sunulur (Döngü 4, bulgu 5).
@@ -93,8 +95,10 @@ function MatchRowBase({ match: m, showcase = false, cached = false, openAi = fal
       // Web'de rol verilmez: içteki zil butonu iç içe <button> olurdu (geçersiz HTML)
       accessibilityRole={Platform.OS === 'web' && (!backup || hidden) ? undefined : 'button'}
       // Takip durumu satır etiketinde de söylenir (Döngü 5, bulgu 7)
-      accessibilityLabel={`${backup ? backup + ', gecikmeli, ' : ''}${rowLabel(m, live, done, cachedLive, hidden)}${bell && on ? ', takip ediliyor' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
-      accessibilityHint={backup ? 'Yedek veri kaynağını ve alınma saatini gösterir' : 'Maç ayrıntılarını açar'}
+      accessibilityLabel={`${backup ? backup + ', gecikmeli, ' : ''}${rowLabel(m, live, done, cachedLive, hidden)}${bell && on ? ', takip ediliyor' : ''}${suggestion ? ', AI önerisi, Pro' : ''}${aiOpen ? ', AI analizi herkese açık' : ''}`}
+      accessibilityHint={suggestion
+        ? 'Son skora dayalı AI önerisi için Pro seçeneğini ve veri kaynağını gösterir'
+        : backup ? 'Yedek veri kaynağını ve alınma saatini gösterir' : 'Maç ayrıntılarını açar'}
       accessibilityActions={bell ? [{ name: 'toggleFollow', label: on ? 'Takibi bırak' : 'Takip et' }] : undefined}
       onAccessibilityAction={
         bell
@@ -165,7 +169,11 @@ function MatchRowBase({ match: m, showcase = false, cached = false, openAi = fal
           {nba && (live || done) && !hidden ? <QuarterTable match={m} compact /> : null}
           {/* Veri tazeliği: ücretsiz planda canlı skor ~30 dk'da bir güncellenir; gecikme gizlenmez */}
           {live && m.updated_at ? <Text style={styles.fresh}>Son güncelleme {clockTime(m.updated_at)}</Text> : null}
-          {aiOpen ? (
+          {suggestion ? (
+            <View style={{ marginTop: 4 }}>
+              <Badge label="AI önerisi · Pro" color={colors.pro} />
+            </View>
+          ) : backup ? null : aiOpen ? (
             // "AI Analiz Hazır"ın yerini alır: satırda en fazla bir AI rozeti
             <View style={{ marginTop: 4 }}>
               <Badge label="✦ AI açık" color={colors.pro} />
