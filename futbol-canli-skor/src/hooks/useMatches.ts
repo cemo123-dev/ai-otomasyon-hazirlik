@@ -53,6 +53,8 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   const [failure, setFailure] = useState<{ sport: Sport; message: string } | null>(null);
 
   const [clock, setClock] = useState(Date.now);
+  const snapshot = useRef(new Map<number, Match>());
+  const updates = useRef(new Map<number, Match>());
   const latest = useRef({ id: 0 });
   const loadRef = useRef<(() => Promise<void>) | null>(null);
   const load = useMemo(() => async function refresh() {
@@ -63,13 +65,16 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
       const list = await requestMatches(key, () => dataSource.listMatches(sport, daysAhead));
       if (id !== latest.current.id) return;
       setClock(Date.now());
-      // Geç dönen liste, arada gelen daha yeni Realtime satırını ezmez (updated_at karşılaştırması)
-      setData((prev) => {
-        const old = prev?.sport === sport ? prev.map : null;
-        return { sport, map: new Map(list.map((m) => [m.fixture_id, mergeMatch(old?.get(m.fixture_id), m)])) };
-      });
+      const map = new Map(list.map(m => [m.fixture_id, mergeMatch(snapshot.current.get(m.fixture_id), m)]));
+      // İlk yükleme sırasında gelen ve yanıtta henüz bulunmayan maçları da koru.
+      for (const [fixture, row] of updates.current) {
+        map.set(fixture, mergeMatch(map.get(fixture), row));
+      }
+      snapshot.current = map;
+      updates.current.clear();
+      setData({ sport, map });
       setFailure((f) => (f?.sport === sport ? null : f));
-      writeListCache(sport, list);
+      writeListCache(sport, [...map.values()]);
     } catch (e) {
       if (id !== latest.current.id) return;
       setFailure({ sport, message: friendlyError(e, 'Maçlar yüklenemedi. Tekrar dene.') });
@@ -83,6 +88,10 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   const [today, setToday] = useState(() => dayKeyFromToday(0));
   const todayRef = useRef(today);
 
+  useEffect(() => {
+    snapshot.current = new Map();
+    updates.current.clear();
+  }, [sport]);
   useEffect(() => {
     const sequence = latest.current;
     loadRef.current = load;
@@ -122,9 +131,12 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     let alive = true;
     readListCache(sport).then((c) => {
       if (!alive || !c) return;
-      setData((prev) =>
-        prev?.sport === sport ? prev : { sport, map: new Map(c.rows.map((m) => [m.fixture_id, m])), cachedAt: c.savedAt },
-      );
+      const rows = c.rows.filter(m => m.sport_type === sport && typeof m.league_name === 'string'
+        && typeof m.home_team === 'string' && typeof m.away_team === 'string'
+        && Number.isFinite(Date.parse(m.kickoff_at)));
+      if (!rows.length) return;
+      const map = new Map(rows.map(m => [m.fixture_id, m]));
+      setData(prev => prev?.sport === sport ? prev : { sport, map, cachedAt: c.savedAt });
     });
     return () => {
       alive = false;
@@ -134,14 +146,16 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   useEffect(() => {
     Promise.resolve().then(load);
     // Realtime: yalnızca seçili sporun skor / dakika / analiz durumu değişiklikleri
-    return dataSource.subscribeMatches(sport, (m) =>
+    return dataSource.subscribeMatches(sport, (m) => {
+      if (loadRef.current !== load || m.sport_type !== sport) return;
+      updates.current.set(m.fixture_id, mergeMatch(updates.current.get(m.fixture_id), m));
       setData((prev) => {
         if (!prev || prev.sport !== sport) return prev;
         const map = new Map(prev.map);
         map.set(m.fixture_id, mergeMatch(prev.map.get(m.fixture_id), m));
         return { ...prev, map };
-      }),
-    );
+      });
+    });
   }, [sport, load]);
 
 
@@ -152,8 +166,18 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     const refresh = setInterval(load, (sport === 'nba' ? 5 : 15) * 60000);
     return () => { clearInterval(timer); clearInterval(refresh); };
   }, [hasBackup, load, sport]);
-  const matches = useMemo(() => (data?.sport === sport ? visibleMatches(data.map, clock) : new Map<number, Match>()), [data, sport, clock]);
-  const hasData = data?.sport === sport;
+  const matches = useMemo(() => {
+    if (data?.sport !== sport) return new Map<number, Match>();
+    const anchor = Date.parse(`${today}T12:00:00+03:00`);
+    const from = istanbulDayStartMs(-1, anchor);
+    const to = istanbulDayStartMs(Math.max(1, Math.floor(daysAhead)) + 1, anchor);
+    const rows = new Map([...data.map].filter(([, m]) => {
+      const kickoff = Date.parse(m.kickoff_at);
+      return m.sport_type === sport && kickoff >= from && kickoff < to;
+    }));
+    return visibleMatches(rows, clock);
+  }, [data, sport, clock, today, daysAhead]);
+  const hasData = data?.sport === sport && (data.cachedAt == null || matches.size > 0);
   const failed = failure?.sport === sport ? failure.message : null;
   // Elde liste varken yenileme hatası tam ekran hata değil, liste üstünde kısa uyarı olur
   const error = hasData ? null : failed;
@@ -168,7 +192,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
   const groups = useMemo<LeagueGroup[]>(() => {
     const byLeague = new Map<string, LeagueGroup>();
     for (const m of matches.values()) {
-      if (istanbulDayKey(m.kickoff_at) !== dayKey && !(day === 0 && isLive(m.status_short))) continue;
+      if (istanbulDayKey(m.kickoff_at) !== dayKey && !(day === 0 && !fromCache && isLive(m.status_short) && istanbulDayKey(m.kickoff_at) < dayKey)) continue;
       if (filter === 'live' && (!isLive(m.status_short) || fromCache)) continue;
       if (filter === 'finished' && !isFinished(m.status_short)) continue;
       if (filter === 'followed' && !followsMatch(m, follows)) continue;
@@ -195,7 +219,7 @@ export function useMatches(sport: Sport, filter: MatchFilter, follows?: FollowSe
     () =>
       fromCache
         ? 0
-        : [...matches.values()].filter((m) => isLive(m.status_short) && (day === 0 || istanbulDayKey(m.kickoff_at) === dayKey)).length,
+        : [...matches.values()].filter((m) => isLive(m.status_short) && (day === 0 ? istanbulDayKey(m.kickoff_at) <= dayKey : istanbulDayKey(m.kickoff_at) === dayKey)).length,
     [matches, day, dayKey, fromCache],
   );
 

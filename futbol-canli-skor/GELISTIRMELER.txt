@@ -2476,6 +2476,14 @@ Yapan / zaman — Codex, 21 Aralık 2026 03.38 TSİ.
   - 524 test geçti. live-centre Supabase'e dağıtıldı. Yayındaki web ekranında beş Süper Lig sonucu
     ve Trabzonspor – Kocaelispor fikstürü görüldü. O anda devam eden maç yoktu.
 
+3.88 Döngü 55 · Altı ligde PitchAPI, veri doğruluğu ve bekleme süresi
+Yapan / zaman — Codex, Raman, Herschel 21 Aralık 2026 03.39–03.43 TSİ ve Codex, Linnaeus, Lagrange, Noether 22 Aralık 2026 14.22–14.30 TSİ
+  - Yerel sürümde ülke ve lig eşlemesi, maçsız aralıkta 15 dakika önbellek, lig başına 2.400 çağrı sınırı.
+  - İlk bekleme kademeli. Süresi geçen canlı satırlar ayrı ayrı kaldırılıyor. Ağ hatasında bitmiş maçlar korunuyor.
+  - Realtime ve liste önbelleği birleştirme, NBA filtre sıfırlama ve arşiv mesajı düzeltildi.
+  - Üretim arşivine 8 doğrulanmış sonuç eklendi. Ölçümler ve sınırlamalar docs/d55-olcum.md dosyasında.
+  - Deno 528, Node 8 test geçti. TypeScript, ESLint, tarayıcıda maç merkezi, NBA gece özeti ve arşiv kontrolleri geçti.
+
 8. YAPILACAKLAR VE İNCELEME NOTLARI (genel gözden geçirme)
 --------------------------------------------------------------------------
 A) [ÇÖZÜLDÜ — bkz. 3.17] Taktik Asistan çok "kuru" yanıt veriyordu

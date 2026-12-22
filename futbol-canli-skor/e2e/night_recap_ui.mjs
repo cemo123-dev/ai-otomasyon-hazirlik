@@ -57,6 +57,30 @@ const overflow = (p) => p.evaluate(() => {
   return [...new Set(out)];
 });
 
+for (const start of ['Yarın', 'Biten']) {
+  const p = await page('/?digest=1');
+  await card(p).waitFor({ timeout: 150000 });
+  await p.getByText(start, { exact: true }).first().click();
+  if (start === 'Biten') await p.getByTestId('search-toggle').click();
+  await card(p).getByRole('button', { name: 'Tüm NBA maçlarını gör' }).click();
+  await p.getByText('Northgate Titans').first().waitFor({ timeout: 10000 });
+  check(start + ' → NBA Bugün / Tümü, arama kapalı', await p.getByLabel('Maç ara', { exact: true }).isVisible());
+  await p.close();
+}
+// Bugünkü altı sonuç dünün kaydını ilk sayfanın dışına iter.
+{
+  const p = await page('/?digest=1&digestmore=6&mockArchive=1');
+  await p.getByRole('tab', { name: /NBA/ }).click();
+  await p.getByText('Dün', { exact: true }).first().click();
+  await p.getByRole('tab', { name: /^Canlı/ }).click();
+  const results = p.getByTestId('last-results');
+  await results.getByText(/^Son 6 sonuç arasında /).waitFor({ timeout: 10000 });
+  await results.getByRole('button', { name: 'Sonuç arşivini aç' }).click();
+  await p.waitForURL(/archive.*sport=nba/, { timeout: 10000 });
+  await p.getByText('Arşiv SK').first().waitFor({ timeout: 10000 });
+  check('Dün → Canlı → NBA arşivinde eski maç bulundu', true);
+  await p.close();
+}
 { // 1) Hazır: başlık, AI etiketi, skor satırı, özet, Hata bildir, Tümünü gör
   const p = await page('/?digest=1');
   await card(p).waitFor({ timeout: 150000 });

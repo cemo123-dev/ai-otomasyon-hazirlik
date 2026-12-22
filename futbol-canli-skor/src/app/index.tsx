@@ -126,7 +126,7 @@ export default function MatchesScreen() {
   const [nightRefresh, setNightRefresh] = useState(0);
   const nbaOnScreen = useMemo(() => (sport === 'nba' && all ? [...all.values()] : null), [sport, all]);
   const night = useNightRecap(nbaOnScreen, nightRefresh);
-  const showAllNba = useCallback(() => setSport('nba'), []);
+
   // bulgu 6: başlık öğesi her render'da yeniden kurulmaz; kart yalnız durum değişince çizilir
   // N4 (Döngü 37): liste araması — takım / lig / ülke adı, Türkçe karakter duyarsız; seçili gün + filtre içinde süzer
   const [searchOpen, setSearchOpen] = useState(false);
@@ -161,10 +161,16 @@ export default function MatchesScreen() {
   const [backupId, setBackupId] = useState<number | null>(null);
   const backupMatch = backupId == null ? null : all?.get(backupId);
   const [justHidden, setJustHidden] = useState<LeagueRef | null>(null);
-  const closeSearch = () => {
+  const closeSearch = useCallback(() => {
     setSearchOpen(false);
     setQuery('');
-  };
+  }, [setSearchOpen, setQuery]);
+  const showAllNba = useCallback(() => {
+    setSport('nba');
+    setDay(0);
+    setFilter('all');
+    closeSearch();
+  }, [closeSearch]);
   // F15 (Döngü 36): "Takımının haftası" — seçili sporda takip edilen takım; yalnız Bugün şeridinde (push yok)
   const teamWeek = useTeamWeek(sport, teams, nightRefresh);
   const nightHeader = useMemo(
@@ -701,12 +707,16 @@ function LatestResults({ sport, day, now, onAll }: {
     <View testID="last-results" style={styles.suggestions}>
       <Text style={styles.suggestionTitle} accessibilityLiveRegion="polite">
         {sameDay.length ? (onAll ? 'Seçili filtrede maç yok. Biten maçlar' : 'Biten maçlar') :
-          dayLabel(day, now).sub + ' için sonuç kaydı yok. Son kayıtlı skorlar'}
+          'Son ' + rows.length + ' sonuç arasında ' + dayLabel(day, now).sub + ' tarihli maç yok.'}
       </Text>
       {results.map(m => <View key={m.fixture_id}>
         <Text style={{ color: colors.text }}>{istanbulDayKey(m.kickoff_at).split('-').reverse().join('.')} · {m.league_name}</Text>
         <MatchRow match={m} onBackup={() => setSource(m)} />
       </View>)}
+      {!sameDay.length && <Pressable accessibilityRole="button" style={styles.archive}
+        onPress={() => router.push({ pathname: '/archive', params: { sport } })}>
+        <Text style={styles.undoBtnText}>Sonuç arşivini aç</Text>
+      </Pressable>}
       {onAll && <Pressable accessibilityRole="button" style={styles.archive} onPress={onAll}>
         <Text style={styles.undoBtnText}>Tüm maçlar</Text>
       </Pressable>}

@@ -1,0 +1,18 @@
+[
+  {
+    "league": 203,
+    "home": "Trabzonspor",
+    "away": "Kocaelispor",
+    "kickoff": "2026-12-21T20:00:00+03:00",
+    "score": [
+      0,
+      1
+    ],
+    "sources": [
+      "https://www.tff.org/Default.aspx?macID=317919&pageID=29",
+      "https://www.cumhuriyet.com.tr/spor/trabzonspor-a-kocaelispor-celmesi-trabzonspor-0-1-kocaelispor-2566931",
+      "https://www.dha.com.tr/spor/trabzonspor-kocaelispor-0-1-3004799",
+      "https://beinsports.com.tr/haber/trabzonspor-kocaelispor"
+    ]
+  }
+]

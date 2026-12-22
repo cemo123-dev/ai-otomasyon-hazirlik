@@ -1,0 +1,77 @@
+[
+  {
+    "league": 135,
+    "home": "Fiorentina",
+    "away": "Bologna",
+    "kickoff": "2026-12-20T12:30:00+01:00",
+    "score": [
+      1,
+      3
+    ],
+    "sources": [
+      "https://en.legaseriea.it/team/fiorentina",
+      "https://www.unionesarda.it/sport/calcio/al-via-la-sedicesima-di-campionato-gattuso-a-frosinone-attesa-per-milan-como-e-roma-juve-f1j0x0lz",
+      "https://images.legaseriea.it/image/private/fl_attachment/prd/wftn5ctagrv8erbwglgv.pdf#page=6"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Torino",
+    "away": "Cagliari",
+    "kickoff": "2026-12-20T15:00:00+01:00",
+    "score": [
+      1,
+      0
+    ],
+    "sources": [
+      "https://www.legaseriea.it/team/torino",
+      "https://www.unionesarda.it/sport/calcio/al-via-la-sedicesima-di-campionato-gattuso-a-frosinone-attesa-per-milan-como-e-roma-juve-f1j0x0lz",
+      "https://images.legaseriea.it/image/private/fl_attachment/prd/wftn5ctagrv8erbwglgv.pdf#page=6"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Venezia",
+    "away": "Monza",
+    "kickoff": "2026-12-20T15:00:00+01:00",
+    "score": [
+      1,
+      2
+    ],
+    "sources": [
+      "https://www.legaseriea.it/team/Venezia",
+      "https://www.unionesarda.it/sport/calcio/al-via-la-sedicesima-di-campionato-gattuso-a-frosinone-attesa-per-milan-como-e-roma-juve-f1j0x0lz",
+      "https://images.legaseriea.it/image/private/fl_attachment/prd/wftn5ctagrv8erbwglgv.pdf#page=6"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Genoa",
+    "away": "Udinese",
+    "kickoff": "2026-12-20T18:00:00+01:00",
+    "score": [
+      0,
+      2
+    ],
+    "sources": [
+      "https://www.legaseriea.it/team/genoa",
+      "https://www.unionesarda.it/sport/calcio/al-via-la-sedicesima-di-campionato-gattuso-a-frosinone-attesa-per-milan-como-e-roma-juve-f1j0x0lz",
+      "https://images.legaseriea.it/image/private/fl_attachment/prd/wftn5ctagrv8erbwglgv.pdf#page=6"
+    ]
+  },
+  {
+    "league": 135,
+    "home": "Atalanta",
+    "away": "Napoli",
+    "kickoff": "2026-12-20T20:45:00+01:00",
+    "score": [
+      2,
+      2
+    ],
+    "sources": [
+      "https://www.legaseriea.it/team/atalanta",
+      "https://www.unionesarda.it/sport/calcio/al-via-la-sedicesima-di-campionato-gattuso-a-frosinone-attesa-per-milan-como-e-roma-juve-f1j0x0lz",
+      "https://images.legaseriea.it/image/private/fl_attachment/prd/wftn5ctagrv8erbwglgv.pdf#page=6"
+    ]
+  }
+]

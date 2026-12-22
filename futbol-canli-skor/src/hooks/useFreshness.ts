@@ -44,9 +44,9 @@ export function useFreshness(all: Map<number, Match> | null, sport: Sport, paid:
     if (!empty) return;
     let alive = true;
     // Döngü 30: sunucu nabzı da (0029; yoksa null → eski kural)
-    Promise.all([dataSource.recentPastMatches(sport), dataSource.syncHeartbeat(sport).catch(() => null)])
+    Promise.all([dataSource.recentPastMatches(sport).catch(() => null), dataSource.syncHeartbeat(sport).catch(() => null)])
       .then(([rows, heartbeat]) => {
-        if (alive) setFallback({ sport, rows, heartbeat });
+        if (alive && (rows || heartbeat != null)) setFallback({ sport, rows: rows ?? [], heartbeat });
       })
       .catch(() => {});
     return () => {

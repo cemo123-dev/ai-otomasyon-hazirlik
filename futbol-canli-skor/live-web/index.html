@@ -51,49 +51,59 @@ for (const [slug,name] of leagues) {
   nav.append(link);
 }
 const period = 76000;
-let retry, expiry, request;
+let retry, request;
+const expiries = [];
+let activeSlug, pending = 0;
 function render({rows,partial,backup,at}) {
   if (!Array.isArray(rows) || !Number.isSafeInteger(at) || !Number.isFinite(new Date(at).getTime())) throw Error();
   const cards = document.createDocumentFragment();
-  let hasLive = false;
-  for (const {home,away,time,status,score} of rows) {
+  const liveCards = [];
+  for (const {home,away,time,status,score,observedAt} of rows) {
     const live = status === 'live';
-    hasLive ||= live;
     const card = document.createElement('article');
-    if (live) card.className = 'live';
+    if (live) {
+      const age = Date.now() - (observedAt ?? at);
+      if (!Number.isFinite(age) || age < 0 || age >= 75000) continue;
+      card.className = 'live';
+      card.dataset.expires = String((observedAt ?? at) + 75000);
+      liveCards.push(card);
+    }
     const label = live ? '● Canlı' : status === 'finished' ? 'Maç sonu' : 'Başlamadı';
     const teams = document.createElement('section');
     teams.append(element('span',home),element('b',status === 'upcoming' ? '–' : score),element('span',away));
     card.append(element('small',date.format(Date.parse(time)) + ' · ' + label),teams);
     cards.append(card);
   }
+  for (const timer of expiries.splice(0)) clearTimeout(timer);
   list.replaceChildren(cards);
+  for (const card of liveCards) expiries.push(setTimeout(() => {
+    card.remove();
+    message.textContent = 'Canlı skorların güncelliği doğrulanıyor…';
+  }, Number(card.dataset.expires) - Date.now()));
   message.textContent = ['Güncelleme ' + date.format(at),partial && 'Bazı maçlar eksik olabilir',backup && 'Yedek kaynak',
-    !rows.length && 'Bu aralıkta gösterilecek maç yok'].filter(Boolean).join(' · ');
-  if (hasLive) {
-    const expire = () => {
-      list.querySelectorAll('.live').forEach(card => card.remove());
-      message.textContent = 'Canlı skorların güncelliği doğrulanıyor…';
-    };
-    const age = Date.now() - at;
-    if (age < 0 || age >= period) expire();
-    else expiry = setTimeout(expire,period - age);
-  }
+    !list.children.length && 'Bu aralıkta güncel maç kaydı yok'].filter(Boolean).join(' · ');
 }
 async function refresh() {
   clearTimeout(retry);
-  clearTimeout(expiry);
+  for (const card of list.querySelectorAll('.live')) {
+    if (Number(card.dataset.expires) <= Date.now()) card.remove();
+  }
   request?.abort();
-  list.replaceChildren();
   const hash = location.hash.slice(1);
   const slug = leagues.has(hash) ? hash : 'turkish-super-league';
+  if (slug !== activeSlug) {
+    activeSlug = slug;
+    pending = 0;
+    for (const timer of expiries.splice(0)) clearTimeout(timer);
+    list.replaceChildren();
+  }
   for (const link of nav.children) {
     if (link.hash === '#' + slug) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
   document.querySelector('h1').textContent = leagues.get(slug);
   document.title = 'Skor+ · ' + leagues.get(slug);
-  message.textContent = 'Maçlar yükleniyor…';
+  if (!list.children.length) message.textContent = 'Maçlar yükleniyor…';
   if (document.hidden) return;
   const current = request = new AbortController();
   const timeout = setTimeout(() => current.abort(),15000);
@@ -103,12 +113,12 @@ async function refresh() {
       {signal:current.signal,cache:'no-store'});
     if (request !== current || document.hidden) return;
     if (response.status === 202) {
-      message.textContent = 'Skorlar hazırlanıyor. 8 saniye sonra tekrar denenecek.';
-      delay = 8000;
+      delay = 1000 * 2 ** Math.min(3,pending++);
+      message.textContent = 'Skorlar hazırlanıyor. ' + delay/1000 + ' saniye sonra tekrar denenecek.';
     } else {
       if (!response.ok) throw Error();
       const data = await response.json();
-      if (request === current && !document.hidden) render(data);
+      if (request === current && !document.hidden) { render(data); pending = 0; }
     }
   } catch {
     if (request === current) message.textContent = 'Skorlar alınamadı. Otomatik olarak tekrar denenecek.';

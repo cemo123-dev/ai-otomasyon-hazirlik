@@ -1,5 +1,11 @@
 import { admin } from "../_shared/supabaseAdmin.ts";
-import { PitchLimit, pitchRows } from "../_shared/pitch.ts";
+import {
+  PitchLimit,
+  pitchRows,
+  type PitchState,
+  reservePitch,
+  settlePitch,
+} from "../_shared/pitch.ts";
 import {
   combine,
   discover,
@@ -141,13 +147,27 @@ async function fallback(id: number) {
     fromStore(rows, id, Date.now()),
   );
 }
-async function turkishBackup(key: string) {
+// Called only while holding claim_live_centre's exclusive lease for this league.
+async function pitchBackup(key: string, league: number) {
   const slug = "_pitch_pause";
-  const { data, error } = await admin.from(table).select("valid_until").eq(
-    "slug",
-    slug,
-  ).maybeSingle();
-  if (error || Date.parse(data?.valid_until) > Date.now()) return [];
+  const bucket = "_pitch_" + league;
+  const { data, error } = await admin.from(table).select(
+    "slug,page,valid_until",
+  ).in("slug", [slug, bucket]);
+  const now = Date.now();
+  if (error || data.some((r) => Date.parse(r.valid_until) > now)) return [];
+  const state: PitchState = data.find((r) => r.slug === bucket)?.page ?? {};
+  // A schedule-only hit uses neither provider quota nor a DB write.
+  if (state.idle?.league === league && state.idle.until > now) {
+    return pitchRows(key, now, undefined, league, state);
+  }
+  if (!reservePitch(state, league, now)) return [];
+  const reservation = await admin.from(table).upsert({
+    slug: bucket,
+    page: state,
+    valid_until: iso(interval),
+  });
+  if (reservation.error) return [];
   const pause = async (until: number) => {
     const saved = await admin.from(table).upsert({
       slug,
@@ -156,11 +176,18 @@ async function turkishBackup(key: string) {
     if (saved.error) console.error("pitch pause", saved.error.code);
   };
   try {
-    return await pitchRows(key, Date.now(), pause);
+    return await pitchRows(key, now, pause, league, state);
   } catch (e) {
     if (e instanceof PitchLimit) await pause(e.until);
     console.warn("PitchAPI unavailable");
     return [];
+  } finally {
+    settlePitch(state, league, now);
+    const result = await admin.from(table).update({ page: state }).eq(
+      "slug",
+      bucket,
+    );
+    if (result.error) console.warn("PitchAPI usage", result.error.code);
   }
 }
 
@@ -180,7 +207,7 @@ async function update(
       const fresh = await discover(slug, get);
       if (!fresh.partial || fresh.games.length) {
         list = fresh;
-        until = iso(3 * 3600000);
+        until = iso(fresh.partial ? 900000 : 3 * 3600000);
       } else throw Error("discovery");
     }
     data = await refresh(
@@ -194,9 +221,9 @@ async function update(
   }
   let backup = data.partial || !data.rows.length;
   const id = leagueIds.get(slug)!;
-  const key = id === 203 ? Deno.env.get("PITCHAPI_KEY")?.trim() : undefined;
+  const key = Deno.env.get("PITCHAPI_KEY")?.trim();
   if (key && (backup || !data.rows.some((m) => m.status === "live"))) {
-    const secondary = await turkishBackup(key);
+    const secondary = await pitchBackup(key, id);
     const selected = combine(data.rows, secondary);
     if (secondary.some((m) => selected.includes(m))) {
       data.rows = selected;
@@ -208,17 +235,15 @@ async function update(
   }
   const page = {
     ...data,
-    at: Math.min(
-      Date.now(),
-      ...data.rows.map((m) => Number(m.observedAt ?? Date.now())),
-    ),
+    at: Date.now(),
     backup,
-    rows: data.rows.map(({ home, away, time, status, score }) => ({
+    rows: data.rows.map(({ home, away, time, status, score, observedAt }) => ({
       home,
       away,
       time,
       status,
       score,
+      observedAt,
     })),
   };
   const saved = await admin.from(table).update({
@@ -238,19 +263,17 @@ Deno.serve(async (req) => {
   ).eq("slug", slug).maybeSingle();
   if (error) return reply({}, 503);
   if (data?.page && Date.parse(data.valid_until) > Date.now()) {
-    if (
-      Date.now() - data.page.at >= interval &&
-      data.page.rows.some((m: { status: string }) => m.status === "live")
-    ) {
-      return reply({
-        ...data.page,
-        partial: true,
-        rows: data.page.rows.filter((m: { status: string }) =>
-          m.status !== "live"
-        ),
-      });
-    }
-    return reply(data.page);
+    const rows = data.page.rows.filter((
+      m: { status: string; observedAt?: number },
+    ) =>
+      m.status !== "live" ||
+      Date.now() - (m.observedAt ?? data.page.at) < interval
+    );
+    return reply({
+      ...data.page,
+      rows,
+      partial: data.page.partial || rows.length < data.page.rows.length,
+    });
   }
   if (
     !(Date.parse(data?.leased_until) > Date.now()) &&
